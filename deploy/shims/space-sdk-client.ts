@@ -1,0 +1,63 @@
+/* Pengganti @hatch/space-sdk/client untuk build Netlify.
+   Di Muse, aksi server dijalankan runtime Muse; di Netlify, aksi yang
+   sama dijalankan Netlify Function di /.netlify/functions/api.
+   Sesi login di Netlify memakai cookie HttpOnly yang diterbitkan function,
+   jadi token asli tidak pernah disimpan di localStorage / terbaca JS. */
+import { QueryClient } from "@tanstack/react-query";
+
+export const spaceQueryClient = new QueryClient({
+  defaultOptions: {
+    queries: { retry: 1, refetchOnWindowFocus: false },
+    mutations: { retry: false },
+  },
+});
+
+export async function fileToBase64(
+  file: Blob,
+): Promise<{ dataBase64: string; mimeType: string }> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return { dataBase64: btoa(binary), mimeType: file.type || "application/octet-stream" };
+}
+
+type ActionFn = (args?: Record<string, unknown>) => Promise<unknown>;
+
+export function createActionClient(): Record<string, ActionFn> {
+  return new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (typeof prop !== "string") return undefined;
+        return async (args: Record<string, unknown> = {}) => {
+          let res: Response;
+          try {
+            res = await fetch("/.netlify/functions/api", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: {
+                "content-type": "application/json",
+                // Header khusus: permintaan lintas situs (CSRF) tidak bisa
+                // memasang header ini tanpa preflight yang akan ditolak.
+                "x-ptr-request": "1",
+              },
+              body: JSON.stringify({ action: prop, args }),
+            });
+          } catch {
+            throw new Error("Tidak bisa menghubungi server, periksa koneksi lalu coba lagi");
+          }
+          const data = (await res.json().catch(() => null)) as
+            | { result?: unknown; error?: { message?: string } }
+            | null;
+          if (!res.ok || !data || data.error) {
+            throw new Error(data?.error?.message || "Terjadi kesalahan, coba lagi");
+          }
+          return data.result;
+        };
+      },
+    },
+  ) as Record<string, ActionFn>;
+}

@@ -1,0 +1,19 @@
+# Rahasia & data lokal — jangan pernah di-commit
+.env
+.env.*
+!.env.example
+app.db
+app.db-shm
+app.db-wal
+supabase/import-from-app-db.sql
+
+# Hasil build & dependensi
+.netlify/
+*.zip
+node_modules/
+deploy/node_modules/
+deploy/dist/
+client/dist/
+client/dist-cvm/
+server/dist/
+.bun-cache/

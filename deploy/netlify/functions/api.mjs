@@ -1,0 +1,833 @@
+/* API Sistem Aset PT Pintu Tiga Raharja untuk Netlify Functions.
+ *
+ * Keamanan:
+ * - SUPABASE_SERVICE_ROLE_KEY hanya dibaca di sini (server), tidak pernah
+ *   dikirim ke client. Client tidak memakai kunci Supabase apa pun.
+ * - Semua tabel Supabase memakai Row Level Security tanpa policy anon,
+ *   jadi akses langsung dari browser ditolak; jalur satu-satunya lewat
+ *   function ini setelah login.
+ * - Password di-hash PBKDF2-SHA256 + salt acak per pengguna.
+ * - Sesi memakai cookie HttpOnly + Secure + SameSite=Lax; yang disimpan
+ *   di database hanya hash tokennya.
+ * - Pendaftaran akun tertutup kecuali ALLOW_REGISTRATION=true.
+ * - Login/daftar dibatasi (rate limit) untuk menahan brute-force.
+ * - Semua input divalidasi zod; error internal tidak ditampilkan ke client.
+ */
+import { z } from "zod";
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const ALLOW_REGISTRATION = process.env.ALLOW_REGISTRATION === "true";
+const ALLOW_DEMO_DATA = process.env.ALLOW_DEMO_DATA === "true";
+const BUCKET_FOTO = "foto-aset";
+const COOKIE_SESI = "ptr_session";
+
+class UserError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function jsonResponse(status, body, extraHeaders = {}) {
+  return {
+    statusCode: status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      ...extraHeaders,
+    },
+    body: JSON.stringify(body),
+  };
+}
+
+/* ---------------- Supabase (PostgREST + Storage) ---------------- */
+
+async function supabaseFetch(path, { method = "GET", body, headers = {}, raw = false } = {}) {
+  const res = await fetch(`${SUPABASE_URL}${path}`, {
+    method,
+    headers: {
+      apikey: SERVICE_KEY,
+      authorization: `Bearer ${SERVICE_KEY}`,
+      ...(body !== undefined && !raw ? { "content-type": "application/json" } : {}),
+      ...headers,
+    },
+    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+  if (!res.ok) {
+    const err = new Error(`Supabase ${method} ${path.split("?")[0]} -> ${res.status}`);
+    err.status = res.status;
+    err.detail = text.slice(0, 300);
+    throw err;
+  }
+  return data;
+}
+
+const db = (path, options) => supabaseFetch(`/rest/v1/${path}`, options);
+const q = (value) => encodeURIComponent(String(value));
+
+/* ---------------- Kripto: password & sesi ---------------- */
+
+const toHex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+const fromHex = (hex) => {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+};
+
+async function hashPassword(password, saltHex) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: fromHex(saltHex), iterations: 100_000 },
+    key,
+    256,
+  );
+  return toHex(new Uint8Array(bits));
+}
+
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return toHex(new Uint8Array(digest));
+}
+
+/* Bandingkan hash dengan waktu konstan (anti timing attack). */
+function samaKonstan(a, b) {
+  if (a.length !== b.length) return false;
+  let beda = 0;
+  for (let i = 0; i < a.length; i++) beda |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return beda === 0;
+}
+
+function parseCookies(event) {
+  const header = event.headers.cookie || event.headers.Cookie || "";
+  const out = {};
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx > 0) out[part.slice(0, idx).trim()] = part.slice(idx + 1).trim();
+  }
+  return out;
+}
+
+async function buatSesi(username, nama) {
+  const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
+  await db("sessions", {
+    method: "POST",
+    body: {
+      token_hash: await sha256Hex(token),
+      username,
+      nama,
+      expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+    headers: { prefer: "return=minimal" },
+  });
+  return `${COOKIE_SESI}=${token}; Path=/; Max-Age=${30 * 24 * 60 * 60}; HttpOnly; Secure; SameSite=Lax`;
+}
+
+async function requireSession(event) {
+  const token = parseCookies(event)[COOKIE_SESI];
+  if (!token) throw new UserError("Sesi berakhir, silakan masuk lagi", 401);
+  const rows = await db(
+    `sessions?token_hash=eq.${q(await sha256Hex(token))}&select=username,nama,expires_at&limit=1`,
+  );
+  const sesi = rows?.[0];
+  if (!sesi || new Date(sesi.expires_at).getTime() < Date.now()) {
+    if (sesi) {
+      await db(`sessions?token_hash=eq.${q(await sha256Hex(token))}`, { method: "DELETE" }).catch(() => {});
+    }
+    throw new UserError("Sesi berakhir, silakan masuk lagi", 401);
+  }
+  return sesi;
+}
+
+/* ---------------- Rate limit login / daftar ---------------- */
+
+async function ipHashDari(event) {
+  const ip =
+    event.headers["x-nf-client-connection-ip"] ||
+    (event.headers["x-forwarded-for"] || "").split(",")[0]?.trim() ||
+    "unknown";
+  return sha256Hex(ip);
+}
+
+async function cekRateLimit(username, ipHash) {
+  const sejak = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  const params = new URLSearchParams({
+    select: "id",
+    success: "eq.false",
+    created_at: `gte.${sejak}`,
+    or: `(username.eq."${username}",ip_hash.eq."${ipHash}")`,
+    limit: "11",
+  });
+  const rows = await db(`login_attempts?${params.toString()}`);
+  if ((rows?.length ?? 0) >= 10) {
+    throw new UserError("Terlalu banyak percobaan gagal. Tunggu 15 menit lalu coba lagi.", 429);
+  }
+}
+
+async function catatPercobaan(username, ipHash, success) {
+  await db("login_attempts", {
+    method: "POST",
+    body: { username, ip_hash: ipHash, success },
+    headers: { prefer: "return=minimal" },
+  }).catch(() => {});
+  /* Bersihkan catatan lama supaya tabel tidak membengkak. */
+  const batas = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  await db(`login_attempts?created_at=lt.${q(batas)}`, { method: "DELETE" }).catch(() => {});
+}
+
+/* ---------------- Validasi input (sama dengan aplikasi) ---------------- */
+
+const categoryEnum = z.enum(["jenis", "nama_aset", "lokasi", "sub_lokasi", "ruangan", "pengguna"]);
+const assetFields = {
+  grup: z.string().trim().min(1, "Group wajib diisi").max(80),
+  jenis: z.string().trim().min(1, "Jenis wajib dipilih").max(80),
+  nama: z.string().trim().min(1, "Nama aset wajib dipilih").max(120),
+  lokasi: z.string().trim().min(1, "Lokasi wajib dipilih").max(120),
+  subLokasi: z.string().trim().max(80).optional(),
+  ruangan: z.string().trim().max(80).optional(),
+  pengguna: z.string().trim().max(80).optional(),
+  hargaBeli: z.number().int().min(0).max(999999999999),
+  hargaPasar: z.number().int().min(0).max(999999999999).nullable().optional(),
+  tanggalMasuk: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal masuk tidak valid"),
+  keterangan: z.string().trim().min(1).max(40),
+  status: z.string().trim().min(1).max(40),
+  catatan: z.string().trim().max(500).optional(),
+};
+const fotoInput = z
+  .object({ dataBase64: z.string().min(1).max(12_000_000), mimeType: z.string().min(1).max(60) })
+  .optional();
+/* Token di argumen hanya penanda dari client; sesi asli dari cookie. */
+const tokenField = z.string().max(200).optional();
+
+const schemas = {
+  register: z.object({
+    nama: z.string().trim().min(2, "Nama pengguna wajib diisi").max(80),
+    username: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(3, "Username minimal 3 karakter")
+      .max(30)
+      .regex(/^[a-z0-9._]+$/, "Username hanya boleh huruf kecil, angka, titik, dan garis bawah"),
+    password: z.string().min(10, "Password minimal 10 karakter").max(100),
+  }),
+  login: z.object({
+    username: z.string().trim().min(1, "Username wajib diisi").max(60),
+    password: z.string().min(1, "Password wajib diisi").max(100),
+  }),
+  logout: z.object({ token: tokenField }),
+  getData: z.object({ token: tokenField }),
+  createAsset: z.object({
+    token: tokenField,
+    ...assetFields,
+    jumlah: z.number().int().min(1).max(100),
+    foto: fotoInput,
+  }),
+  updateAsset: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    ...assetFields,
+    foto: fotoInput,
+    hapusFoto: z.boolean().optional(),
+  }),
+  jualAsset: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    hargaJual: z.number().int().min(1, "Harga jual wajib diisi").max(999999999999),
+    tanggalJual: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal jual tidak valid"),
+    pembeli: z.string().trim().max(120).optional(),
+  }),
+  batalJualAsset: z.object({ token: tokenField, id: z.number().int().positive() }),
+  deleteAsset: z.object({ token: tokenField, id: z.number().int().positive() }),
+  deleteAssets: z.object({
+    token: tokenField,
+    ids: z.array(z.number().int().positive()).min(1, "Pilih minimal satu aset").max(500),
+  }),
+  addMaster: z.object({
+    token: tokenField,
+    category: categoryEnum,
+    name: z.string().trim().min(1, "Nama wajib diisi").max(120),
+    code: z.string().trim().max(6).optional(),
+    extra: z.string().trim().max(80).optional(),
+    harga: z.number().int().min(0).max(999999999999).nullable().optional(),
+  }),
+  updateMaster: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    name: z.string().trim().min(1, "Nama wajib diisi").max(120),
+    code: z.string().trim().max(6).optional(),
+    extra: z.string().trim().max(80).optional(),
+    harga: z.number().int().min(0).max(999999999999).nullable().optional(),
+  }),
+  deleteMaster: z.object({ token: tokenField, id: z.number().int().positive() }),
+  loadContoh: z.object({ token: tokenField }),
+  hapusContoh: z.object({ token: tokenField }),
+};
+
+/* ---------------- Data master & kode aset ---------------- */
+
+const DEFAULT_MASTER = [
+  { category: "jenis", name: "Furniture" },
+  { category: "jenis", name: "Elektronik" },
+  { category: "jenis", name: "Peralatan Kantor" },
+  { category: "jenis", name: "Kendaraan" },
+  { category: "jenis", name: "Lainnya" },
+  { category: "nama_aset", name: "Meja Kerja", extra: "Furniture", harga: 450000 },
+  { category: "nama_aset", name: "Kursi Kerja", extra: "Furniture", harga: 650000 },
+  { category: "nama_aset", name: "Lemari Arsip", extra: "Furniture", harga: 1800000 },
+  { category: "nama_aset", name: "Rak Besi", extra: "Furniture", harga: 1200000 },
+  { category: "nama_aset", name: "Laptop", extra: "Elektronik", harga: 8500000 },
+  { category: "nama_aset", name: "Printer", extra: "Elektronik", harga: 2500000 },
+  { category: "nama_aset", name: "AC Split", extra: "Elektronik", harga: 4200000 },
+  { category: "nama_aset", name: "Kipas Angin", extra: "Elektronik", harga: 350000 },
+  { category: "nama_aset", name: "Dispenser", extra: "Peralatan Kantor", harga: 900000 },
+  { category: "nama_aset", name: "Whiteboard", extra: "Peralatan Kantor", harga: 750000 },
+  { category: "lokasi", name: "Kantor Pusat", code: "KPS" },
+  { category: "lokasi", name: "Gudang", code: "GDG" },
+  { category: "sub_lokasi", name: "Lantai 1" },
+  { category: "sub_lokasi", name: "Lantai 2" },
+  { category: "ruangan", name: "Office" },
+  { category: "ruangan", name: "Ruang Meeting" },
+  { category: "ruangan", name: "Gudang" },
+  { category: "ruangan", name: "Mess" },
+];
+
+async function ensureMaster() {
+  const existing = await db("master_items?select=id&limit=1");
+  if (!existing || existing.length === 0) {
+    await db("master_items?on_conflict=category,name", {
+      method: "POST",
+      body: DEFAULT_MASTER.map((m) => ({
+        category: m.category,
+        name: m.name,
+        code: m.code ?? null,
+        extra: m.extra ?? null,
+        harga: m.harga ?? null,
+      })),
+      headers: { prefer: "resolution=ignore-duplicates,return=minimal" },
+    });
+  }
+}
+
+async function generateKode(lokasi) {
+  const rows = await db("master_items?category=eq.lokasi&select=name,code");
+  const found = (rows || []).find((r) => r.name === lokasi);
+  let kodeLokasi;
+  if (found?.code) {
+    kodeLokasi = found.code.toUpperCase().slice(0, 4);
+  } else {
+    const letters = lokasi.replace(/[^A-Za-z]/g, "").toUpperCase();
+    kodeLokasi = (letters.slice(0, 3) || "PTR").padEnd(3, "X");
+  }
+  const prefix = `PTR${kodeLokasi}`;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const acak = crypto.getRandomValues(new Uint32Array(1))[0] % 90_000_000;
+    const kode = `${prefix}${10_000_000 + acak}`;
+    const clash = await db(`assets?kode=eq.${q(kode)}&select=id&limit=1`);
+    if (!clash || clash.length === 0) return kode;
+  }
+  throw new Error("Gagal membuat kode aset unik");
+}
+
+/* ---------------- Foto (bucket privat + signed URL) ---------------- */
+
+const MIME_FOTO = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+
+function cekMagicBytes(bytes, mimeType) {
+  const b = bytes;
+  switch (mimeType) {
+    case "image/jpeg":
+      return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+    case "image/png":
+      return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+    case "image/gif":
+      return b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46;
+    case "image/webp":
+      return (
+        b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+        b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50
+      );
+    default:
+      return false;
+  }
+}
+
+async function saveFoto(foto) {
+  if (!foto) return null;
+  const ext = MIME_FOTO[foto.mimeType];
+  if (!ext) throw new UserError("Foto harus berupa gambar JPG, PNG, WebP, atau GIF");
+  const bytes = Buffer.from(foto.dataBase64, "base64");
+  if (bytes.length === 0 || bytes.length > 8 * 1024 * 1024) {
+    throw new UserError("Ukuran foto maksimal 8 MB");
+  }
+  if (!cekMagicBytes(bytes, foto.mimeType)) {
+    throw new UserError("File foto tidak valid");
+  }
+  const key = `${Date.now()}-${toHex(crypto.getRandomValues(new Uint8Array(6)))}.${ext}`;
+  await supabaseFetch(`/storage/v1/object/${BUCKET_FOTO}/${key}`, {
+    method: "POST",
+    body: bytes,
+    raw: true,
+    headers: { "content-type": foto.mimeType, "x-upsert": "false" },
+  });
+  return key;
+}
+
+async function hapusFotoStorage(key) {
+  if (!key) return;
+  await supabaseFetch(`/storage/v1/object/${BUCKET_FOTO}/${key}`, { method: "DELETE" }).catch(() => {});
+}
+
+async function fotoSignedUrl(key) {
+  if (!key) return null;
+  try {
+    const data = await supabaseFetch(`/storage/v1/object/sign/${BUCKET_FOTO}/${key}`, {
+      method: "POST",
+      body: { expiresIn: 3600 },
+    });
+    return data?.signedURL ? `${SUPABASE_URL}/storage/v1${data.signedURL}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/* ---------------- Pemetaan baris aset ---------------- */
+
+async function mapAsset(r) {
+  return {
+    id: r.id,
+    kode: r.kode,
+    grup: r.grup,
+    jenis: r.jenis,
+    nama: r.nama,
+    lokasi: r.lokasi,
+    subLokasi: r.sub_lokasi,
+    ruangan: r.ruangan,
+    pengguna: r.pengguna,
+    hargaBeli: Number(r.harga_beli),
+    hargaPasar: r.harga_pasar == null ? null : Number(r.harga_pasar),
+    tanggalMasuk: r.tanggal_masuk,
+    keterangan: r.keterangan,
+    status: r.status,
+    catatan: r.catatan,
+    fotoUrl: await fotoSignedUrl(r.foto_key),
+    hargaJual: r.harga_jual == null ? null : Number(r.harga_jual),
+    tanggalJual: r.tanggal_jual,
+    pembeli: r.pembeli,
+    createdAt: new Date(r.created_at).toISOString(),
+  };
+}
+
+function assetRow(args, extra = {}) {
+  return {
+    grup: args.grup,
+    jenis: args.jenis,
+    nama: args.nama,
+    lokasi: args.lokasi,
+    sub_lokasi: args.subLokasi || null,
+    ruangan: args.ruangan || null,
+    pengguna: args.pengguna || null,
+    harga_beli: args.hargaBeli,
+    harga_pasar: args.hargaPasar ?? null,
+    tanggal_masuk: args.tanggalMasuk,
+    keterangan: args.keterangan,
+    status: args.status,
+    catatan: args.catatan || null,
+    ...extra,
+  };
+}
+
+async function ambilAset(id) {
+  const rows = await db(`assets?id=eq.${id}&select=*&limit=1`);
+  return rows?.[0] ?? null;
+}
+
+/* ---------------- Aksi ---------------- */
+
+const actions = {
+  async register(ctx, args) {
+    if (!ALLOW_REGISTRATION) {
+      return {
+        result: {
+          ok: false,
+          nama: "",
+          pesan: "Pendaftaran akun ditutup. Hubungi admin GA untuk dibuatkan akun.",
+          token: "",
+        },
+      };
+    }
+    await cekRateLimit(args.username, ctx.ipHash);
+    const existing = await db(`users?username=eq.${q(args.username)}&select=id&limit=1`);
+    if (existing && existing.length > 0) {
+      await catatPercobaan(args.username, ctx.ipHash, false);
+      return { result: { ok: false, nama: "", pesan: "Username itu sudah dipakai, coba username lain", token: "" } };
+    }
+    const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    const passwordHash = await hashPassword(args.password, salt);
+    try {
+      await db("users", {
+        method: "POST",
+        body: { nama: args.nama, username: args.username, password_hash: passwordHash, salt },
+        headers: { prefer: "return=minimal" },
+      });
+    } catch (e) {
+      if (e.status === 409) {
+        return { result: { ok: false, nama: "", pesan: "Username itu sudah dipakai, coba username lain", token: "" } };
+      }
+      throw e;
+    }
+    const cookie = await buatSesi(args.username, args.nama);
+    return {
+      result: { ok: true, nama: args.nama, pesan: "Akun berhasil dibuat", token: "cookie-session" },
+      headers: { "set-cookie": cookie },
+    };
+  },
+
+  async login(ctx, args) {
+    const username = args.username.toLowerCase();
+    await cekRateLimit(username, ctx.ipHash);
+    const rows = await db(`users?username=eq.${q(username)}&select=nama,password_hash,salt&limit=1`);
+    const user = rows?.[0];
+    /* Tetap hash walau user tidak ada, supaya waktu respons tidak
+       membocorkan username mana yang terdaftar. */
+    const hash = await hashPassword(args.password, user?.salt || "00".repeat(16));
+    if (!user || !samaKonstan(hash, user.password_hash)) {
+      await catatPercobaan(username, ctx.ipHash, false);
+      return { result: { ok: false, nama: "", pesan: "Username atau password salah", token: "" } };
+    }
+    await catatPercobaan(username, ctx.ipHash, true);
+    const cookie = await buatSesi(username, user.nama);
+    return {
+      result: { ok: true, nama: user.nama, pesan: "Login berhasil", token: "cookie-session" },
+      headers: { "set-cookie": cookie },
+    };
+  },
+
+  async logout(ctx) {
+    const token = parseCookies(ctx.event)[COOKIE_SESI];
+    if (token) {
+      await db(`sessions?token_hash=eq.${q(await sha256Hex(token))}`, { method: "DELETE" }).catch(() => {});
+    }
+    return {
+      result: { ok: true },
+      headers: { "set-cookie": `${COOKIE_SESI}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax` },
+    };
+  },
+
+  async getData(ctx) {
+    await requireSession(ctx.event);
+    await ensureMaster();
+    const masters = await db("master_items?select=*&order=category.asc,name.asc");
+    const rows = await db("assets?select=*&order=id.desc");
+    const assets = await Promise.all((rows || []).map(mapAsset));
+    const list = rows || [];
+    return {
+      result: {
+        masters: (masters || []).map((m) => ({
+          id: m.id,
+          category: m.category,
+          name: m.name,
+          code: m.code,
+          extra: m.extra,
+          harga: m.harga == null ? null : Number(m.harga),
+        })),
+        assets,
+        stats: {
+          totalUnit: list.length,
+          totalHargaBeli: list.reduce((s, r) => s + Number(r.harga_beli), 0),
+          totalHargaPasar: list.reduce((s, r) => s + Number(r.harga_pasar ?? 0), 0),
+          jumlahLokasi: new Set(list.map((r) => r.lokasi)).size,
+          kondisiBaik: list.filter((r) => r.keterangan === "BAIK").length,
+          kondisiRusak: list.filter((r) => r.keterangan.includes("RUSAK")).length,
+          berfoto: list.filter((r) => r.foto_key).length,
+          terjual: list.filter((r) => r.status === "TERJUAL").length,
+          totalHargaJual: list.reduce((s, r) => s + Number(r.harga_jual ?? 0), 0),
+          rusakSiapJual: list.filter((r) => r.keterangan.includes("RUSAK") && r.status !== "TERJUAL").length,
+        },
+      },
+    };
+  },
+
+  async createAsset(ctx, args) {
+    await requireSession(ctx.event);
+    await ensureMaster();
+    const fotoKey = await saveFoto(args.foto);
+    const kodes = [];
+    try {
+      for (let i = 0; i < args.jumlah; i++) {
+        const kode = await generateKode(args.lokasi);
+        await db("assets", {
+          method: "POST",
+          body: assetRow(args, { kode, foto_key: fotoKey }),
+          headers: { prefer: "return=minimal" },
+        });
+        kodes.push(kode);
+      }
+    } catch (e) {
+      if (kodes.length === 0) await hapusFotoStorage(fotoKey);
+      throw e;
+    }
+    return { result: { kodes } };
+  },
+
+  async updateAsset(ctx, args) {
+    await requireSession(ctx.event);
+    const lama = await ambilAset(args.id);
+    if (!lama) throw new UserError("Aset tidak ditemukan", 404);
+    const fotoKey = await saveFoto(args.foto);
+    const patch = assetRow(args, { updated_at: new Date().toISOString() });
+    if (fotoKey) patch.foto_key = fotoKey;
+    else if (args.hapusFoto) patch.foto_key = null;
+    await db(`assets?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: patch,
+      headers: { prefer: "return=minimal" },
+    });
+    if ((fotoKey || args.hapusFoto) && lama.foto_key && lama.foto_key !== fotoKey) {
+      await hapusFotoStorage(lama.foto_key);
+    }
+    return { result: { ok: true } };
+  },
+
+  async jualAsset(ctx, args) {
+    await requireSession(ctx.event);
+    const aset = await ambilAset(args.id);
+    if (!aset) throw new UserError("Aset tidak ditemukan", 404);
+    if (aset.status === "TERJUAL") throw new UserError("Aset ini sudah terjual");
+    if (!aset.keterangan.includes("RUSAK")) {
+      throw new UserError("Hanya aset berkondisi rusak yang bisa dijual");
+    }
+    await db(`assets?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: {
+        status: "TERJUAL",
+        harga_jual: args.hargaJual,
+        tanggal_jual: args.tanggalJual,
+        pembeli: args.pembeli || null,
+        updated_at: new Date().toISOString(),
+      },
+      headers: { prefer: "return=minimal" },
+    });
+    return { result: { ok: true } };
+  },
+
+  async batalJualAsset(ctx, args) {
+    await requireSession(ctx.event);
+    const aset = await ambilAset(args.id);
+    if (!aset) throw new UserError("Aset tidak ditemukan", 404);
+    if (aset.status !== "TERJUAL") throw new UserError("Aset ini belum terjual");
+    await db(`assets?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: {
+        status: "DI LOKASI",
+        harga_jual: null,
+        tanggal_jual: null,
+        pembeli: null,
+        updated_at: new Date().toISOString(),
+      },
+      headers: { prefer: "return=minimal" },
+    });
+    return { result: { ok: true } };
+  },
+
+  async deleteAsset(ctx, args) {
+    await requireSession(ctx.event);
+    const aset = await ambilAset(args.id);
+    await db(`assets?id=eq.${args.id}`, { method: "DELETE" });
+    if (aset?.foto_key) await hapusFotoStorage(aset.foto_key);
+    return { result: { ok: true } };
+  },
+
+  async deleteAssets(ctx, args) {
+    await requireSession(ctx.event);
+    const ids = [...new Set(args.ids)];
+    const rows = await db(`assets?id=in.(${ids.join(",")})&select=id,foto_key`);
+    const existing = rows || [];
+    if (existing.length > 0) {
+      await db(`assets?id=in.(${existing.map((r) => r.id).join(",")})`, { method: "DELETE" });
+      await Promise.all(existing.map((r) => hapusFotoStorage(r.foto_key)));
+    }
+    return { result: { dihapus: existing.length } };
+  },
+
+  async addMaster(ctx, args) {
+    await requireSession(ctx.event);
+    const dup = await db(`master_items?category=eq.${q(args.category)}&select=name`);
+    if ((dup || []).some((d) => d.name.toLowerCase() === args.name.toLowerCase())) {
+      throw new UserError(`"${args.name}" sudah ada di data master`);
+    }
+    const inserted = await db("master_items", {
+      method: "POST",
+      body: {
+        category: args.category,
+        name: args.name,
+        code: args.code ? args.code.toUpperCase() : null,
+        extra: args.extra || null,
+        harga: args.harga ?? null,
+      },
+      headers: { prefer: "return=representation" },
+    });
+    return { result: { id: inserted?.[0]?.id ?? 0 } };
+  },
+
+  async updateMaster(ctx, args) {
+    await requireSession(ctx.event);
+    await db(`master_items?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: {
+        name: args.name,
+        code: args.code ? args.code.toUpperCase() : null,
+        extra: args.extra || null,
+        harga: args.harga ?? null,
+      },
+      headers: { prefer: "return=minimal" },
+    });
+    return { result: { ok: true } };
+  },
+
+  async deleteMaster(ctx, args) {
+    await requireSession(ctx.event);
+    await db(`master_items?id=eq.${args.id}`, { method: "DELETE" });
+    return { result: { ok: true } };
+  },
+
+  async loadContoh(ctx) {
+    await requireSession(ctx.event);
+    if (!ALLOW_DEMO_DATA) {
+      throw new UserError("Data contoh dimatikan di versi produksi");
+    }
+    await ensureMaster();
+    const today = new Date().toISOString().slice(0, 10);
+    const contoh = [
+      { jenis: "Furniture", nama: "Meja Kerja", lokasi: "Kantor Pusat", subLokasi: "Lantai 1", ruangan: "Office", hargaBeli: 450000, keterangan: "BAIK" },
+      { jenis: "Furniture", nama: "Kursi Kerja", lokasi: "Kantor Pusat", subLokasi: "Lantai 1", ruangan: "Office", hargaBeli: 650000, keterangan: "BAIK" },
+      { jenis: "Furniture", nama: "Lemari Arsip", lokasi: "Kantor Pusat", subLokasi: "Lantai 2", ruangan: "Office", hargaBeli: 1800000, keterangan: "BAIK" },
+      { jenis: "Elektronik", nama: "Laptop", lokasi: "Kantor Pusat", subLokasi: "Lantai 1", ruangan: "Office", hargaBeli: 8500000, keterangan: "BAIK" },
+      { jenis: "Elektronik", nama: "Printer", lokasi: "Kantor Pusat", subLokasi: "Lantai 1", ruangan: "Office", hargaBeli: 2500000, keterangan: "RUSAK RINGAN" },
+      { jenis: "Elektronik", nama: "AC Split", lokasi: "Kantor Pusat", subLokasi: "Lantai 2", ruangan: "Ruang Meeting", hargaBeli: 4200000, keterangan: "BAIK" },
+      { jenis: "Furniture", nama: "Rak Besi", lokasi: "Gudang", subLokasi: "Lantai 1", ruangan: "Gudang", hargaBeli: 1200000, keterangan: "BAIK" },
+      { jenis: "Peralatan Kantor", nama: "Dispenser", lokasi: "Kantor Pusat", subLokasi: "Lantai 1", ruangan: "Office", hargaBeli: 900000, keterangan: "BAIK" },
+    ];
+    let dibuat = 0;
+    for (const c of contoh) {
+      const kode = await generateKode(c.lokasi);
+      await db("assets", {
+        method: "POST",
+        body: {
+          kode,
+          grup: "Procurement and Asset (HeadQuarter)",
+          jenis: c.jenis,
+          nama: c.nama,
+          lokasi: c.lokasi,
+          sub_lokasi: c.subLokasi,
+          ruangan: c.ruangan,
+          pengguna: null,
+          harga_beli: c.hargaBeli,
+          harga_pasar: null,
+          tanggal_masuk: today,
+          keterangan: c.keterangan,
+          status: "DI LOKASI",
+          catatan: "Data contoh demo",
+          foto_key: null,
+        },
+        headers: { prefer: "return=minimal" },
+      });
+      dibuat++;
+    }
+    return { result: { dibuat } };
+  },
+
+  async hapusContoh(ctx) {
+    await requireSession(ctx.event);
+    await db(`assets?catatan=like.${q("Data contoh demo%")}`, { method: "DELETE" });
+    return { result: { ok: true } };
+  },
+};
+
+/* ---------------- Handler ---------------- */
+
+export async function handler(event) {
+  try {
+    if (!SUPABASE_URL || !SERVICE_KEY) {
+      console.error("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY belum diatur di Netlify");
+      return jsonResponse(500, { error: { message: "Server belum dikonfigurasi, hubungi admin" } });
+    }
+    if (event.httpMethod !== "POST") {
+      return jsonResponse(405, { error: { message: "Metode tidak diizinkan" } });
+    }
+    /* Header khusus anti-CSRF (lihat shim client). */
+    if ((event.headers["x-ptr-request"] || "") !== "1") {
+      return jsonResponse(403, { error: { message: "Permintaan ditolak" } });
+    }
+    const origin = event.headers.origin;
+    if (origin) {
+      let originHost = "";
+      try {
+        originHost = new URL(origin).host;
+      } catch {
+        return jsonResponse(403, { error: { message: "Permintaan ditolak" } });
+      }
+      const host = event.headers["x-forwarded-host"] || event.headers.host || "";
+      if (originHost !== host) {
+        return jsonResponse(403, { error: { message: "Permintaan ditolak" } });
+      }
+    }
+    if ((event.body || "").length > 12_500_000) {
+      return jsonResponse(413, { error: { message: "Data yang dikirim terlalu besar" } });
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(event.body || "{}");
+    } catch {
+      return jsonResponse(400, { error: { message: "Data yang dikirim tidak valid" } });
+    }
+    const actionName = payload?.action;
+    const schema = typeof actionName === "string" ? schemas[actionName] : undefined;
+    const action = typeof actionName === "string" ? actions[actionName] : undefined;
+    if (!schema || !action) {
+      return jsonResponse(400, { error: { message: "Permintaan tidak dikenal" } });
+    }
+    const parsed = schema.safeParse(payload.args ?? {});
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const pesan =
+        issue && !/^(Invalid|Expected|Too|Unrecognized)/.test(issue.message)
+          ? issue.message
+          : "Data yang dikirim tidak valid, periksa kembali isian form";
+      return jsonResponse(400, { error: { message: pesan } });
+    }
+
+    const ctx = { event, ipHash: await ipHashDari(event) };
+    const { result, headers } = await action(ctx, parsed.data);
+    return jsonResponse(200, { result }, headers || {});
+  } catch (e) {
+    if (e instanceof UserError) {
+      return jsonResponse(e.status, { error: { message: e.message } });
+    }
+    /* Detail internal hanya ke log server, tidak ke client. */
+    console.error("API error:", e?.message || e, e?.detail || "");
+    return jsonResponse(500, { error: { message: "Terjadi kesalahan di server, coba lagi" } });
+  }
+}

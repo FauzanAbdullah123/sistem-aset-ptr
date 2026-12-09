@@ -1,0 +1,154 @@
+# Deploy Sistem Aset PT Pintu Tiga Raharja — Netlify + Supabase (Gratis)
+
+Paket deploy sudah disiapkan di repo ini:
+
+| Bagian | Lokasi |
+| --- | --- |
+| Konfigurasi Netlify + security headers | `netlify.toml` |
+| Frontend build khusus Netlify | `deploy/` (`npm run build` → `deploy/dist`) |
+| API server (Netlify Function) | `deploy/netlify/functions/api.mjs` |
+| Skema database Supabase | `supabase/migrations/202612090001_initial.sql` |
+| Data master awal | `supabase/seed-master.sql` |
+| Data contoh (opsional, demo saja) | `supabase/seed-contoh.sql` |
+| Migrasi data dari `app.db` | `scripts/migrate-sqlite-to-supabase.mjs` |
+| Cek keamanan sebelum deploy | `scripts/check-security.mjs` |
+
+Arsitektur: browser hanya bicara ke Netlify Function. Function itulah
+satu-satunya yang memegang `SUPABASE_SERVICE_ROLE_KEY` dan mengakses
+Supabase. Client tidak memakai kunci Supabase apa pun (tidak ada
+`VITE_SUPABASE_*`), dan semua tabel Supabase terkunci Row Level
+Security tanpa policy anon.
+
+## Paket ZIP: Netlify Drop atau import repo Git?
+
+Paketnya dibagikan sebagai `sistem-aset-ptr-netlify-deploy.zip`.
+Isinya satu folder `sistem-aset-ptr-netlify/` berisi seluruh struktur
+di tabel atas, ditambah `client/src/` (sumber frontend yang dibuild
+oleh `deploy/build.mjs`), frontend yang sudah jadi di `deploy/dist/`,
+`.env.example`, dan `.gitignore`. Database lokal `app.db`, file
+`.env`, dan `node_modules/` sengaja tidak ikut.
+
+**Jangan mengandalkan Netlify Drop untuk paket ini.** Menurut
+dokumentasi resmi Netlify, ZIP harus di-unzip dulu sebelum foldernya
+di-drag ke Drop, dan jalur deploy Netlify Functions yang disebut
+resmi adalah Git, Netlify CLI, atau API — bukan drag-and-drop.
+Drop memang bisa membuild folder proyek saat sudah login, tetapi
+Function API (`deploy/netlify/functions/api.mjs`) beserta environment
+variable rahasianya tidak dijamin ikut ter-deploy lewat jalur itu;
+tanpa Function, aplikasi hanya tampil sebagai halaman statis dan
+login/data tidak akan jalan.
+
+Jalur yang pasti: **import repo Git** (langkah 2 di bawah). Ekstrak
+ZIP, push isi folder `sistem-aset-ptr-netlify/` ke repo Git
+(GitHub/GitLab/Bitbucket) — `netlify.toml` harus berada di root repo,
+dengan `client/`, `deploy/`, `supabase/`, dan `scripts/` di
+sebelahnya — lalu di Netlify pilih **Add new site > Import an
+existing project**. `deploy/dist/` tidak perlu ikut ter-commit
+(sudah masuk `.gitignore`); Netlify membuild ulang frontend dari
+sumbernya setiap push, dan revisi berikutnya tinggal push lagi
+tanpa downtime. Alternatif tanpa Git: Netlify CLI
+(`netlify deploy --prod`) dari folder hasil ekstrak, yang juga
+mendukung Functions — tetapi untuk revisi sambil jalan, repo Git
+tetap yang direkomendasikan.
+
+## Langkah 1 — Supabase (database)
+
+1. Daftar/masuk ke supabase.com, buat project baru (free tier).
+   Simpan password database yang dibuat saat itu di tempat aman.
+2. Buka **SQL Editor**, jalankan isi
+   `supabase/migrations/202612090001_initial.sql`
+   (membuat tabel `users`, `sessions`, `login_attempts`,
+   `master_items`, `assets`, mengaktifkan RLS di semua tabel, dan
+   membuat bucket Storage **privat** `foto-aset`).
+3. Jalankan `supabase/seed-master.sql` untuk data master awal.
+4. (Opsional, hanya untuk demo) jalankan `supabase/seed-contoh.sql`.
+5. Buka **Project Settings > API**, catat **Project URL** dan
+   **service_role key**. Service role key adalah rahasia penuh —
+   jangan dibagikan, jangan dimasukkan ke kode/repo.
+
+### Migrasi data lama dari app.db (bila ada)
+
+```bash
+node scripts/migrate-sqlite-to-supabase.mjs
+```
+
+Hasilnya `supabase/import-from-app-db.sql` — jalankan di SQL Editor
+setelah langkah 2 (sebelum/sesudah seed master sama saja; data master
+yang sama tidak akan dobel). Akun pengguna ikut pindah dengan hash
+password yang sama, jadi login lama tetap jalan. Sesi tidak ikut
+(semua login ulang) dan file foto tidak ikut (unggah ulang lewat
+aplikasi). File hasil berisi hash password: jangan di-commit
+(sudah masuk `.gitignore`) dan hapus setelah dipakai.
+
+## Langkah 2 — Netlify (hosting)
+
+1. Push isi folder hasil ekstrak ZIP (`sistem-aset-ptr-netlify/`)
+   ke repo Git (GitHub/GitLab/Bitbucket), dengan `netlify.toml` di
+   root repo. Pastikan `.env`, `app.db`, dan
+   `supabase/import-from-app-db.sql` tidak ikut ter-commit.
+2. Di Netlify: **Add new site > Import an existing project**, pilih repo.
+   Pengaturan build terbaca otomatis dari `netlify.toml`
+   (base directory `deploy`, build command `npm run build`,
+   publish directory `dist`, functions `netlify/functions`).
+   Bila diminta mengisi manual, pakai nilai itu.
+3. Buka **Site settings > Environment variables**, tambahkan:
+
+   | Nama | Nilai | Scope |
+   | --- | --- | --- |
+   | `SUPABASE_URL` | Project URL dari Supabase | Functions |
+   | `SUPABASE_SERVICE_ROLE_KEY` | service_role key dari Supabase | Functions |
+   | `ALLOW_REGISTRATION` | `false` (lihat langkah 3) | Functions |
+   | `ALLOW_DEMO_DATA` | `false` | Functions |
+
+   Tidak ada variabel `VITE_*` — tidak ada kunci yang masuk bundle client.
+4. Deploy. Netlify memberi subdomain gratis `*.netlify.app` dengan
+   HTTPS otomatis. Domain `.com` bisa disambungkan belakangan di
+   **Domain settings** (domainnya sendiri berbayar di registrar).
+
+## Langkah 3 — Akun admin pertama
+
+- **Bila data dimigrasi dari app.db:** akun lama sudah ada, biarkan
+  `ALLOW_REGISTRATION=false`. Selesai.
+- **Bila mulai dari kosong:** set `ALLOW_REGISTRATION=true`, redeploy,
+  buka situsnya dan daftar akun admin (password minimal 10 karakter),
+  lalu **kembalikan ke `false` dan redeploy lagi**. Selama `false`,
+  pendaftaran dari halaman login ditolak server.
+
+## Cek deploy berhasil
+
+1. Buka URL `*.netlify.app` — halaman login muncul lewat HTTPS.
+2. Login dengan akun admin; dashboard dan daftar aset tampil.
+3. Tambah satu aset + unggah foto; foto tampil (dari bucket privat
+   lewat signed URL), label QR bisa diunduh, scan QR menemukan aset.
+4. Coba daftar akun baru — harus ditolak ("Pendaftaran akun ditutup").
+5. Coba login password salah 10 kali — percobaan berikutnya ditahan
+   15 menit (rate limit).
+6. Di Supabase **Table Editor**, pastikan semua tabel berlabel
+   RLS enabled. Uji anon key dari luar (mis. REST
+   `GET /rest/v1/assets` dengan anon key) harus mengembalikan kosong/ditolak.
+7. Jalankan `node scripts/check-security.mjs` di repo — harus OK
+   (tidak ada kredensial hardcoded / nilai kunci di kode client).
+8. Cek header keamanan, mis. di terminal:
+   `curl -I https://<situs>.netlify.app` — ada
+   `content-security-policy`, `x-frame-options: DENY`,
+   `strict-transport-security`.
+
+## Keamanan yang sudah diterapkan
+
+- Tidak ada akun/kredensial demo hardcoded; pendaftaran tertutup
+  secara default di produksi.
+- Password: PBKDF2-SHA256, salt acak per pengguna, perbandingan
+  waktu-konstan; username tidak bocor lewat waktu respons login.
+- Sesi: cookie `HttpOnly; Secure; SameSite=Lax`, database hanya
+  menyimpan hash token, kedaluwarsa 30 hari.
+- `SUPABASE_SERVICE_ROLE_KEY` hanya di environment Netlify Function;
+  RLS aktif di semua tabel tanpa policy anon; bucket foto privat
+  dengan signed URL 1 jam.
+- Validasi input zod di semua aksi server; error internal hanya
+  masuk log server, client menerima pesan umum berbahasa Indonesia.
+- Anti-CSRF: header khusus + cek Origin; batas ukuran body 12,5 MB;
+  foto dibatasi JPG/PNG/WebP/GIF maks 8 MB dan dicek magic bytes-nya.
+- Security headers: CSP, X-Frame-Options DENY, nosniff,
+  Referrer-Policy, Permissions-Policy, HSTS; HTTPS dari Netlify.
+- Rate limit login/daftar: 10 kegagalan per 15 menit per
+  username/IP, lalu ditahan.

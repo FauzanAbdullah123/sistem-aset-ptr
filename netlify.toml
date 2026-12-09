@@ -1,0 +1,48 @@
+# Konfigurasi deploy Netlify — Sistem Aset PT Pintu Tiga Raharja
+# Base directory "deploy" berisi package.json publik (tanpa dependensi
+# internal Muse) dan build script frontend. Publish "dist" dan
+# functions "netlify/functions" relatif terhadap base directory.
+
+[build]
+  base = "deploy"
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# SPA fallback: semua rute halaman dilayani index.html.
+# File statis dan Netlify Functions tetap didahulukan (force = false).
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Security headers untuk semua halaman.
+# CSP: script hanya dari origin sendiri; foto aset dari Supabase Storage
+# (signed URL); font Plus Jakarta Sans dari Google Fonts; QR dibuat lokal
+# sebagai data URL. style-src memakai 'unsafe-inline' karena React memakai
+# atribut style inline di beberapa komponen.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=(), payment=()"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    Cross-Origin-Opener-Policy = "same-origin"
+
+# HTML tidak di-cache supaya versi terbaru langsung terpakai setelah deploy.
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+# Aset hasil bundle memakai nama ber-hash, aman di-cache lama.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
