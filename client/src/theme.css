@@ -76,14 +76,18 @@ button:active {
   outline-offset: 2px;
 }
 
-/* Garis scan emas di foto hasil scan (meniru NHC): bergerak naik-turun di
-   dalam area foto. Mati total kalau pengguna minta reduced motion. */
+/* Garis scan emas di foto hasil scan (meniru NHC): bergerak turun lalu
+   naik SATU KALI saja (satu siklus: 2,2 dtk turun + 2,2 dtk naik), lalu
+   menghilang (fade out 0,5 dtk) supaya halaman jadi statis. Mati total
+   kalau pengguna minta reduced motion. */
 @keyframes garis-scan {
-  from { top: 0; }
-  to { top: calc(100% - 4px); }
+  0% { top: 0; opacity: 1; }
+  45% { top: calc(100% - 4px); opacity: 1; }
+  90% { top: 0; opacity: 1; }
+  100% { top: 0; opacity: 0; }
 }
 .garis-scan {
-  animation: garis-scan 2.2s ease-in-out infinite alternate;
+  animation: garis-scan 4.9s ease-in-out 1 forwards;
 }
 @media (prefers-reduced-motion: reduce) {
   .garis-scan {

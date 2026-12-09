@@ -2339,9 +2339,10 @@ function hargaScan(n: number | null): string {
 /* Animasi kode aset di halaman hasil scan (meniru NHC): saat halaman
    pertama muncul, tiap karakter berubah-ubah cepat (huruf lewat A-Z,
    angka lewat 0-9) lalu menetap satu per satu dari kiri ke kanan ke kode
-   asli (~0,9 dtk, hanya sekali saat mount / saat kode berganti, bukan
-   tiap render ulang). Teks akhir persis kode asli; pembaca layar membaca
-   kode asli lewat span sr-only. */
+   asli (~2,2 dtk, hanya sekali saat mount / saat kode berganti, bukan
+   tiap render ulang). Kalau pengguna minta reduced motion, kode langsung
+   tampil final tanpa scramble. Teks akhir persis kode asli; pembaca layar
+   membaca kode asli lewat span sr-only. */
 const HURUF_ACAK = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const ANGKA_ACAK = "0123456789";
 function acakKarakter(ch: string): string {
@@ -2352,7 +2353,11 @@ function acakKarakter(ch: string): string {
 function KodeAnimasi({ kode }: { kode: string }) {
   const [tampil, setTampil] = useState(() => kode.split("").map(acakKarakter).join(""));
   useEffect(() => {
-    const durasi = 900;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setTampil(kode);
+      return;
+    }
+    const durasi = 2200;
     const mulai = performance.now();
     let raf = 0;
     const putar = (t: number) => {
@@ -2428,8 +2433,9 @@ function HasilScanView({ hasil, onDetail, onKeDaftar, sectionRef }: {
       {/* Foto aset besar + lembar putih Informasi Asset */}
       <div className="px-4 sm:px-5">
         <div className="overflow-hidden rounded-[1.75rem] bg-white text-slate-900 shadow-lg">
-          {/* Garis scan emas bergerak naik-turun di atas foto (meniru NHC).
-              Kartu sudah overflow-hidden, jadi garis tetap di area foto. */}
+          {/* Garis scan emas bergerak turun-naik satu kali lalu menghilang
+              di atas foto (meniru NHC). Kartu sudah overflow-hidden, jadi
+              garis tetap di area foto. */}
           <div className="relative">
             {hasil.fotoUrl ? (
               <img
