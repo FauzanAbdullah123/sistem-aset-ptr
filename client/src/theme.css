@@ -147,15 +147,55 @@ button:active {
 .neon-kedip {
   animation: neon-kedip 3.8s linear infinite;
 }
+/* Glow logo mengikuti --glow (0..1, diisi JS dari jarak kursor ke logo,
+   dan 1 saat hover tepat di atas logo): makin dekat makin terang, transisi
+   cepat 120ms supaya terasa "langsung" nyala. */
 .logo-listrik {
-  filter: drop-shadow(0 0 6px rgba(255, 205, 60, 0.85)) drop-shadow(0 0 20px rgba(255, 150, 0, 0.5));
-  transition: filter 300ms ease;
+  filter: drop-shadow(0 0 calc(6px + var(--glow, 0) * 24px) rgba(255, 205, 60, 0.9))
+    drop-shadow(0 0 calc(20px + var(--glow, 0) * 50px) rgba(255, 150, 0, calc(0.5 + var(--glow, 0) * 0.35)));
+  transition: filter 120ms linear;
 }
 .logo-listrik-wrap:hover .logo-listrik {
-  filter: drop-shadow(0 0 10px rgba(255, 220, 90, 0.95)) drop-shadow(0 0 42px rgba(255, 150, 0, 0.8)) drop-shadow(0 0 80px rgba(255, 120, 0, 0.45));
+  --glow: 1;
+}
+/* Blob glow di belakang logo ikut menguat saat kursor mendekat. */
+.glow-kuat {
+  opacity: calc(0.55 + var(--glow, 0) * 0.45);
+  transition: opacity 120ms linear;
+}
+/* Garis listrik kecil di sekitar logo: berkedip tidak beraturan seperti
+   petir menyambar; yang ber-class percik-alir arusnya juga mengalir
+   (stroke-dashoffset). */
+@keyframes percik-kedip {
+  0%, 100% { opacity: 0; }
+  7% { opacity: 1; }
+  11% { opacity: 0.1; }
+  18% { opacity: 0.85; }
+  22% { opacity: 0; }
+  58% { opacity: 0; }
+  63% { opacity: 0.7; }
+  67% { opacity: 0; }
+}
+.percik {
+  animation: percik-kedip 2.4s linear infinite;
+}
+@keyframes percik-alir {
+  to { stroke-dashoffset: -18; }
+}
+.percik-alir {
+  animation: percik-kedip 2.4s linear infinite, percik-alir 1.1s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .neon-kedip {
     animation: none;
+  }
+  .logo-listrik,
+  .glow-kuat {
+    transition: none;
+  }
+  .percik,
+  .percik-alir {
+    animation: none;
+    opacity: 0.55;
   }
 }

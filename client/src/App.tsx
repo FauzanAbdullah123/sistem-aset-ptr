@@ -147,36 +147,75 @@ function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return 
   );
 }
 
-/* Logo PTR sebagai SVG line-art "listrik" (meniru logo neon NHC): garis
-   pintu geometris — pilar kiri tinggi, balok atas, pilar kanan yang ujung
-   bawahnya mengait ke kiri, plus dua jendela kecil di atas. Stroke saja,
-   tanpa fill; gradient emas + inti pucat seperti tabung neon. Dipakai
-   hanya di halaman login (logo header/sidebar dan halaman scan tetap
-   memakai logo gambar seperti semula). */
-const PINTU_D = "M48 182 V28 H152 V138 C152 162 140 172 120 172 C106 172 102 162 106 152";
+/* Logo PTR sebagai SVG line-art "listrik" (meniru logo neon NHC).
+   Geometri DIEKSTRAK dari logo-ptr.jpg secara programatik (marching
+   squares + Douglas-Peucker, skrip /tmp/trace-logo.py) — bukan gambar
+   ulang dari perkiraan — sehingga garisnya mengikuti persis bentuk logo
+   asli: kontur luar + dalam pintu, kait bawah, dan 4 jendela. Stroke
+   emas, tanpa fill; gradient emas + inti pucat seperti tabung neon.
+   Dipakai hanya di halaman login (logo header/sidebar dan halaman scan
+   tetap memakai logo gambar seperti semula). Garis-garis listrik kecil
+   (percik petir mini) di sekitar outline beranimasi seperti listrik. */
+const PINTU_LUAR = "M56.6 38.0 L172.6 38.0 L173.0 205.0 L156.0 205.1 L145.0 202.2 L132.6 194.0 L126.4 186.0 L128.0 183.6 L145.0 190.6 L153.0 191.3 L154.9 190.0 L155.0 119.3 L139.0 118.2 L74.7 119.0 L75.1 204.0 L56.0 204.5 L56.4 39.0 Z";
+const PINTU_DALAM = "M119.2 40.0 L171.3 41.0 L171.6 198.0 L170.0 203.3 L149.0 201.1 L139.0 196.2 L131.7 189.0 L147.0 193.1 L157.1 192.0 L157.6 117.0 L118.0 115.0 L117.0 47.0 L117.2 41.0 L119.0 40.0 Z";
+const JENDELA_KANAN_ATAS = "M130.4 54.0 L159.0 53.2 L159.9 70.0 L131.0 70.9 L130.2 55.0 Z";
+const JENDELA_KANAN_BAWAH = "M132.5 85.0 L159.0 85.1 L159.7 102.0 L131.0 102.5 L130.0 87.0 L132.0 85.0 Z";
+const JENDELA_KIRI_ATAS = "M74.8 56.0 L99.0 55.6 L99.4 68.0 L75.0 68.6 L74.6 57.0 Z";
+const JENDELA_KIRI_BAWAH = "M75.8 87.0 L99.0 87.4 L99.2 100.0 L75.0 100.0 L75.0 87.2 Z";
+/* Percikan listrik kecil (polyline bergerigi seperti petir mini) di
+   sekitar outline logo; koordinat dalam viewBox 230. `alir` = arus
+   mengalir (dashoffset), sisanya hanya berkedip. */
+const PERCIK: Array<{ d: string; alir: boolean; delay: string }> = [
+  { d: "M44 28 L50 19 L45 12 L53 5", alir: false, delay: "0s" },
+  { d: "M186 32 L193 23 L188 15 L196 7", alir: true, delay: "0.5s" },
+  { d: "M183 102 L191 110 L185 118 L193 126", alir: false, delay: "1.1s" },
+  { d: "M148 216 L156 222 L150 227", alir: true, delay: "0.2s" },
+  { d: "M45 128 L38 136 L44 144", alir: false, delay: "0.8s" },
+  { d: "M46 216 L40 222 L47 227", alir: false, delay: "1.5s" },
+  { d: "M180 152 L188 160 L182 168", alir: true, delay: "0.9s" },
+];
 function LogoListrik({ className = "" }: { className?: string }) {
+  const garis = (d: string) => (
+    <>
+      <path d={d} stroke="url(#listrik-emas)" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+      {/* Inti tabung neon: garis pucat tipis di atas stroke emas. */}
+      <path d={d} stroke="#FFF3B0" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" opacity="0.75" />
+    </>
+  );
   return (
     <svg
-      viewBox="0 0 200 200"
+      viewBox="0 0 230 230"
       fill="none"
       role="img"
       aria-label="Logo PT Pintu Tiga Raharja"
       className={className}
     >
       <defs>
-        <linearGradient id="listrik-emas" x1="0" y1="0" x2="200" y2="200" gradientUnits="userSpaceOnUse">
+        <linearGradient id="listrik-emas" x1="0" y1="0" x2="230" y2="230" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#FFE873" />
           <stop offset="45%" stopColor="#FFD700" />
           <stop offset="100%" stopColor="#FF8C00" />
         </linearGradient>
       </defs>
-      <path d={PINTU_D} stroke="url(#listrik-emas)" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-      <rect x="64" y="50" width="26" height="26" rx="2" stroke="url(#listrik-emas)" strokeWidth="6" strokeLinejoin="round" />
-      <rect x="112" y="50" width="26" height="26" rx="2" stroke="url(#listrik-emas)" strokeWidth="6" strokeLinejoin="round" />
-      {/* Inti tabung neon: garis pucat tipis di atas stroke emas. */}
-      <path d={PINTU_D} stroke="#FFF3B0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" opacity="0.75" />
-      <rect x="64" y="50" width="26" height="26" rx="2" stroke="#FFF3B0" strokeWidth="1.5" strokeLinejoin="round" opacity="0.75" />
-      <rect x="112" y="50" width="26" height="26" rx="2" stroke="#FFF3B0" strokeWidth="1.5" strokeLinejoin="round" opacity="0.75" />
+      {garis(PINTU_LUAR)}
+      {garis(PINTU_DALAM)}
+      {garis(JENDELA_KANAN_ATAS)}
+      {garis(JENDELA_KANAN_BAWAH)}
+      {garis(JENDELA_KIRI_ATAS)}
+      {garis(JENDELA_KIRI_BAWAH)}
+      {/* Garis listrik kecil di sekitar logo. */}
+      {PERCIK.map((p, i) => (
+        <path
+          key={i}
+          d={p.d}
+          className={p.alir ? "percik percik-alir" : "percik"}
+          style={{ animationDelay: p.delay, ...(p.alir ? { strokeDasharray: "5 4" } : {}) }}
+          stroke="#FFF6C0"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ))}
     </svg>
   );
 }
@@ -593,13 +632,40 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
     "mt-1 min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5 text-[var(--text)] outline-none focus:border-[var(--accent)]";
   const labelCls = "mt-4 block text-sm font-semibold text-[var(--text)]";
 
+  /* Glow proximity logo login (meniru NHC: didekati kursor langsung lebih
+     nyala): intensitas glow dihitung kontinu dari jarak kursor ke tengah
+     logo dan ditulis ke CSS var --glow di panel brand (0 = jauh, 1 =
+     tepat di logo). Zona proximity selebar panel brand, transisi cepat
+     120ms supaya terasa "langsung" nyala; tanpa re-render React (tulis
+     langsung ke style). Hover tepat di atas logo tetap memberi --glow: 1
+     lewat CSS (.logo-listrik-wrap:hover). */
+  const logoWrapRef = useRef<HTMLDivElement | null>(null);
+  function logoDekat(e: { currentTarget: HTMLDivElement; clientX: number; clientY: number }) {
+    const el = logoWrapRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const jarak = Math.hypot(e.clientX - cx, e.clientY - cy);
+    const jangkau = Math.max(r.width, r.height) * 0.9 + 220;
+    const p = Math.max(0, Math.min(1, 1 - jarak / jangkau));
+    e.currentTarget.style.setProperty("--glow", p.toFixed(3));
+  }
+  function logoJauh(e: { currentTarget: HTMLDivElement }) {
+    e.currentTarget.style.setProperty("--glow", "0");
+  }
+
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--navy)] lg:flex-row">
       {/* Panel brand: HANYA logo garis listrik besar (tanpa teks apa pun),
           seperti panel logo raksasa NHC. */}
-      <div className="relative flex flex-1 items-center justify-center overflow-hidden px-6 py-10 lg:px-10">
-        <div className="logo-listrik-wrap relative w-[240px] sm:w-[280px] lg:w-[min(72%,440px)]" title="PT Pintu Tiga Raharja">
-          <div aria-hidden className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+      <div
+        className="relative flex flex-1 items-center justify-center overflow-hidden px-6 py-10 lg:px-10"
+        onMouseMove={logoDekat}
+        onMouseLeave={logoJauh}
+      >
+        <div ref={logoWrapRef} className="logo-listrik-wrap relative w-[240px] sm:w-[280px] lg:w-[min(72%,440px)]" title="PT Pintu Tiga Raharja">
+          <div aria-hidden className="glow-kuat absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
             <div className="listrik-kedip h-80 w-80 rounded-full bg-[#f7941d]/45 blur-3xl lg:h-[32rem] lg:w-[32rem]" />
           </div>
           <div aria-hidden className="denyut-pelan absolute -inset-5 rounded-[2rem] border-2 border-[#FFD700]/40" />
