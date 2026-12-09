@@ -542,8 +542,13 @@ const actions = {
   async getData(ctx) {
     await requireSession(ctx.event);
     await ensureMaster();
-    const masters = await db("master_items?select=*&order=category.asc,name.asc");
-    const rows = await db("assets?select=*&order=id.desc");
+    /* Query master dan aset tidak saling tergantung, jadi dijalankan
+       paralel (satu round-trip hemat saat Function di US dan
+       Supabase di Singapore). Signed URL foto sudah paralel di bawah. */
+    const [masters, rows] = await Promise.all([
+      db("master_items?select=*&order=category.asc,name.asc"),
+      db("assets?select=*&order=id.desc"),
+    ]);
     const assets = await Promise.all((rows || []).map(mapAsset));
     const list = rows || [];
     return {
