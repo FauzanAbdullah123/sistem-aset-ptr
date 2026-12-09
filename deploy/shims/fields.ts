@@ -10,11 +10,11 @@ const angkaOpsional = (min: number, max: number) => ({ min, max });
 export const FIELDS = {
   register: {
     nama: teks(80),
-    username: teks(30),
-    password: { maxLength: 100, minLength: 10, required: true },
+    email: teks(100),
+    password: { maxLength: 100, minLength: 8, required: true },
   },
   login: {
-    username: teks(60),
+    email: teks(100),
     password: { maxLength: 100, required: true },
   },
   addMaster: {

@@ -124,13 +124,13 @@ function parseCookies(event) {
   return out;
 }
 
-async function buatSesi(username, nama) {
+async function buatSesi(email, nama) {
   const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
   await db("sessions", {
     method: "POST",
     body: {
       token_hash: await sha256Hex(token),
-      username,
+      email,
       nama,
       expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
     },
@@ -143,7 +143,7 @@ async function requireSession(event) {
   const token = parseCookies(event)[COOKIE_SESI];
   if (!token) throw new UserError("Sesi berakhir, silakan masuk lagi", 401);
   const rows = await db(
-    `sessions?token_hash=eq.${q(await sha256Hex(token))}&select=username,nama,expires_at&limit=1`,
+    `sessions?token_hash=eq.${q(await sha256Hex(token))}&select=email,nama,expires_at&limit=1`,
   );
   const sesi = rows?.[0];
   if (!sesi || new Date(sesi.expires_at).getTime() < Date.now()) {
@@ -165,13 +165,13 @@ async function ipHashDari(event) {
   return sha256Hex(ip);
 }
 
-async function cekRateLimit(username, ipHash) {
+async function cekRateLimit(email, ipHash) {
   const sejak = new Date(Date.now() - 15 * 60 * 1000).toISOString();
   const params = new URLSearchParams({
     select: "id",
     success: "eq.false",
     created_at: `gte.${sejak}`,
-    or: `(username.eq."${username}",ip_hash.eq."${ipHash}")`,
+    or: `(email.eq."${email}",ip_hash.eq."${ipHash}")`,
     limit: "11",
   });
   const rows = await db(`login_attempts?${params.toString()}`);
@@ -180,10 +180,10 @@ async function cekRateLimit(username, ipHash) {
   }
 }
 
-async function catatPercobaan(username, ipHash, success) {
+async function catatPercobaan(email, ipHash, success) {
   await db("login_attempts", {
     method: "POST",
-    body: { username, ip_hash: ipHash, success },
+    body: { email, ip_hash: ipHash, success },
     headers: { prefer: "return=minimal" },
   }).catch(() => {});
   /* Bersihkan catatan lama supaya tabel tidak membengkak. */
@@ -215,20 +215,24 @@ const fotoInput = z
 /* Token di argumen hanya penanda dari client; sesi asli dari cookie. */
 const tokenField = z.string().max(200).optional();
 
+/* Aturan password (Zan, 9 Des 2026): minimal 8 karakter, wajib ada
+   huruf besar, angka, dan simbol. Berlaku untuk pendaftaran akun baru. */
+const PESAN_PASSWORD =
+  "Password minimal 8 karakter dan harus mengandung huruf besar, angka, dan simbol";
+const passwordKuat = z
+  .string()
+  .min(8, PESAN_PASSWORD)
+  .max(100)
+  .regex(/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s])/, PESAN_PASSWORD);
+
 const schemas = {
   register: z.object({
-    nama: z.string().trim().min(2, "Nama pengguna wajib diisi").max(80),
-    username: z
-      .string()
-      .trim()
-      .toLowerCase()
-      .min(3, "Username minimal 3 karakter")
-      .max(30)
-      .regex(/^[a-z0-9._]+$/, "Username hanya boleh huruf kecil, angka, titik, dan garis bawah"),
-    password: z.string().min(10, "Password minimal 10 karakter").max(100),
+    nama: z.string().trim().min(2, "Nama lengkap wajib diisi").max(80),
+    email: z.string().trim().toLowerCase().email("Email tidak valid").max(100),
+    password: passwordKuat,
   }),
   login: z.object({
-    username: z.string().trim().min(1, "Username wajib diisi").max(60),
+    email: z.string().trim().toLowerCase().email("Email tidak valid").max(100),
     password: z.string().min(1, "Password wajib diisi").max(100),
   }),
   logout: z.object({ token: tokenField }),
@@ -477,27 +481,27 @@ const actions = {
         },
       };
     }
-    await cekRateLimit(args.username, ctx.ipHash);
-    const existing = await db(`users?username=eq.${q(args.username)}&select=id&limit=1`);
+    await cekRateLimit(args.email, ctx.ipHash);
+    const existing = await db(`users?email=eq.${q(args.email)}&select=id&limit=1`);
     if (existing && existing.length > 0) {
-      await catatPercobaan(args.username, ctx.ipHash, false);
-      return { result: { ok: false, nama: "", pesan: "Username itu sudah dipakai, coba username lain", token: "" } };
+      await catatPercobaan(args.email, ctx.ipHash, false);
+      return { result: { ok: false, nama: "", pesan: "Email itu sudah terdaftar, coba masuk atau pakai email lain", token: "" } };
     }
     const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
     const passwordHash = await hashPassword(args.password, salt);
     try {
       await db("users", {
         method: "POST",
-        body: { nama: args.nama, username: args.username, password_hash: passwordHash, salt },
+        body: { nama: args.nama, email: args.email, password_hash: passwordHash, salt },
         headers: { prefer: "return=minimal" },
       });
     } catch (e) {
       if (e.status === 409) {
-        return { result: { ok: false, nama: "", pesan: "Username itu sudah dipakai, coba username lain", token: "" } };
+        return { result: { ok: false, nama: "", pesan: "Email itu sudah terdaftar, coba masuk atau pakai email lain", token: "" } };
       }
       throw e;
     }
-    const cookie = await buatSesi(args.username, args.nama);
+    const cookie = await buatSesi(args.email, args.nama);
     return {
       result: { ok: true, nama: args.nama, pesan: "Akun berhasil dibuat", token: "cookie-session" },
       headers: { "set-cookie": cookie },
@@ -505,19 +509,19 @@ const actions = {
   },
 
   async login(ctx, args) {
-    const username = args.username.toLowerCase();
-    await cekRateLimit(username, ctx.ipHash);
-    const rows = await db(`users?username=eq.${q(username)}&select=nama,password_hash,salt&limit=1`);
+    const email = args.email;
+    await cekRateLimit(email, ctx.ipHash);
+    const rows = await db(`users?email=eq.${q(email)}&select=nama,password_hash,salt&limit=1`);
     const user = rows?.[0];
     /* Tetap hash walau user tidak ada, supaya waktu respons tidak
-       membocorkan username mana yang terdaftar. */
+       membocorkan email mana yang terdaftar. */
     const hash = await hashPassword(args.password, user?.salt || "00".repeat(16));
     if (!user || !samaKonstan(hash, user.password_hash)) {
-      await catatPercobaan(username, ctx.ipHash, false);
-      return { result: { ok: false, nama: "", pesan: "Username atau password salah", token: "" } };
+      await catatPercobaan(email, ctx.ipHash, false);
+      return { result: { ok: false, nama: "", pesan: "Email atau password salah", token: "" } };
     }
-    await catatPercobaan(username, ctx.ipHash, true);
-    const cookie = await buatSesi(username, user.nama);
+    await catatPercobaan(email, ctx.ipHash, true);
+    const cookie = await buatSesi(email, user.nama);
     return {
       result: { ok: true, nama: user.nama, pesan: "Login berhasil", token: "cookie-session" },
       headers: { "set-cookie": cookie },

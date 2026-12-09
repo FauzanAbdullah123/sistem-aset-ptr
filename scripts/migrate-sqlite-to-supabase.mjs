@@ -77,7 +77,7 @@ if (tabelAda("users")) {
   const rows = db.all("select * from users order by id");
   for (const r of rows) {
     lines.push(
-      `insert into public.users (id, nama, username, password_hash, salt, created_at) overriding system value values (${r.id}, ${lit(r.nama)}, ${lit(r.username)}, ${lit(r.password_hash)}, ${lit(r.salt)}, ${ts(r.created_at)}) on conflict do nothing;`,
+      `insert into public.users (id, nama, email, password_hash, salt, created_at) overriding system value values (${r.id}, ${lit(r.nama)}, ${lit(r.email)}, ${lit(r.password_hash)}, ${lit(r.salt)}, ${ts(r.created_at)}) on conflict do nothing;`,
     );
   }
   ringkasan.push(`users: ${rows.length}`);

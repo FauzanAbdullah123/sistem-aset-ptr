@@ -110,7 +110,8 @@ aplikasi). File hasil berisi hash password: jangan di-commit
 - **Bila data dimigrasi dari app.db:** akun lama sudah ada, biarkan
   `ALLOW_REGISTRATION=false`. Selesai.
 - **Bila mulai dari kosong:** set `ALLOW_REGISTRATION=true`, redeploy,
-  buka situsnya dan daftar akun admin (password minimal 10 karakter),
+  buka situsnya dan daftar akun admin (password minimal 8 karakter,
+  wajib huruf besar, angka, dan simbol),
   lalu **kembalikan ke `false` dan redeploy lagi**. Selama `false`,
   pendaftaran dari halaman login ditolak server.
 
@@ -138,7 +139,7 @@ aplikasi). File hasil berisi hash password: jangan di-commit
 - Tidak ada akun/kredensial demo hardcoded; pendaftaran tertutup
   secara default di produksi.
 - Password: PBKDF2-SHA256, salt acak per pengguna, perbandingan
-  waktu-konstan; username tidak bocor lewat waktu respons login.
+  waktu-konstan; email tidak bocor lewat waktu respons login.
 - Sesi: cookie `HttpOnly; Secure; SameSite=Lax`, database hanya
   menyimpan hash token, kedaluwarsa 30 hari.
 - `SUPABASE_SERVICE_ROLE_KEY` hanya di environment Netlify Function;
@@ -151,4 +152,4 @@ aplikasi). File hasil berisi hash password: jangan di-commit
 - Security headers: CSP, X-Frame-Options DENY, nosniff,
   Referrer-Policy, Permissions-Policy, HSTS; HTTPS dari Netlify.
 - Rate limit login/daftar: 10 kegagalan per 15 menit per
-  username/IP, lalu ditahan.
+  email/IP, lalu ditahan.

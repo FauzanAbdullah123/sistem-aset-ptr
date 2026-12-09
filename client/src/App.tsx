@@ -486,14 +486,14 @@ function downloadText(filename: string, text: string, type = "text/plain") {
 function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) {
   const [mode, setMode] = useState<"masuk" | "daftar">("masuk");
   const [nama, setNama] = useState("");
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [konfirmasi, setKonfirmasi] = useState("");
   const [error, setError] = useState("");
   const daftar = mode === "daftar";
 
   const login = useMutation({
-    mutationFn: () => api.login({ username, password }),
+    mutationFn: () => api.login({ email: email.trim(), password }),
     onSuccess: (res) => {
       if (res.ok) onLogin(res.nama, res.token);
       else setError(res.pesan);
@@ -501,7 +501,7 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
     onError: (e) => setError(e instanceof Error ? e.message : "Login gagal, coba lagi"),
   });
   const register = useMutation({
-    mutationFn: () => api.register({ nama: nama.trim(), username: username.trim(), password }),
+    mutationFn: () => api.register({ nama: nama.trim(), email: email.trim(), password }),
     onSuccess: (res) => {
       if (res.ok) onLogin(res.nama, res.token);
       else setError(res.pesan);
@@ -517,14 +517,19 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
     setKonfirmasi("");
   }
 
+  /* Aturan password (Zan, 9 Des 2026): minimal 8 karakter, wajib ada
+     huruf besar, angka, dan simbol. */
+  const passwordKuat = (p: string) =>
+    p.length >= 8 && /[A-Z]/.test(p) && /\d/.test(p) && /[^A-Za-z0-9\s]/.test(p);
+
   function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
-    if (daftar && nama.trim().length < 2) return setError("Nama pengguna wajib diisi");
-    if (!username.trim()) return setError("Username wajib diisi");
-    if (daftar && username.trim().length < 3) return setError("Username minimal 3 karakter");
+    if (daftar && nama.trim().length < 2) return setError("Nama lengkap wajib diisi");
+    if (!email.trim()) return setError("Email wajib diisi");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Email tidak valid");
     if (!password) return setError("Password wajib diisi");
-    if (daftar && password.length < 10) return setError("Password minimal 10 karakter");
+    if (daftar && !passwordKuat(password)) return setError("Password minimal 8 karakter dan harus mengandung huruf besar, angka, dan simbol");
     if (daftar && password !== konfirmasi) return setError("Konfirmasi password tidak sama");
     if (daftar) register.mutate();
     else login.mutate();
@@ -583,20 +588,20 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
           <h2 className="mt-5 text-xl font-bold text-[var(--text)]">
             {daftar ? "Buat Akun Baru" : "Masuk"}
           </h2>
-          <p className="mt-1 text-sm text-[var(--dim)]">
-            {daftar
-              ? "Isi nama pengguna kamu — nanti dashboard menyapa dengan nama itu."
-              : "Gunakan akun kamu untuk melanjutkan."}
-          </p>
+          {!daftar && (
+            <p className="mt-1 text-sm text-[var(--dim)]">
+              Gunakan akun kamu untuk melanjutkan.
+            </p>
+          )}
 
           {daftar && (
             <>
-              <label htmlFor="nama-pengguna" className={labelCls}>
-                Nama Pengguna
+              <label htmlFor="nama-lengkap" className={labelCls}>
+                Nama Lengkap
               </label>
               <input
                 {...FIELDS.register.nama}
-                id="nama-pengguna"
+                id="nama-lengkap"
                 value={nama}
                 onChange={(e) => setNama(e.target.value)}
                 autoComplete="name"
@@ -606,34 +611,31 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
             </>
           )}
 
-          <label htmlFor="username" className={labelCls}>
-            Username
+          <label htmlFor="email" className={labelCls}>
+            Email
           </label>
           {daftar ? (
             <input
-              {...FIELDS.register.username}
-              id="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
-              placeholder="Username kamu"
+              {...FIELDS.register.email}
+              id="email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              placeholder="nama@email.com"
               className={inputCls}
             />
           ) : (
             <input
-              {...FIELDS.login.username}
-              id="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
-              placeholder="Username kamu"
+              {...FIELDS.login.email}
+              id="email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              placeholder="nama@email.com"
               className={inputCls}
             />
-          )}
-          {daftar && (
-            <p className="mt-1 text-xs text-[var(--dim)]">
-              Minimal 3 karakter, huruf kecil, angka, titik, atau garis bawah.
-            </p>
           )}
 
           <label htmlFor="password" className={labelCls}>
@@ -647,7 +649,7 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="new-password"
-              placeholder="Minimal 6 karakter"
+              placeholder="Minimal 8 karakter"
               className={inputCls}
             />
           ) : (
@@ -661,6 +663,11 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
               placeholder="••••••••"
               className={inputCls}
             />
+          )}
+          {daftar && (
+            <p className="mt-1 text-xs text-[var(--dim)]">
+              Minimal 8 karakter, wajib ada huruf besar, angka, dan simbol.
+            </p>
           )}
 
           {daftar && (
