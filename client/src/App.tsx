@@ -28,14 +28,13 @@ ClipboardList,
 ArrowRight,
 AlertTriangle,
 CheckCircle2,
-ScanLine,
 Trash2, Wallet,
 Wrench,
 X
 } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import { api, type ApiResponse } from "./api";
-import logoPtr from "./assets/logo-ptr.jpg";
+import logoPtr from "./assets/logo-ptr.png";
 import logoPtrEmas from "./assets/logo-ptr-emas.png";
 import { buatPdfLabel, buatPdfLabelBanyak, type HalamanLabel } from "./label-pdf";
 import type { Actions } from "../../server/src/actions";
@@ -50,7 +49,7 @@ type Data = ApiResponse<typeof api, "getData">;
 type Asset = Data["assets"][number];
 type Master = Data["masters"][number];
 type Category = Master["category"];
-type View = "dashboard" | "aset" | "scan" | "tambah" | "master";
+type View = "dashboard" | "aset" | "tambah" | "master";
 
 const CATEGORY_LABEL: Record<Category, string> = {
   jenis: "Jenis",
@@ -139,27 +138,31 @@ function nomorHalaman(aktif: number, total: number): Array<number | "…"> {
 }
 
 function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return (
+    /* Logo PNG TRANSPARAN (Zan, 9 Des 2026): tanpa kotak putih di
+       sekelilingnya — menempel langsung di background navy sidebar/header. */
     <img
       src={logoPtr}
       alt="Logo PT Pintu Tiga Raharja"
-      className={`${className} shrink-0 rounded-2xl bg-white object-contain p-1 shadow`}
+      className={`${className} shrink-0 object-contain`}
     />
   );
 }
 
-/* Logo PTR sebagai SVG line-art "listrik" (meniru logo neon NHC dari video
-   referensi: outline TEBAL kasar/bergerigi seperti listrik menyala, warna
-   oranye-merah berapi keemasan). Geometri DIEKSTRAK dari logo-ptr.jpg
-   secara programatik (marching squares + Douglas-Peucker) — garisnya
-   mengikuti persis bentuk logo asli: kontur luar + dalam pintu, kait
-   bawah, dan 4 jendela. Gerakan HANYA di dalam garis logo (tanpa blob
-   glow, tanpa halo menyebar, tanpa percik di luar logo): serabutan terang
-   KECIL yang tersebar dan berlarian maju memutar di sepanjang outline
-   (banyak segmen pendek tidak beraturan via stroke-dashoffset). Tekstur
-   kasar garisnya STATIS (filter turbulence + displacement dibekukan) —
-   garis TIDAK bergoyang, tidak berkedip. Dipakai hanya di halaman login
-   (logo header/sidebar dan halaman scan tetap memakai logo gambar
-   seperti semula). */
+/* Logo PTR sebagai SVG line-art "listrik" yang BENER-BENER mirip NHC
+   (dipelajari dari frame video referensi NHC, diperbesar): garis huruf NHC
+   SENDIRI adalah listriknya — tabung oranye-merah berapi yang tebal dan
+   kasar, berisi ANYAMAN 2 filamen petir zigzag putih-panas yang saling
+   melilit, plus filamen cabang kecil yang menempel di tepi tabung.
+   Geometri DIEKSTRAK dari logo-ptr.jpg secara programatik (marching
+   squares + Douglas-Peucker): kontur luar + dalam pintu, kait bawah, dan
+   4 jendela. Kepang + cabang digenerate programatik dari kontur yang sama
+   (offset zigzag acak, seeded, deterministik). Gerakan HANYA di dalam
+   garis (tanpa blob glow, tanpa halo menyebar, tanpa percik di luar
+   logo): energi berlarian maju memutar di tabung + di kepang, dan kilau
+   halus pada anyaman. Tekstur kasar garisnya STATIS (filter turbulence +
+   displacement dibekukan) — garis TIDAK bergoyang. Dipakai hanya di
+   halaman login (logo header/sidebar dan halaman scan tetap memakai logo
+   gambar seperti semula). */
 const PINTU_LUAR = "M56.6 38.0 L172.6 38.0 L173.0 205.0 L156.0 205.1 L145.0 202.2 L132.6 194.0 L126.4 186.0 L128.0 183.6 L145.0 190.6 L153.0 191.3 L154.9 190.0 L155.0 119.3 L139.0 118.2 L74.7 119.0 L75.1 204.0 L56.0 204.5 L56.4 39.0 Z";
 const PINTU_DALAM = "M119.2 40.0 L171.3 41.0 L171.6 198.0 L170.0 203.3 L149.0 201.1 L139.0 196.2 L131.7 189.0 L147.0 193.1 L157.1 192.0 L157.6 117.0 L118.0 115.0 L117.0 47.0 L117.2 41.0 L119.0 40.0 Z";
 const JENDELA_KANAN_ATAS = "M130.4 54.0 L159.0 53.2 L159.9 70.0 L131.0 70.9 L130.2 55.0 Z";
@@ -167,14 +170,47 @@ const JENDELA_KANAN_BAWAH = "M132.5 85.0 L159.0 85.1 L159.7 102.0 L131.0 102.5 L
 const JENDELA_KIRI_ATAS = "M74.8 56.0 L99.0 55.6 L99.4 68.0 L75.0 68.6 L74.6 57.0 Z";
 const JENDELA_KIRI_BAWAH = "M75.8 87.0 L99.0 87.4 L99.2 100.0 L75.0 100.0 L75.0 87.2 Z";
 const KONTOUR = [PINTU_LUAR, PINTU_DALAM, JENDELA_KANAN_ATAS, JENDELA_KANAN_BAWAH, JENDELA_KIRI_ATAS, JENDELA_KIRI_BAWAH];
+/* Filamen kepang listrik — digenerate programatik dari kontur trace
+   (gen-braid.js): 2 filamen zigzag per kontur yang mengikuti garis
+   kontur dengan offset tegak-lurus acak (seeded, deterministik),
+   meniru anyaman petir putih-panas di dalam tabung oranye-merah NHC. */
+const KEPANG = [
+  "M56.6 37.9 L62.6 38.6 L68.6 36.9 L74.6 37.8 L80.6 36.9 L86.6 35.8 L92.6 35.8 L98.6 34.3 L104.6 34.3 L110.6 35.4 L116.6 34.9 L122.6 32.7 L128.6 34.3 L134.6 35.5 L140.6 35.4 L146.6 35.1 L152.6 34.3 L158.6 35.9 L164.6 33.3 L170.6 35.6 L174.0 42.0 L175.5 48.0 L175.7 54.0 L173.9 60.0 L173.8 66.0 L172.2 72.0 L173.3 78.0 L174.3 84.0 L176.0 90.0 L173.9 96.0 L173.3 102.0 L173.6 108.0 L174.0 114.0 L173.2 120.0 L174.9 126.0 L175.5 132.0 L174.3 138.0 L172.5 144.0 L174.7 150.0 L177.6 156.0 L178.2 162.0 L176.5 168.0 L173.5 174.0 L173.7 180.0 L172.1 186.0 L173.9 192.0 L174.2 198.0 L174.4 204.0 L168.0 206.3 L162.0 206.7 L156.0 203.6 L150.6 202.1 L145.8 199.9 L140.3 197.3 L135.3 194.0 L131.5 190.1 L127.8 185.4 L130.5 184.7 L136.7 185.5 L142.0 188.3 L147.4 190.8 L152.5 190.0 L152.3 186.0 L151.6 180.0 L151.2 174.0 L152.6 168.0 L155.3 162.0 L155.1 156.0 L156.6 150.0 L155.1 144.0 L154.9 138.0 L156.5 132.0 L156.5 126.0 L154.9 120.0 L149.5 121.6 L143.4 122.6 L137.7 121.4 L131.7 120.1 L125.7 119.1 L119.7 118.9 L113.7 119.4 L107.7 121.6 L101.7 118.9 L95.7 117.4 L89.7 120.5 L83.7 121.8 L77.7 120.6 L76.8 122.0 L78.4 128.0 L77.5 134.0 L75.5 140.0 L76.8 146.0 L75.7 152.0 L74.9 158.0 L78.2 164.0 L76.8 170.0 L79.8 176.0 L77.6 182.0 L77.1 188.0 L78.5 194.0 L78.3 200.0 L73.2 206.9 L67.2 207.3 L61.2 206.7 L54.8 203.6 L53.8 197.6 L53.8 191.6 L53.0 185.6 L53.2 179.6 L54.1 173.6 L56.7 167.6 L52.7 161.6 L54.6 155.6 L54.3 149.6 L53.3 143.6 L55.0 137.6 L53.8 131.6 L54.6 125.6 L53.4 119.6 L52.6 113.6 L54.0 107.6 L53.8 101.6 L52.7 95.6 L51.9 89.6 L54.2 83.6 L54.4 77.6 L54.6 71.6 L53.3 65.6 L52.7 59.6 L52.7 53.6 L52.7 47.6 L52.7 41.6 Z",
+  "M56.6 42.3 L62.6 41.6 L68.6 41.0 L74.6 41.6 L80.6 41.7 L86.6 41.7 L92.6 41.7 L98.6 41.7 L104.6 41.0 L110.6 40.0 L116.6 40.4 L122.6 41.0 L128.6 39.8 L134.6 40.0 L140.6 38.9 L146.6 38.6 L152.6 39.4 L158.6 39.1 L164.6 39.3 L170.6 40.7 L171.4 42.0 L171.7 48.0 L171.2 54.0 L171.9 60.0 L173.4 66.0 L174.2 72.0 L174.2 78.0 L174.2 84.0 L173.7 90.0 L172.1 96.0 L172.9 102.0 L173.5 108.0 L172.2 114.0 L171.8 120.0 L170.2 126.0 L169.6 132.0 L168.5 138.0 L169.2 144.0 L169.6 150.0 L170.9 156.0 L169.5 162.0 L169.3 168.0 L169.8 174.0 L171.4 180.0 L169.3 186.0 L169.5 192.0 L167.7 198.0 L169.8 204.0 L168.0 202.5 L162.0 203.5 L156.0 203.0 L150.8 201.3 L145.9 199.7 L141.4 195.6 L137.4 190.8 L132.2 189.6 L127.5 185.6 L129.9 186.3 L135.4 188.5 L140.3 192.5 L147.2 192.4 L153.9 192.0 L156.1 186.0 L158.9 180.0 L157.4 174.0 L157.8 168.0 L154.8 162.0 L154.2 156.0 L154.3 150.0 L155.3 144.0 L158.3 138.0 L155.6 132.0 L153.9 126.0 L156.3 120.0 L150.0 114.6 L143.9 114.8 L137.7 114.5 L131.7 114.6 L125.7 114.7 L119.7 115.9 L113.7 114.8 L107.7 114.9 L101.7 116.1 L95.7 118.3 L89.7 117.3 L83.7 118.0 L77.7 118.5 L73.2 122.0 L72.9 128.0 L71.4 134.0 L72.4 140.0 L73.8 146.0 L72.5 152.0 L72.3 158.0 L70.0 164.0 L71.4 170.0 L73.2 176.0 L74.5 182.0 L73.7 188.0 L73.9 194.0 L74.1 200.0 L73.0 200.5 L67.1 203.9 L61.1 202.7 L58.0 203.6 L56.4 197.6 L57.2 191.6 L58.1 185.6 L59.7 179.6 L59.6 173.6 L59.8 167.6 L59.8 161.6 L60.2 155.6 L57.1 149.6 L58.1 143.6 L57.6 137.6 L57.8 131.6 L56.6 125.6 L57.1 119.6 L56.1 113.6 L55.2 107.6 L54.7 101.6 L56.2 95.6 L55.5 89.6 L55.0 83.6 L53.2 77.6 L55.9 71.6 L59.0 65.6 L56.1 59.6 L54.5 53.6 L56.5 47.6 L56.0 41.6 Z",
+  "M119.3 36.4 L125.2 39.5 L131.2 41.2 L137.2 41.8 L143.1 43.6 L149.2 42.1 L155.2 40.6 L161.2 42.3 L167.1 44.0 L170.2 42.9 L171.4 48.9 L169.8 54.9 L168.2 60.9 L170.3 66.9 L171.0 72.9 L172.2 78.9 L171.3 84.9 L171.4 90.9 L174.4 96.9 L175.1 102.9 L173.5 108.9 L173.6 114.9 L172.0 120.9 L170.8 126.9 L170.4 132.9 L171.3 138.9 L172.5 144.9 L173.1 150.9 L173.5 156.9 L174.5 162.9 L176.8 168.9 L175.3 174.9 L174.5 180.9 L175.3 186.9 L174.8 192.9 L174.9 199.9 L168.3 206.1 L162.1 207.8 L156.5 204.3 L150.6 202.9 L144.2 201.2 L138.9 198.4 L135.8 192.2 L133.0 187.4 L138.8 189.0 L144.6 190.4 L149.6 189.2 L155.6 188.8 L155.0 187.1 L153.5 181.1 L153.9 175.1 L153.6 169.1 L153.6 163.1 L153.7 157.1 L153.7 151.1 L152.2 145.1 L155.2 139.1 L155.2 133.1 L156.0 127.1 L153.9 121.1 L155.6 120.6 L149.6 120.3 L143.6 120.0 L137.7 118.1 L131.6 119.2 L125.7 117.5 L119.5 120.4 L115.5 110.8 L114.6 104.9 L116.0 98.8 L114.0 92.9 L113.9 86.9 L114.8 80.8 L115.8 74.8 L114.1 68.9 L115.0 62.8 L114.4 56.8 L113.9 50.9 L112.0 44.6 L119.1 36.3 Z",
+  "M119.2 40.3 L125.2 41.0 L131.2 41.2 L137.2 39.9 L143.2 39.3 L149.2 40.1 L155.2 39.2 L161.2 40.6 L167.2 42.4 L167.6 42.9 L166.7 48.9 L167.9 54.9 L169.5 60.9 L169.8 66.9 L170.9 72.9 L172.1 78.9 L172.9 84.9 L172.9 90.9 L172.9 96.9 L172.9 102.9 L172.9 108.9 L172.3 114.9 L169.6 120.9 L172.3 126.9 L173.0 132.9 L172.0 138.9 L172.8 144.9 L173.0 150.9 L171.4 156.9 L170.7 162.9 L174.0 168.9 L171.1 174.9 L170.3 180.9 L170.3 186.9 L167.7 192.9 L170.6 198.6 L168.9 200.7 L163.0 199.9 L157.1 198.2 L151.1 197.6 L146.3 197.0 L141.8 192.6 L136.9 191.1 L132.8 188.2 L138.0 192.0 L143.5 194.6 L150.4 196.5 L156.5 197.4 L160.8 187.2 L160.1 181.2 L162.5 175.2 L160.1 169.2 L161.0 163.2 L161.0 157.2 L159.5 151.2 L161.1 145.2 L161.2 139.2 L159.6 133.2 L161.2 127.2 L161.3 121.2 L155.8 116.4 L149.9 114.4 L143.8 116.3 L137.7 117.3 L131.7 116.5 L125.7 116.9 L119.7 116.6 L117.1 110.8 L118.2 104.8 L117.8 98.8 L117.8 92.8 L114.5 86.9 L115.3 80.8 L117.6 74.8 L116.9 68.8 L117.8 62.8 L117.3 56.8 L115.7 50.8 L116.8 44.8 L119.1 40.2 Z",
+  "M130.4 53.8 L136.4 54.6 L142.4 54.9 L148.4 53.9 L154.4 54.4 L157.8 54.7 L156.5 60.7 L158.3 66.6 L157.3 68.6 L151.3 69.4 L145.3 70.7 L139.3 67.8 L133.3 69.3 L132.3 67.2 L131.7 61.2 L129.9 55.3 Z",
+  "M130.4 53.7 L136.4 54.9 L142.5 57.0 L148.5 55.7 L154.4 54.7 L157.0 54.7 L157.4 60.7 L158.7 66.6 L157.4 70.6 L151.3 69.5 L145.3 68.2 L139.3 68.0 L133.3 69.9 L133.4 67.1 L134.5 61.1 L130.2 55.3 Z",
+  "M132.5 83.1 L138.5 81.7 L144.5 81.3 L150.5 81.4 L156.5 83.2 L161.2 88.5 L161.9 94.5 L160.6 100.5 L155.1 102.8 L149.1 102.1 L143.1 101.6 L137.1 99.3 L131.1 101.7 L128.7 96.8 L129.9 90.7 L130.3 84.0 Z",
+  "M132.5 84.9 L138.5 84.5 L144.5 85.5 L150.5 83.9 L156.5 82.4 L160.2 88.6 L159.3 94.6 L161.1 100.5 L155.1 102.6 L149.1 101.2 L143.1 99.2 L137.1 102.1 L131.0 98.4 L132.1 96.5 L133.9 90.4 L134.3 88.0 Z",
+  "M74.8 56.3 L80.8 54.1 L86.8 55.0 L92.8 55.8 L98.8 56.4 L99.7 61.4 L100.6 67.4 L94.1 69.9 L88.0 68.5 L82.0 67.6 L76.0 69.4 L75.0 63.6 L71.7 57.7 Z",
+  "M74.8 58.0 L80.8 57.0 L86.8 56.8 L92.8 56.6 L98.8 56.7 L96.6 61.5 L100.1 67.4 L94.0 69.6 L88.0 68.5 L81.9 65.3 L76.0 68.1 L77.5 63.5 L74.8 57.6 Z",
+  "M75.8 85.3 L81.8 85.9 L87.8 88.3 L93.8 86.7 L101.1 88.2 L101.1 94.2 L99.0 103.6 L93.0 103.7 L87.0 103.7 L81.0 102.8 L75.0 100.5 L71.3 94.0 L71.7 88.0 Z",
+  "M75.8 86.4 L81.8 85.9 L87.8 86.8 L93.8 87.1 L98.2 88.2 L97.7 94.2 L99.0 101.5 L93.0 100.3 L87.0 98.7 L81.0 97.9 L75.0 99.3 L76.4 94.0 L75.7 88.0 Z",
+];
+/* Cabang pendek yang menempel di kontur pintu besar (ci 0,1):
+   filamen kecil yang menyembul dari tepi tabung, seperti di NHC. */
+const CABANG = [
+  "M122.6 38.0 L121.2 35.9 L123.3 34.5 L122.4 33.3",
+  "M164.6 38.0 L163.1 40.3 L164.9 41.9 L164.2 43.1",
+  "M172.7 72.0 L170.2 72.5 L168.6 71.6 L167.2 71.5",
+  "M172.8 114.0 L175.1 114.6 L176.7 113.1 L178.0 113.9",
+  "M172.9 156.0 L175.4 154.8 L177.1 154.7 L178.5 156.5",
+  "M173.0 198.0 L170.2 198.7 L168.3 197.7 L166.7 198.6",
+  "M139.5 198.5 L136.8 200.4 L135.8 201.7 L136.2 204.3",
+  "M147.4 190.8 L148.3 193.5 L146.5 195.1 L146.5 196.7",
+  "M74.9 170.0 L77.7 168.6 L79.5 170.1 L81.0 170.7",
+  "M67.1 204.2 L66.8 207.0 L65.9 208.9 L66.3 210.4",
+  "M56.2 131.6 L58.8 130.8 L60.6 132.5 L62.1 131.1",
+  "M56.3 89.6 L58.5 88.3 L60.0 88.6 L61.3 88.7",
+  "M171.4 96.9 L173.6 98.1 L175.0 97.9 L176.2 96.0",
+  "M171.6 180.9 L173.8 181.1 L175.3 182.2 L176.5 180.6",
+  "M150.8 201.3 L150.1 199.3 L150.8 198.3 L151.6 197.2",
+  "M150.0 192.8 L151.4 194.9 L151.1 196.0 L149.9 197.3",
+  "M157.3 157.2 L155.2 156.5 L153.8 156.2 L152.7 157.5",
+];
+
 function LogoListrik({ className = "" }: { className?: string }) {
-  const garis = (d: string) => (
-    <>
-      <path d={d} stroke="url(#listrik-emas)" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
-      {/* Inti tabung neon: garis putih-panas tipis di atas stroke berapi. */}
-      <path d={d} stroke="#FFFDF0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" opacity="0.9" />
-    </>
-  );
   return (
     <svg
       viewBox="0 0 230 230"
@@ -185,37 +221,73 @@ function LogoListrik({ className = "" }: { className?: string }) {
     >
       <defs>
         <linearGradient id="listrik-emas" x1="0" y1="0" x2="230" y2="230" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFF6C0" />
-          <stop offset="35%" stopColor="#FFC93C" />
-          <stop offset="65%" stopColor="#FF7A00" />
-          <stop offset="100%" stopColor="#F43F00" />
+          <stop offset="0%" stopColor="#FFF3B0" />
+          <stop offset="30%" stopColor="#FFC93C" />
+          <stop offset="60%" stopColor="#FF7A00" />
+          <stop offset="85%" stopColor="#F43F00" />
+          <stop offset="100%" stopColor="#D92E00" />
         </linearGradient>
         {/* Tekstur kasar/bergerigi seperti listrik menyala: noise menggeser
             tepi stroke. SENGAJA STATIS (tidak dianimasikan): animasi
             baseFrequency/seed dulu membuat seluruh garis ikut bergoyang;
             sekarang posisi/bentuk garis stabil, gerakannya hanya dari
-            serabutan terang yang berlarian di sepanjang garis. */}
+            serabutan yang berlarian + kilau halus pada kepang. */}
         <filter id="listrik-kasar" x="-25%" y="-25%" width="150%" height="150%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" seed="7" result="noise" />
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale="5" xChannelSelector="R" yChannelSelector="G" />
+          <feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="3" seed="7" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="4" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </defs>
-      {/* Lapisan dasar + serabutan yang berlarian: semuanya lewat filter
-          kasar (statis) supaya serabutan mengikuti retakan yang sama. */}
+      {/* Lapisan tabung + kepang + energi yang berlarian: semuanya lewat
+          filter kasar (statis) supaya semua lapisan mengikuti retakan
+          yang sama dan garis TIDAK bergoyang. */}
       <g filter="url(#listrik-kasar)">
-        {KONTOUR.map((d) => garis(d))}
+        {/* Tabung berapi berlapis (meniru NHC): pinggir merah rapat di
+            garis + tabung oranye + zona panas emas. KARAKTER NHC ADALAH
+            KAWAT TIPIS, BUKAN TABUNG TEBAL (perbandingan close-up 9 Des
+            2026, 23:10 WIB): stroke NHC ~1% dari tinggi huruf — garis
+            tipis bergerigi seperti kawat petir dengan anyaman putih di
+            dalamnya; tabung tebal 14px dulu terbaca seperti neon padat.
+            Jadi lapisan ditipiskan ~setengahnya: fringe 7, tabung 5.5,
+            zona panas 3. Kepang zigzag putih tetap 1.5-1.8px sehingga
+            kini lebih dominan — seperti NHC yang anyamannya adalah
+            garisnya. Tanpa blob glow/halo/percik, sesuai koreksi Zan. */}
         {KONTOUR.map((d, i) => (
-          <g key={i} style={{ opacity: `calc(0.75 + var(--glow, 0) * 0.25)` }}>
-            <path d={d} className="arus-laju" pathLength={1000} stroke="#FF8C00" strokeWidth="6" opacity="0.55" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45}s` }} />
-            <path d={d} className="arus-laju-inti" pathLength={1000} stroke="#FFFDF0" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45 - 0.7}s` }} />
+          <g key={`tabung-${i}`}>
+            <path d={d} stroke="#C22E00" strokeWidth="7" opacity="0.5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d={d} stroke="url(#listrik-emas)" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d={d} stroke="#FF8C1A" strokeWidth="3" opacity="0.9" strokeLinecap="round" strokeLinejoin="round" />
           </g>
+        ))}
+        {/* Kepang: anyaman 2 filamen petir zigzag putih-panas di dalam
+            tabung + cabang pendek yang menempel di tepi tabung — inilah
+            karakter listrik NHC (garisnya SENDIRI adalah listriknya).
+            Kilau halus (class .kepang) membuat retakan berkilau tanpa
+            menggeser posisi garis. */}
+        <g className="kepang">
+          {KEPANG.map((d, i) => (
+            <path key={`kepang-${i}`} d={d} stroke={i % 2 === 0 ? "#FFFDF0" : "#FFE9A8"} strokeWidth={i % 2 === 0 ? 1.8 : 1.5} strokeLinecap="round" strokeLinejoin="round" />
+          ))}
+          {CABANG.map((d, i) => (
+            <path key={`cabang-${i}`} d={d} stroke="#FFD9A0" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          ))}
+        </g>
+        {/* Energi yang berlarian maju memutar: dash oranye di tabung + dash
+            putih di sepanjang kepang (menyatu dengan anyaman, bukan dash
+            terpisah di atas neon). */}
+        {KONTOUR.map((d, i) => (
+          <g key={`arus-${i}`} style={{ opacity: `calc(0.75 + var(--glow, 0) * 0.25)` }}>
+            <path d={d} className="arus-laju" pathLength={1000} stroke="#FF8C00" strokeWidth="3.5" opacity="0.55" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45}s` }} />
+          </g>
+        ))}
+        {KEPANG.map((d, i) => (
+          <path key={`arus-kepang-${i}`} d={d} className="arus-laju-inti" pathLength={1000} stroke="#FFFDF0" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.35}s` }} />
         ))}
         {/* Segmen terang kedua di tiap kontur, hanya muncul saat kursor
             dekat (--glow > 0): garis terlihat lebih "hidup" saat didekati,
             tanpa cahaya yang menyebar ke luar. */}
         {KONTOUR.map((d, i) => (
           <g key={`dekat-${i}`} style={{ opacity: "var(--glow, 0)" }}>
-            <path d={d} className="arus-laju" pathLength={1000} stroke="#FFFDF0" strokeWidth="3" opacity="0.9" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45 - 1.2}s` }} />
+            <path d={d} className="arus-laju" pathLength={1000} stroke="#FFFDF0" strokeWidth="2" opacity="0.9" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45 - 1.2}s` }} />
           </g>
         ))}
       </g>
@@ -661,11 +733,15 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--navy)] lg:flex-row">
+    /* Login DUA WARNA (Zan, 9 Des 2026): panel kiri biru PTR (#4E75C0,
+       disample dari logo-ptr.jpg), panel kanan putih penuh — pembagian
+       bersih tanpa gradasi. Class login-dua-warna di theme.css memaksa
+       form tetap terang walau OS memakai dark mode. */
+    <div className="login-dua-warna flex min-h-dvh flex-col bg-white lg:flex-row">
       {/* Panel brand: HANYA logo garis listrik besar (tanpa teks apa pun),
           seperti panel logo raksasa NHC. */}
       <div
-        className="relative flex flex-1 items-center justify-center overflow-hidden px-6 py-10 lg:px-10"
+        className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#4E75C0] px-6 py-10 lg:px-10"
         onMouseMove={logoDekat}
         onMouseLeave={logoJauh}
       >
@@ -675,10 +751,10 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
           </div>
         </div>
       </div>
-      <div className="flex items-center justify-center px-4 pb-10 lg:w-[600px] lg:px-12 lg:pb-0 lg:pr-32">
+      <div className="flex items-center justify-center bg-white px-4 pb-10 lg:w-[600px] lg:px-12 lg:pb-0 lg:pr-32">
         <form
           onSubmit={submit}
-          className="w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl"
+          className="w-full max-w-sm rounded-2xl border border-slate-200 bg-[var(--surface)] p-6 shadow-2xl"
         >
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--surface2)] p-1" role="tablist" aria-label="Masuk atau daftar">
             <button
@@ -805,7 +881,7 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
           )}
 
           {error && (
-            <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
+            <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
               {error}
             </p>
           )}
@@ -1704,9 +1780,6 @@ function DashboardView({
           {stats?.jumlahLokasi ?? 0} lokasi, {stats?.berfoto ?? 0} unit sudah berfoto.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button onClick={() => onGo("scan")} className={`flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
-            <ScanLine size={17} /> Scan QR Aset
-          </button>
           <button onClick={() => onGo("tambah")} className={`flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[var(--navy)] shadow ${btnAksi}`}>
             <Plus size={17} /> Tambah Aset
           </button>
@@ -1884,12 +1957,6 @@ function DashboardView({
   );
 }
 
-/* ---------------- Scan QR ---------------- */
-
-interface BarcodeDetectorLike {
-  detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>;
-}
-
 /* Label kecil abu-abu di lembar putih halaman hasil scan. */
 function LabelScan({ children }: { children: ReactNode }) {
   return (
@@ -1968,11 +2035,10 @@ function KodeAnimasi({ kode }: { kode: string }) {
    termasuk HARGA BELI dan HARGA PASAR. Dipakai menu Scan QR (login) dan
    halaman publik /scan/<id> (tanpa login). Tidak ada tombol
    Edit/Delete/Jual di sini; itu tetap di Detail Admin. */
-function HasilScanView({ hasil, onDetail, onKeDaftar, onScanLagi, sectionRef }: {
+function HasilScanView({ hasil, onDetail, onKeDaftar, sectionRef }: {
   hasil: Asset;
   onDetail: (a: Asset) => void;
   onKeDaftar: () => void;
-  onScanLagi: () => void;
   sectionRef?: RefObject<HTMLElement | null>;
 }) {
   return (
@@ -1981,23 +2047,18 @@ function HasilScanView({ hasil, onDetail, onKeDaftar, onScanLagi, sectionRef }: 
       aria-label={`Hasil scan QR aset ${hasil.kode}`}
       className="mx-auto w-full max-w-xl scroll-mt-24 overflow-hidden rounded-[2rem] bg-[#0a0a0c] shadow-xl ring-1 ring-black/50 lg:scroll-mt-6"
     >
-      {/* Header hitam: logo + nama perusahaan di kiri, SCAN QR di kanan */}
+      {/* Header hitam: logo + nama perusahaan (tombol SCAN QR dihapus
+          bersama menu scanner in-app, 9 Des 2026 — scan cukup lewat
+          kamera HP biasa ke QR label yang membuka halaman ini) */}
       <div className="flex items-center gap-3 px-5 pt-5 sm:px-6">
         <img
           src={logoPtr}
           alt="Logo PT Pintu Tiga Raharja"
-          className="h-10 w-10 shrink-0 rounded-xl bg-white object-contain p-1"
+          className="h-10 w-10 shrink-0 object-contain"
         />
         <p className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-white">
           PT Pintu Tiga Raharja
         </p>
-        <button
-          type="button"
-          onClick={onScanLagi}
-          className={`flex shrink-0 items-center gap-2 rounded-full border border-white/25 bg-white/5 px-4 py-2.5 text-xs font-semibold tracking-[0.18em] text-white ${btnAksi}`}
-        >
-          <ScanLine size={16} className="text-[#f7941d]" aria-hidden /> SCAN QR
-        </button>
       </div>
 
       {/* Logo besar menyala di tengah area hitam (logo emas, transparan,
@@ -2150,16 +2211,21 @@ function HasilScanView({ hasil, onDetail, onKeDaftar, onScanLagi, sectionRef }: 
 
 /* Halaman publik /scan/<id> — dibuka dari QR label lewat kamera HP biasa,
    tanpa login. Mengambil satu aset lewat endpoint publik getAsetPublik,
-   tampilannya sama persis dengan hasil scan di menu Scan QR. */
-function ScanPublikPage({ id, onBukaDetail, onKeDaftar, onScanLagi }: {
+   tampilannya sama persis dengan halaman hasil scan publik. */
+function ScanPublikPage({ id, onBukaDetail, onKeDaftar }: {
   id: number;
   onBukaDetail: (a: Asset) => void;
   onKeDaftar: () => void;
-  onScanLagi: () => void;
 }) {
   const [asset, setAsset] = useState<Asset | null>(null);
   const [status, setStatus] = useState<"memuat" | "ketemu" | "tidak-ada" | "gagal">("memuat");
   const [coba, setCoba] = useState(0);
+
+  /* Judul tab mengikuti aset yang dibuka (meniru NHC): begitu aset ketemu,
+     tab menampilkan nama asetnya; sebelumnya "Scan QR | ...". */
+  useEffect(() => {
+    document.title = asset ? `${asset.nama} | PT Pintu Tiga Raharja` : "Scan QR | PT Pintu Tiga Raharja";
+  }, [asset]);
 
   useEffect(() => {
     let hidup = true;
@@ -2180,13 +2246,13 @@ function ScanPublikPage({ id, onBukaDetail, onKeDaftar, onScanLagi }: {
   if (status === "ketemu" && asset) {
     return (
       <div className="min-h-dvh overflow-x-clip bg-[#0a0a0c] px-3 py-4 sm:px-4">
-        <HasilScanView hasil={asset} onDetail={onBukaDetail} onKeDaftar={onKeDaftar} onScanLagi={onScanLagi} />
+        <HasilScanView hasil={asset} onDetail={onBukaDetail} onKeDaftar={onKeDaftar} />
       </div>
     );
   }
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-[#0a0a0c] px-6 py-10 text-center text-white">
-      <img src={logoPtr} alt="Logo PT Pintu Tiga Raharja" className="h-20 w-20 rounded-3xl bg-white object-contain p-2 shadow-[0_0_45px_rgba(247,148,29,0.5)]" />
+      <img src={logoPtr} alt="Logo PT Pintu Tiga Raharja" className="h-20 w-20 object-contain" />
       {status === "memuat" && <p className="mt-6 text-sm font-semibold text-slate-300">Memuat detail aset…</p>}
       {status === "tidak-ada" && (
         <>
@@ -2203,184 +2269,6 @@ function ScanPublikPage({ id, onBukaDetail, onKeDaftar, onScanLagi }: {
         </>
       )}
       <p className="mt-8 text-xs text-white/40">PT Pintu Tiga Raharja</p>
-    </div>
-  );
-}
-
-function ScanView({
-  assets,
-  onDetail,
-  onKeDaftar,
-}: {
-  assets: Asset[];
-  onDetail: (a: Asset) => void;
-  onKeDaftar: () => void;
-}) {
-  const [input, setInput] = useState("");
-  const [hasil, setHasil] = useState<Asset | null>(null);
-  const [pesan, setPesan] = useState("");
-  const [scanning, setScanning] = useState(false);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const timerRef = useRef<number | null>(null);
-  const hasilRef = useRef<HTMLElement>(null);
-
-  function stopScan() {
-    if (timerRef.current != null) window.clearInterval(timerRef.current);
-    timerRef.current = null;
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    setScanning(false);
-  }
-
-  useEffect(() => stopScan, []);
-
-  /* Begitu aset ketemu, halaman hasil scan langsung tampil dari atas. */
-  useEffect(() => {
-    if (hasil) hasilRef.current?.scrollIntoView({ block: "start" });
-  }, [hasil]);
-
-  function cari(raw: string) {
-    const text = raw.trim().toUpperCase();
-    if (!text) {
-      setPesan("Scan QR asetnya, atau masukkan kode aset dulu ya.");
-      return;
-    }
-    /* QR Aset berisi URL langsung "<origin>/scan/<id>" (label baru) —
-       ambil ID dari URL-nya. Referensi lama "PTR-ASET:<id>" pada label
-       yang sudah tercetak tetap dikenali, begitu juga kode aset yang
-       diketik manual. */
-    const urlMatch = text.match(/\/SCAN\/(\d+)/);
-    const refMatch = text.match(/PTR-ASET:(\d+)/);
-    let found: Asset | undefined;
-    if (urlMatch) {
-      const id = Number(urlMatch[1]);
-      found = assets.find((a) => a.id === id);
-    } else if (refMatch) {
-      const id = Number(refMatch[1]);
-      found = assets.find((a) => a.id === id);
-    } else {
-      const match = text.match(/PTR[A-Z0-9]+/);
-      const kode = match ? match[0] : text;
-      found =
-        assets.find((a) => a.kode.toUpperCase() === kode) ??
-        assets.find((a) => a.kode.toUpperCase().includes(kode));
-    }
-    if (found) {
-      setHasil(found);
-      setPesan("");
-      setInput(found.kode);
-    } else {
-      setHasil(null);
-      setPesan("Aset itu tidak ditemukan. Cek lagi labelnya, atau cari lewat Daftar Aset.");
-    }
-  }
-
-  async function mulaiScan() {
-    setPesan("");
-    const Detector = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => BarcodeDetectorLike }).BarcodeDetector;
-    if (!Detector || !navigator.mediaDevices?.getUserMedia) {
-      setPesan("Browser ini belum mendukung scan kamera. Ketik atau tempel kode asetnya di bawah ya — hasilnya sama.");
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-      streamRef.current = stream;
-      setScanning(true);
-      requestAnimationFrame(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play().catch(() => undefined);
-        }
-      });
-      const detector = new Detector({ formats: ["qr_code"] });
-      timerRef.current = window.setInterval(() => {
-        const video = videoRef.current;
-        if (!video || video.readyState < 2) return;
-        detector
-          .detect(video)
-          .then((codes) => {
-            const raw = codes[0]?.rawValue;
-            if (raw) {
-              stopScan();
-              cari(raw);
-            }
-          })
-          .catch(() => undefined);
-      }, 400);
-    } catch {
-      setPesan("Kamera tidak bisa dibuka (izin ditolak?). Ketik kode asetnya manual di bawah ya.");
-    }
-  }
-
-  if (hasil) {
-    return (
-      <HasilScanView
-        hasil={hasil}
-        onDetail={onDetail}
-        onKeDaftar={onKeDaftar}
-        onScanLagi={() => { setHasil(null); setInput(""); setPesan(""); }}
-        sectionRef={hasilRef}
-      />
-    );
-  }
-
-  return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-[var(--navy)] via-[var(--navy2)] to-[#1d4e79] p-5 text-center text-white shadow-lg sm:p-6">
-        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-[var(--accent)] shadow-lg">
-          <ScanLine size={32} aria-hidden />
-        </span>
-        <h2 className="mt-3 text-2xl font-extrabold">Scan QR Aset</h2>
-        {scanning ? (
-          <div className="mt-4">
-            <video ref={videoRef} playsInline muted aria-label="Kamera pemindai QR" className="mx-auto aspect-square w-full max-w-sm rounded-3xl bg-black object-cover ring-4 ring-[var(--accent)]" />
-            <p className="mt-2 text-sm font-semibold text-orange-200">Mencari QR code…</p>
-            <button onClick={stopScan} className={`mt-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[var(--navy)] ${btnAksi}`}>Berhenti Scan</button>
-          </div>
-        ) : (
-          <button onClick={mulaiScan} className={`mt-4 rounded-xl bg-[var(--accent)] px-6 py-3 font-bold text-white shadow ${btnAksi}`}>
-            Buka Kamera &amp; Scan
-          </button>
-        )}
-      </section>
-
-      <form
-        className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5"
-        onSubmit={(e) => { e.preventDefault(); cari(input); }}
-      >
-        <label htmlFor="kode-scan" className="text-sm font-bold text-[var(--text)]">
-          Atau ketik / tempel kode aset atau link hasil scan
-        </label>
-        <div className="mt-2 flex gap-2">
-          <input
-            id="kode-scan"
-            aria-label="Kode aset hasil scan"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Contoh: PTRKPS12345678"
-            className={`${inputCls} font-mono uppercase`}
-          />
-          <button type="submit" className={`shrink-0 rounded-lg bg-[var(--navy)] px-5 py-2.5 font-bold text-white ${btnAksi}`}>Cari</button>
-        </div>
-        {assets.length > 0 && (
-          <div className="mt-3">
-            <p className="text-xs font-semibold text-[var(--dim)]">Coba cepat, ketuk QR aset terakhir (simulasi scan label):</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {assets.slice(0, 3).map((a) => (
-                <button key={a.id} type="button" onClick={() => cari(qrPayload(a))} aria-label={`Coba scan QR aset ${a.kode}`}
-                  className={`rounded-full bg-[var(--surface2)] px-3 py-1.5 font-mono text-xs font-bold text-[var(--accent)] ring-1 ring-[var(--border)] ${btnOutline}`}>
-                  {a.kode}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {pesan && (
-          <p role="alert" className="mt-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">{pesan}</p>
-        )}
-      </form>
-
     </div>
   );
 }
@@ -2443,6 +2331,25 @@ export function App() {
       setScanDetailTunda(null);
     }
   }, [user, scanDetailTunda, data.data]);
+
+  /* Judul tab browser mengikuti menu (meniru NHC: "Aset | NHC Enterprise"):
+     SPA ini ganti view lewat state (bukan route URL), jadi document.title
+     di-set lewat effect setiap kali view/detail/editing berubah — tanpa
+     reload. Prioritas: detail aset > edit aset > view > login. */
+  useEffect(() => {
+    const BRAND = "PT Pintu Tiga Raharja";
+    if (scanId != null) { document.title = `Scan QR | ${BRAND}`; return; }
+    if (!user) { document.title = `Masuk | ${BRAND}`; return; }
+    if (detail) { document.title = `${detail.nama} | ${BRAND}`; return; }
+    if (editing) { document.title = `Edit Aset | ${BRAND}`; return; }
+    const judul: Record<View, string> = {
+      dashboard: "Dashboard",
+      aset: "Aset",
+      tambah: "Tambah Aset",
+      master: "Master Data",
+    };
+    document.title = `${judul[view]} | ${BRAND}`;
+  }, [scanId, user, detail, editing, view]);
 
   const hapusAset = useMutation({
     mutationFn: (id: number) => api.deleteAsset({ token: sesiToken(), id }),
@@ -2575,10 +2482,6 @@ export function App() {
           setScanId(null);
           if (user) setView("aset");
         }}
-        onScanLagi={() => {
-          setScanId(null);
-          if (user) setView("scan");
-        }}
       />
     );
   }
@@ -2599,7 +2502,6 @@ export function App() {
   const nav: Array<{ view: View; label: string; short: string; icon: ReactNode }> = [
     { view: "dashboard", label: "Dashboard", short: "Dash", icon: <LayoutDashboard size={18} /> },
     { view: "aset", label: "Daftar Aset", short: "Aset", icon: <ClipboardList size={18} /> },
-    { view: "scan", label: "Scan QR", short: "Scan QR", icon: <ScanLine size={18} /> },
     { view: "tambah", label: "Tambah Aset", short: "Tambah", icon: <Plus size={18} /> },
     { view: "master", label: "Data Master", short: "Master", icon: <Database size={18} /> },
   ];
@@ -2623,12 +2525,12 @@ export function App() {
        clip (bukan hidden) supaya sticky header tetap jalan. */
     <div className="min-h-dvh overflow-x-clip bg-[var(--bg)] lg:flex">
       {/* Sidebar desktop */}
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-[var(--navy)] text-white lg:flex">
-        <div className="flex items-center gap-3 px-5 pb-4 pt-safe">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-slate-200 bg-white text-[#12263a] lg:flex">
+        <div className="flex items-center gap-3 px-6 py-5">
           <LogoPtr className="h-11 w-11" />
-          <div className="pt-1">
+          <div>
             <p className="text-sm font-extrabold leading-tight">Sistem Aset</p>
-            <p className="text-xs text-slate-300">PT Pintu Tiga Raharja</p>
+            <p className="text-xs text-slate-500">PT Pintu Tiga Raharja</p>
           </div>
         </div>
         <nav className="flex-1 space-y-1 px-3" aria-label="Menu utama">
@@ -2638,26 +2540,26 @@ export function App() {
               onClick={() => go(n.view)}
               aria-current={view === n.view ? "page" : undefined}
               className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold ${
-                view === n.view ? "bg-[var(--accent)] text-white" : "text-slate-200 hover:bg-[var(--navy2)]"
+                view === n.view ? "bg-[var(--accent)] text-white" : "text-slate-700 hover:bg-slate-100"
               } ${btnAksi}`}
             >
               {n.icon} {n.label}
             </button>
           ))}
         </nav>
-        <div className="border-t border-white/10 px-5 py-4">
+        <div className="border-t border-slate-200 px-6 py-4">
           <div className="flex items-center gap-2.5">
             <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-extrabold text-white">
               {user.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("")}
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold">Halo, {user}</p>
-              <p className="text-xs text-slate-300">Pengguna terdaftar</p>
+              <p className="text-xs text-slate-500">Pengguna terdaftar</p>
             </div>
           </div>
           <button
             onClick={keluar}
-            className={`mt-1 flex items-center gap-2 text-sm font-semibold text-slate-300 ${btnTeks}`}
+            className={`mt-1 flex items-center gap-2 text-sm font-semibold text-slate-700 ${btnTeks}`}
           >
             <LogOut size={15} /> Keluar
           </button>
@@ -2693,7 +2595,7 @@ export function App() {
             </p>
           )}
 
-          {data.isPending && <p className="py-16 text-center text-[var(--dim)]">Memuat data aset…</p>}
+          {data.isPending && <p className="py-16 text-center text-slate-500">Memuat data aset…</p>}
           {data.error && (
             <div className="py-16 text-center">
               <p className="font-semibold text-red-600">Gagal memuat data.</p>
@@ -2712,10 +2614,6 @@ export function App() {
               onDetail={setDetail}
               onFilterLokasi={(lokasi) => { setFilterLokasi(lokasi); setView("aset"); }}
             />
-          )}
-
-          {data.data && view === "scan" && (
-            <ScanView assets={assets} onDetail={setDetail} onKeDaftar={() => setView("aset")} />
           )}
 
           {data.data && view === "aset" && (

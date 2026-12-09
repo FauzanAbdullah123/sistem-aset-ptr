@@ -22,7 +22,11 @@
 
 :root {
   color-scheme: light dark;
-  --bg: #eef2f6;
+  /* Background utama aplikasi PUTIH (Zan, 9 Des 2026, koreksi 23:03):
+     HANYA background yang diubah jadi putih — card, sidebar, dan semua
+     elemen lain TETAP seperti semula (card gelap dengan aksen biru di
+     dark mode, dst). Jadi --bg putih di kedua mode. */
+  --bg: #ffffff;
   --surface: #ffffff;
   --surface2: #f6f8fb;
   --text: #12263a;
@@ -42,7 +46,9 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b1622;
+    /* --bg tetap putih walau dark mode (koreksi Zan 23:03 WIB) — yang
+       gelap hanya isi card (sidebar sudah putih, koreksi 23:04 WIB). */
+    --bg: #ffffff;
     --surface: #122334;
     --surface2: #0f1f30;
     --text: #e8eff6;
@@ -117,6 +123,19 @@ button:active {
   }
 }
 
+/* Login DUA WARNA (Zan, 9 Des 2026): panel kiri biru PTR (#4E75C0,
+   disample dari logo-ptr.jpg), panel kanan putih. Scope ini memaksa
+   semua warna form (kartu, input, label, tab, teks) tetap TERANG walau
+   OS pengguna memakai dark mode — tanpa ini, dark mode akan membuat
+   kartu form gelap di atas panel putih. */
+.login-dua-warna {
+  --surface: #ffffff;
+  --surface2: #f1f5f9;
+  --text: #12263a;
+  --dim: #64748b;
+  --border: #dbe3ec;
+}
+
 /* Terang garis logo mengikuti --glow (0..1, diisi JS dari jarak kursor ke
    logo, dan 1 saat hover tepat di atas logo). SENGAJA TANPA cahaya yang
    menyebar: tidak ada drop-shadow/halo di luar garis — beda kursor jauh
@@ -147,6 +166,16 @@ button:active {
   stroke-dasharray: 10 78 26 54 6 76;
   animation: arus-laju calc(2.9s - var(--glow, 0) * 1.5s) linear infinite;
 }
+/* Kilau halus pada anyaman kepang: kecerahan berdenyut pelan (shimmer
+   pada TEKSTUR, bukan posisi garis) — meniru retakan listrik NHC yang
+   berkilau/berdenyut sementara bentuk hurufnya tetap stabil. */
+@keyframes kepang-kilau {
+  0%, 100% { opacity: 0.82; }
+  50% { opacity: 1; }
+}
+.kepang {
+  animation: kepang-kilau 2.8s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .logo-listrik {
     transition: none;
@@ -155,5 +184,10 @@ button:active {
   .arus-laju-inti {
     animation: none;
     opacity: 0;
+  }
+  /* Kepang tetap terlihat penuh (opacity 1), hanya kilau-nya yang mati —
+     kepang adalah inti logonya, bukan hiasan gerak. */
+  .kepang {
+    animation: none;
   }
 }

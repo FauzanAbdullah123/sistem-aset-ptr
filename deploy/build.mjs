@@ -6,7 +6,6 @@
    - tidak ada environment variable / kunci apa pun yang disuntikkan ke
      bundle client (service_role key hanya ada di Netlify Function). */
 import { createHash } from "node:crypto";
-import { execFile } from "node:child_process";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -105,33 +104,15 @@ await writeFile(join(assetsDir, jsName), jsText);
 await rm(jsOutput);
 
 /* --- Favicon: logo PTR sebagai ikon tab browser ---
-   Logo (client/src/assets/logo-ptr.jpg, 230x230) dikonversi ke PNG —
-   favicon JPEG tidak andal di Safari. Dicoba Python PIL lalu ImageMagick;
-   kalau tidak ada konverter di environment build (mis. Netlify), fallback
-   salin JPG apa adanya sebagai /favicon.jpg. Mengembalikan nama file +
-   MIME-nya untuk dipakai di template HTML. */
-function jalankan(cmd, args) {
-  return new Promise((selesai) => {
-    execFile(cmd, args, { timeout: 20000 }, (err) => selesai(!err));
-  });
-}
+   Logo (client/src/assets/logo-ptr.png, 230x230, TRANSPARAN) disalin
+   langsung sebagai /favicon.png — tanpa konversi, supaya transparansinya
+   tetap terjaga (konversi RGB seperti dulu akan mengembalikan background
+   putih). Tab browser umumnya terang, jadi pintu biru-putih tetap terbaca. */
 async function buatFavicon() {
-  const logo = join(clientDir, "src", "assets", "logo-ptr.jpg");
+  const logo = join(clientDir, "src", "assets", "logo-ptr.png");
   const png = join(outDir, "favicon.png");
-  const jpg = join(outDir, "favicon.jpg");
-  const okPIL = await jalankan("python3", [
-    "-c",
-    "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2])",
-    logo,
-    png,
-  ]);
-  if (okPIL) return { nama: "favicon.png", mime: "image/png" };
-  const okMagick =
-    (await jalankan("convert", [logo, png])) ||
-    (await jalankan("magick", [logo, png]));
-  if (okMagick) return { nama: "favicon.png", mime: "image/png" };
-  await copyFile(logo, jpg);
-  return { nama: "favicon.jpg", mime: "image/jpeg" };
+  await copyFile(logo, png);
+  return { nama: "favicon.png", mime: "image/png" };
 }
 
 /* --- index.html --- */
