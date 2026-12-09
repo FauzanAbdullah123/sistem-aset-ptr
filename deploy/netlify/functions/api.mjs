@@ -18,7 +18,6 @@ import { z } from "zod";
 const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const ALLOW_REGISTRATION = process.env.ALLOW_REGISTRATION === "true";
-const ALLOW_DEMO_DATA = process.env.ALLOW_DEMO_DATA === "true";
 const BUCKET_FOTO = "foto-aset";
 const COOKIE_SESI = "ptr_session";
 
@@ -193,6 +192,11 @@ async function catatPercobaan(email, ipHash, success) {
 
 /* ---------------- Validasi input (sama dengan aplikasi) ---------------- */
 
+/* Grup aset tetap "General Affair" (Zan, 9 Des 2026) — satu grup untuk
+   semua aset, tidak bisa diisi lain. Dipaksa di server (assetRow) supaya
+   data lama maupun kiriman manual tidak bisa menyimpang. */
+const GRUP_TETAP = "General Affair";
+
 const categoryEnum = z.enum(["jenis", "nama_aset", "lokasi", "sub_lokasi", "ruangan", "pengguna"]);
 const assetFields = {
   grup: z.string().trim().min(1, "Group wajib diisi").max(80),
@@ -280,8 +284,9 @@ const schemas = {
     harga: z.number().int().min(0).max(999999999999).nullable().optional(),
   }),
   deleteMaster: z.object({ token: tokenField, id: z.number().int().positive() }),
-  loadContoh: z.object({ token: tokenField }),
-  hapusContoh: z.object({ token: tokenField }),
+  /* Publik (tanpa login): dipakai halaman /scan/<id> yang dibuka dari QR
+     label lewat kamera HP biasa. */
+  getAsetPublik: z.object({ id: z.number().int().positive() }),
 };
 
 /* ---------------- Data master & kode aset ---------------- */
@@ -445,7 +450,7 @@ async function mapAsset(r) {
 
 function assetRow(args, extra = {}) {
   return {
-    grup: args.grup,
+    grup: GRUP_TETAP,
     jenis: args.jenis,
     nama: args.nama,
     lokasi: args.lokasi,
@@ -721,57 +726,15 @@ const actions = {
     return { result: { ok: true } };
   },
 
-  async loadContoh(ctx) {
-    await requireSession(ctx.event);
-    if (!ALLOW_DEMO_DATA) {
-      throw new UserError("Data contoh dimatikan di versi produksi");
-    }
-    await ensureMaster();
-    const today = new Date().toISOString().slice(0, 10);
-    const contoh = [
-      { jenis: "Furniture", nama: "Meja Kerja", lokasi: "Kantor Pusat", subLokasi: "Lantai 1", ruangan: "Office", hargaBeli: 450000, keterangan: "BAIK" },
-      { jenis: "Furniture", nama: "Kursi Kerja", lokasi: "Kantor Pusat", subLokasi: "Lantai 1", ruangan: "Office", hargaBeli: 650000, keterangan: "BAIK" },
-      { jenis: "Furniture", nama: "Lemari Arsip", lokasi: "Kantor Pusat", subLokasi: "Lantai 2", ruangan: "Office", hargaBeli: 1800000, keterangan: "BAIK" },
-      { jenis: "Elektronik", nama: "Laptop", lokasi: "Kantor Pusat", subLokasi: "Lantai 1", ruangan: "Office", hargaBeli: 8500000, keterangan: "BAIK" },
-      { jenis: "Elektronik", nama: "Printer", lokasi: "Kantor Pusat", subLokasi: "Lantai 1", ruangan: "Office", hargaBeli: 2500000, keterangan: "RUSAK RINGAN" },
-      { jenis: "Elektronik", nama: "AC Split", lokasi: "Kantor Pusat", subLokasi: "Lantai 2", ruangan: "Ruang Meeting", hargaBeli: 4200000, keterangan: "BAIK" },
-      { jenis: "Furniture", nama: "Rak Besi", lokasi: "Gudang", subLokasi: "Lantai 1", ruangan: "Gudang", hargaBeli: 1200000, keterangan: "BAIK" },
-      { jenis: "Peralatan Kantor", nama: "Dispenser", lokasi: "Kantor Pusat", subLokasi: "Lantai 1", ruangan: "Office", hargaBeli: 900000, keterangan: "BAIK" },
-    ];
-    let dibuat = 0;
-    for (const c of contoh) {
-      const kode = await generateKode(c.lokasi);
-      await db("assets", {
-        method: "POST",
-        body: {
-          kode,
-          grup: "Procurement and Asset (HeadQuarter)",
-          jenis: c.jenis,
-          nama: c.nama,
-          lokasi: c.lokasi,
-          sub_lokasi: c.subLokasi,
-          ruangan: c.ruangan,
-          pengguna: null,
-          harga_beli: c.hargaBeli,
-          harga_pasar: null,
-          tanggal_masuk: today,
-          keterangan: c.keterangan,
-          status: "DI LOKASI",
-          catatan: "Data contoh demo",
-          foto_key: null,
-        },
-        headers: { prefer: "return=minimal" },
-      });
-      dibuat++;
-    }
-    return { result: { dibuat } };
+  async getAsetPublik(ctx, args) {
+    /* PUBLIK, tanpa requireSession: halaman scan /scan/<id> harus bisa
+       dibuka siapa pun yang memindai QR label. Hanya satu aset per ID,
+       tanpa daftar aset dan tanpa sesi. */
+    const row = await ambilAset(args.id);
+    if (!row) return { result: { asset: null } };
+    return { result: { asset: await mapAsset(row) } };
   },
 
-  async hapusContoh(ctx) {
-    await requireSession(ctx.event);
-    await db(`assets?catatan=like.${q("Data contoh demo%")}`, { method: "DELETE" });
-    return { result: { ok: true } };
-  },
 };
 
 /* ---------------- Handler ---------------- */

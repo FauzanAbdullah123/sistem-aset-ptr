@@ -6,7 +6,8 @@
    - tidak ada environment variable / kunci apa pun yang disuntikkan ke
      bundle client (service_role key hanya ada di Netlify Function). */
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
@@ -103,7 +104,38 @@ const jsName = `app-${hash(jsText)}.js`;
 await writeFile(join(assetsDir, jsName), jsText);
 await rm(jsOutput);
 
+/* --- Favicon: logo PTR sebagai ikon tab browser ---
+   Logo (client/src/assets/logo-ptr.jpg, 230x230) dikonversi ke PNG —
+   favicon JPEG tidak andal di Safari. Dicoba Python PIL lalu ImageMagick;
+   kalau tidak ada konverter di environment build (mis. Netlify), fallback
+   salin JPG apa adanya sebagai /favicon.jpg. Mengembalikan nama file +
+   MIME-nya untuk dipakai di template HTML. */
+function jalankan(cmd, args) {
+  return new Promise((selesai) => {
+    execFile(cmd, args, { timeout: 20000 }, (err) => selesai(!err));
+  });
+}
+async function buatFavicon() {
+  const logo = join(clientDir, "src", "assets", "logo-ptr.jpg");
+  const png = join(outDir, "favicon.png");
+  const jpg = join(outDir, "favicon.jpg");
+  const okPIL = await jalankan("python3", [
+    "-c",
+    "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2])",
+    logo,
+    png,
+  ]);
+  if (okPIL) return { nama: "favicon.png", mime: "image/png" };
+  const okMagick =
+    (await jalankan("convert", [logo, png])) ||
+    (await jalankan("magick", [logo, png]));
+  if (okMagick) return { nama: "favicon.png", mime: "image/png" };
+  await copyFile(logo, jpg);
+  return { nama: "favicon.jpg", mime: "image/jpeg" };
+}
+
 /* --- index.html --- */
+const favicon = await buatFavicon();
 const html = `<!doctype html>
 <html lang="id">
   <head>
@@ -111,6 +143,8 @@ const html = `<!doctype html>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <meta name="description" content="Sistem Aset PT Pintu Tiga Raharja" />
+    <link rel="icon" type="${favicon.mime}" href="/${favicon.nama}" />
+    <link rel="apple-touch-icon" href="/${favicon.nama}" />
     <title>Sistem Aset PT Pintu Tiga Raharja</title>
     <link rel="stylesheet" href="/assets/${cssName}" />
     <script type="module" src="/assets/${jsName}"></script>

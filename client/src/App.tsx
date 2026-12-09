@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fileToBase64 } from "@hatch/space-sdk/client";
 import QRCode from "qrcode";
@@ -36,6 +36,7 @@ X
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import { api, type ApiResponse } from "./api";
 import logoPtr from "./assets/logo-ptr.jpg";
+import logoPtrEmas from "./assets/logo-ptr-emas.png";
 import { buatPdfLabel, buatPdfLabelBanyak, type HalamanLabel } from "./label-pdf";
 import type { Actions } from "../../server/src/actions";
 
@@ -62,7 +63,7 @@ const CATEGORY_LABEL: Record<Category, string> = {
 
 const KONDISI = ["BAIK", "RUSAK RINGAN", "RUSAK BERAT", "DALAM PERBAIKAN"];
 const STATUS = ["DI LOKASI", "DIPINJAM", "DALAM PERBAIKAN", "TERJUAL", "DIHAPUSKAN"];
-const GRUP_DEFAULT = "Procurement and Asset (HeadQuarter)";
+const GRUP_DEFAULT = "General Affair";
 
 /* Kolom Daftar Aset yang bisa diurutkan (klik header tabel di desktop,
    pilihan urutan di HP — urutan yang sama berlaku untuk kartu HP). */
@@ -118,8 +119,26 @@ function urutkanAset(daftar: Asset[], key: SortKey | null, arah: "asc" | "desc")
   });
 }
 
-function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {
-  return (
+/* Pagination Daftar Aset: maksimal 10 aset per halaman. */
+const PER_HALAMAN = 10;
+
+/* Nomor halaman untuk bar pagination: ≤7 halaman tampil semua; kalau
+   banyak, tampilkan 1 … jendela sekitar halaman aktif … terakhir. */
+function nomorHalaman(aktif: number, total: number): Array<number | "…"> {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const jaga = new Set<number>([1, 2, total - 1, total, aktif - 1, aktif, aktif + 1]);
+  const urut = [...jaga].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+  const hasil: Array<number | "…"> = [];
+  let sebelum = 0;
+  for (const n of urut) {
+    if (n - sebelum > 1) hasil.push("…");
+    hasil.push(n);
+    sebelum = n;
+  }
+  return hasil;
+}
+
+function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return (
     <img
       src={logoPtr}
       alt="Logo PT Pintu Tiga Raharja"
@@ -142,13 +161,14 @@ function tanggalID(iso: string): string {
   });
 }
 
-/* QR ASET (bukan QR Lokasi): isinya referensi scan yang stabil per aset,
-   memakai ID aset yang tidak pernah berubah — bukan kode aset (kode bisa
+/* QR ASET (bukan QR Lokasi): isinya URL langsung ke halaman detail aset,
+   "<origin>/scan/<id>" — dipindai kamera HP biasa, muncul link, pencet
+   langsung ke detail (meniru NHC yang tidak punya menu scan). Memakai ID
+   aset yang stabil dan tidak pernah berubah — bukan kode aset (kode bisa
    berubah kalau data aset diubah, QR yang sudah dicetak harus tetap
-   berlaku) dan bukan info lokasi. QR ini tercetak di label aset; scanner
-   membaca referensinya lalu membuka halaman hasil scan aset itu. */
+   berlaku) dan bukan info lokasi. QR ini tercetak di label aset. */
 function qrPayload(asset: Asset): string {
-  return `PTR-ASET:${asset.id}`;
+  return `${window.location.origin}/scan/${asset.id}`;
 }
 
 function QrCodeImage({ kode, size = 180, payload }: { kode: string; size?: number; payload?: string }) {
@@ -536,13 +556,28 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
   }
 
   const inputCls =
-    "mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5 text-[var(--text)] outline-none focus:border-[var(--accent)]";
+    "mt-1 min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5 text-[var(--text)] outline-none focus:border-[var(--accent)]";
   const labelCls = "mt-4 block text-sm font-semibold text-[var(--text)]";
 
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--navy)] lg:flex-row">
       <div className="flex flex-1 flex-col justify-center px-6 py-10 text-white lg:px-16">
-        <LogoPtr className="mb-5 h-20 w-20" />
+        {/* Logo hero emas "listrik" ala NHC: besar dan dominan di panelnya,
+            glow emas-oranye berkedip tidak beraturan seperti listrik menyala;
+            hover memperkuat glow (transisi 300ms), animasi tetap berjalan. */}
+        <div className="group relative mb-6 w-fit" title="PT Pintu Tiga Raharja">
+          <div aria-hidden className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+            <div className="listrik-kedip h-40 w-40 rounded-full bg-[#f7941d]/50 blur-3xl lg:h-64 lg:w-64" />
+          </div>
+          <div aria-hidden className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+            <div className="denyut-pelan h-40 w-40 rounded-full ring-2 ring-[#FFD700]/50 lg:h-56 lg:w-56" />
+          </div>
+          <img
+            src={logoPtrEmas}
+            alt="Logo PT Pintu Tiga Raharja"
+            className="relative h-36 w-36 object-contain drop-shadow-[0_0_22px_rgba(255,180,0,0.6)] transition-[filter] duration-300 group-hover:drop-shadow-[0_0_45px_rgba(255,205,70,0.95)] lg:h-52 lg:w-52"
+          />
+        </div>
         <h1 className="text-3xl font-extrabold leading-tight lg:text-4xl">
           Sistem Aset
           <br />
@@ -570,7 +605,7 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
               role="tab"
               aria-selected={!daftar}
               onClick={() => gantiMode("masuk")}
-              className={`rounded-lg py-2.5 text-sm font-bold ${!daftar ? "bg-[var(--navy)] text-white shadow" : "text-[var(--dim)]"}`}
+              className={`rounded-lg py-2.5 text-sm font-bold ${!daftar ? "bg-[var(--navy)] text-white shadow" : "text-[var(--dim)]"} ${btnAksi}`}
             >
               Masuk
             </button>
@@ -579,7 +614,7 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
               role="tab"
               aria-selected={daftar}
               onClick={() => gantiMode("daftar")}
-              className={`rounded-lg py-2.5 text-sm font-bold ${daftar ? "bg-[var(--navy)] text-white shadow" : "text-[var(--dim)]"}`}
+              className={`rounded-lg py-2.5 text-sm font-bold ${daftar ? "bg-[var(--navy)] text-white shadow" : "text-[var(--dim)]"} ${btnAksi}`}
             >
               Daftar
             </button>
@@ -696,7 +731,7 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
           <button
             type="submit"
             disabled={pending}
-            className="mt-5 w-full rounded-lg bg-[var(--accent)] py-3 font-bold text-white disabled:opacity-60"
+            className={`mt-5 w-full rounded-lg bg-[var(--accent)] py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}
           >
             {pending
               ? daftar ? "Membuat akun…" : "Memeriksa…"
@@ -708,7 +743,7 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
             <button
               type="button"
               onClick={() => gantiMode(daftar ? "masuk" : "daftar")}
-              className="font-bold text-[var(--accent)]"
+              className={`font-bold text-[var(--accent)] ${btnTeks}`}
             >
               {daftar ? "Masuk di sini" : "Daftar di sini"}
             </button>
@@ -740,7 +775,10 @@ function Badge({ text }: { text: string }) {
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div>
+    /* min-w-0: item grid boleh menyusut di bawah lebar intrinsik isinya
+       (khususnya input date iOS yang lebar min-content-nya besar) supaya
+       field tidak meluber ke kanan di HP. */
+    <div className="min-w-0">
       <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-[var(--dim)]">
         {label}
       </span>
@@ -750,7 +788,17 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const inputCls =
-  "w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  "min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+/* Kelas tombol bersama (Zan, 9 Des 2026): semua tombol terasa hidup saat
+   hover/aktif. Tailwind v4 preflight membuat kursor tombol jadi default,
+   jadi cursor-pointer ditulis eksplisit. */
+const btnAksi =
+  "cursor-pointer transition-all duration-150 hover:brightness-110 hover:scale-[1.02] hover:shadow-md active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2";
+const btnOutline =
+  "cursor-pointer transition-all duration-150 hover:border-[var(--accent)] hover:bg-[var(--surface2)] hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2";
+const btnTeks =
+  "cursor-pointer transition-all duration-150 hover:opacity-80 hover:scale-[1.03] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+
 
 /* ---------------- Form Aset ---------------- */
 
@@ -787,7 +835,7 @@ function AssetForm({
   const [form, setForm] = useState<FormState>(() =>
     editing
       ? {
-          grup: editing.grup,
+          grup: GRUP_DEFAULT,
           jenis: editing.jenis,
           nama: editing.nama,
           lokasi: editing.lokasi,
@@ -860,7 +908,7 @@ function AssetForm({
   const save = useMutation({
     mutationFn: async () => {
       const base = {
-        grup: form.grup.trim(),
+        grup: GRUP_DEFAULT,
         jenis: form.jenis,
         nama: form.nama,
         lokasi: form.lokasi,
@@ -942,7 +990,7 @@ function AssetForm({
             setQuickAdd(category);
             setQuickName("");
           }}
-          className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 text-[var(--accent)]"
+          className={`shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 text-[var(--accent)] ${btnOutline}`}
         >
           <Plus size={18} />
         </button>
@@ -980,23 +1028,28 @@ function AssetForm({
             type="button"
             disabled={!quickName.trim() || addMaster.isPending}
             onClick={() => addMaster.mutate({ category: quickAdd, name: quickName.trim() })}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+            className={`rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50 ${btnAksi}`}
           >
             Simpan ke Master
           </button>
           <button
             type="button"
             onClick={() => setQuickAdd(null)}
-            className="rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm font-semibold text-[var(--text)]"
+            className={`rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] ${btnOutline}`}
           >
             Batal
           </button>
         </div>
       )}
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Kolom tunggal HP memakai minmax(0,1fr): lebar intrinsik input
+          (khususnya date picker iOS) tidak boleh mendorong grid meluber
+          ke kanan. */}
+      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Group">
-          <input {...FIELDS.createAsset.grup} aria-label="Group" value={form.grup} onChange={(e) => set("grup")(e.target.value)} className={inputCls} />
+          {/* Grup tetap "General Affair" (Zan, 9 Des 2026) — tampil saja,
+              tidak bisa diubah; server juga memaksanya. */}
+          <input aria-label="Group" value={GRUP_DEFAULT} readOnly className={`${inputCls} opacity-70`} />
         </Field>
         <Field label="Jenis *">{masterSelect("jenis", form.jenis, set("jenis"), "— Pilih jenis —")}</Field>
         <Field label="Nama Aset *">
@@ -1063,10 +1116,10 @@ function AssetForm({
         </p>
       )}
       <div className="mt-6 flex flex-wrap gap-2">
-        <button type="submit" disabled={save.isPending} className="rounded-lg bg-[var(--accent)] px-6 py-3 font-bold text-white disabled:opacity-60">
+        <button type="submit" disabled={save.isPending} className={`rounded-lg bg-[var(--accent)] px-6 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
           {save.isPending ? "Menyimpan…" : editing ? "Simpan Perubahan" : "Simpan Aset"}
         </button>
-        <button type="button" onClick={onCancel} className="rounded-lg border border-[var(--border)] px-6 py-3 font-semibold text-[var(--text)]">
+        <button type="button" onClick={onCancel} className={`rounded-lg border border-[var(--border)] px-6 py-3 font-semibold text-[var(--text)] ${btnOutline}`}>
           Batal
         </button>
       </div>
@@ -1172,7 +1225,7 @@ function AssetDetail({
             <h2 className="mt-2 text-lg font-extrabold text-[var(--text)]">{asset.nama}</h2>
             <p className="font-mono text-sm text-[var(--dim)]">{asset.kode}</p>
           </div>
-          <button type="button" aria-label="Tutup detail" onClick={onClose} className="rounded-lg border border-[var(--border)] p-2 text-[var(--dim)]">
+          <button type="button" aria-label="Tutup detail" onClick={onClose} className={`rounded-lg border border-[var(--border)] p-2 text-[var(--dim)] ${btnOutline}`}>
             <X size={18} />
           </button>
         </div>
@@ -1194,14 +1247,14 @@ function AssetDetail({
             <button
               type="button"
               onClick={() => void unduhLabel(asset)}
-              className="flex items-center gap-2 rounded-lg bg-[var(--navy)] px-4 py-2.5 text-sm font-bold text-white"
+              className={`flex items-center gap-2 rounded-lg bg-[var(--navy)] px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}
             >
               <Download size={16} /> Unduh Label {LABEL_MM.lebar} × {LABEL_MM.tinggi} mm (PNG)
             </button>
             <button
               type="button"
               onClick={() => void unduhLabelPdf(asset)}
-              className="flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white"
+              className={`flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}
             >
               <FileDown size={16} /> Unduh Label {LABEL_MM.lebar} × {LABEL_MM.tinggi} mm (PDF)
             </button>
@@ -1243,16 +1296,16 @@ function AssetDetail({
                     Batalkan penjualan aset ini? Statusnya kembali ke DI LOKASI.
                   </p>
                   <div className="mt-3 flex gap-2">
-                    <button type="button" disabled={batalJual.isPending} onClick={() => batalJual.mutate()} className="flex-1 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+                    <button type="button" disabled={batalJual.isPending} onClick={() => batalJual.mutate()} className={`flex-1 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60 ${btnAksi}`}>
                       {batalJual.isPending ? "Membatalkan…" : "Ya, Batalkan Penjualan"}
                     </button>
-                    <button type="button" onClick={() => setConfirmBatalJual(false)} className="rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm font-semibold text-[var(--text)]">
+                    <button type="button" onClick={() => setConfirmBatalJual(false)} className={`rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] ${btnOutline}`}>
                       Batal
                     </button>
                   </div>
                 </div>
               ) : (
-                <button type="button" aria-label={`Batalkan penjualan ${asset.kode}`} onClick={() => { setErrorJual(""); setConfirmBatalJual(true); }} className="mt-3 w-full rounded-lg border border-red-300 bg-[var(--surface)] px-4 py-2.5 text-sm font-bold text-red-600 dark:border-red-800">
+                <button type="button" aria-label={`Batalkan penjualan ${asset.kode}`} onClick={() => { setErrorJual(""); setConfirmBatalJual(true); }} className={`mt-3 w-full rounded-lg border border-red-300 bg-[var(--surface)] px-4 py-2.5 text-sm font-bold text-red-600 dark:border-red-800 ${btnOutline}`}>
                   Batalkan Penjualan
                 </button>
               )}
@@ -1282,10 +1335,10 @@ function AssetDetail({
                   <input {...FIELDS.jualAsset.pembeli} aria-label="Nama pembeli" value={pembeli} onChange={(e) => setPembeli(e.target.value)} placeholder="Nama pembeli / pengepul" className={inputCls} />
                 </Field>
                 <div className="flex gap-2">
-                  <button type="submit" disabled={jual.isPending} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-3 text-sm font-bold text-white disabled:opacity-60">
+                  <button type="submit" disabled={jual.isPending} className={`flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-3 text-sm font-bold text-white disabled:opacity-60 ${btnAksi}`}>
                     <Wallet size={16} /> {jual.isPending ? "Mencatat…" : "Catat Penjualan"}
                   </button>
-                  <button type="button" onClick={() => setBukaJual(false)} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-semibold text-[var(--text)]">
+                  <button type="button" onClick={() => setBukaJual(false)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-semibold text-[var(--text)] ${btnOutline}`}>
                     Batal
                   </button>
                 </div>
@@ -1306,7 +1359,7 @@ function AssetDetail({
                     setPesanJual("");
                     setBukaJual(true);
                   }}
-                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-3 text-sm font-bold text-white"
+                  className={`mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-3 text-sm font-bold text-white ${btnAksi}`}
                 >
                   <Wallet size={16} /> Jual Aset Ini
                 </button>
@@ -1330,20 +1383,20 @@ function AssetDetail({
               Hapus aset {asset.kode}? Data yang dihapus tidak bisa dikembalikan.
             </p>
             <div className="mt-3 flex gap-2">
-              <button type="button" disabled={del.isPending} onClick={() => del.mutate()} className="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+              <button type="button" disabled={del.isPending} onClick={() => del.mutate()} className={`rounded-lg bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60 ${btnAksi}`}>
                 Ya, Hapus
               </button>
-              <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--text)]">
+              <button type="button" onClick={() => setConfirmDelete(false)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] ${btnOutline}`}>
                 Batal
               </button>
             </div>
           </div>
         ) : (
           <div className="mt-5 flex gap-2 pb-2">
-            <button type="button" onClick={onEdit} className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-3 font-bold text-white">
+            <button type="button" onClick={onEdit} className={`flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-3 font-bold text-white ${btnAksi}`}>
               <Pencil size={16} /> Edit Aset
             </button>
-            <button type="button" onClick={() => setConfirmDelete(true)} className="flex items-center justify-center gap-2 rounded-lg border border-red-300 px-4 py-3 font-bold text-red-600 dark:border-red-800">
+            <button type="button" onClick={() => setConfirmDelete(true)} className={`flex items-center justify-center gap-2 rounded-lg border border-red-300 px-4 py-3 font-bold text-red-600 dark:border-red-800 ${btnOutline}`}>
               <Trash2 size={16} /> Hapus
             </button>
           </div>
@@ -1430,7 +1483,7 @@ function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string
             onClick={() => { setTab(c); setEditing(null); setName(""); setError(""); }}
             className={`rounded-full px-3.5 py-2 text-sm font-bold ${
               tab === c ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)]"
-            }`}
+            } ${btnAksi}`}
           >
             {CATEGORY_LABEL[c]} ({masters.filter((m) => m.category === c).length})
           </button>
@@ -1446,7 +1499,7 @@ function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string
           if (editing) update.mutate(); else add.mutate();
         }}
       >
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-3">
           <Field label={editing ? `Edit ${CATEGORY_LABEL[tab]}` : `${CATEGORY_LABEL[tab]} baru`}>
             <input {...FIELDS.addMaster.name} aria-label={`Nama ${CATEGORY_LABEL[tab]}`} value={name} onChange={(e) => setName(e.target.value)} placeholder={`Tulis ${CATEGORY_LABEL[tab].toLowerCase()}…`} className={inputCls} />
           </Field>
@@ -1470,11 +1523,11 @@ function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string
           )}
         </div>
         <div className="flex gap-2">
-          <button type="submit" disabled={add.isPending || update.isPending} className="rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+          <button type="submit" disabled={add.isPending || update.isPending} className={`rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60 ${btnAksi}`}>
             {editing ? "Simpan" : "Tambah"}
           </button>
           {editing && (
-            <button type="button" onClick={() => { setEditing(null); setName(""); }} className="rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm font-semibold text-[var(--text)]">
+            <button type="button" onClick={() => { setEditing(null); setName(""); }} className={`rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] ${btnOutline}`}>
               Batal
             </button>
           )}
@@ -1497,10 +1550,10 @@ function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string
               </p>
             </div>
             <div className="flex shrink-0 gap-1.5">
-              <button type="button" aria-label={`Edit ${m.name}`} onClick={() => mulaiEdit(m)} className="rounded-lg border border-[var(--border)] p-2 text-[var(--dim)]">
+              <button type="button" aria-label={`Edit ${m.name}`} onClick={() => mulaiEdit(m)} className={`rounded-lg border border-[var(--border)] p-2 text-[var(--dim)] ${btnOutline}`}>
                 <Pencil size={15} />
               </button>
-              <button type="button" aria-label={`Hapus ${m.name}`} onClick={() => del.mutate(m.id)} className="rounded-lg border border-[var(--border)] p-2 text-red-600">
+              <button type="button" aria-label={`Hapus ${m.name}`} onClick={() => del.mutate(m.id)} className={`rounded-lg border border-[var(--border)] p-2 text-red-600 ${btnOutline}`}>
                 <Trash2 size={15} />
               </button>
             </div>
@@ -1535,8 +1588,6 @@ function DashboardView({
   onGo,
   onDetail,
   onFilterLokasi,
-  onLoadContoh,
-  loadPending,
 }: {
   assets: Asset[];
   stats: Data["stats"] | undefined;
@@ -1544,8 +1595,6 @@ function DashboardView({
   onGo: (v: View) => void;
   onDetail: (a: Asset) => void;
   onFilterLokasi: (lokasi: string) => void;
-  onLoadContoh: () => void;
-  loadPending: boolean;
 }) {
   const perLokasi = countBy(assets, (a) => a.lokasi);
   const perKondisi = countBy(assets, (a) => a.keterangan);
@@ -1574,13 +1623,13 @@ function DashboardView({
           {stats?.jumlahLokasi ?? 0} lokasi, {stats?.berfoto ?? 0} unit sudah berfoto.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button onClick={() => onGo("scan")} className="flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow">
+          <button onClick={() => onGo("scan")} className={`flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
             <ScanLine size={17} /> Scan QR Aset
           </button>
-          <button onClick={() => onGo("tambah")} className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[var(--navy)] shadow">
+          <button onClick={() => onGo("tambah")} className={`flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[var(--navy)] shadow ${btnAksi}`}>
             <Plus size={17} /> Tambah Aset
           </button>
-          <button onClick={() => onGo("aset")} className="flex items-center gap-2 rounded-xl border border-white/40 px-4 py-2.5 text-sm font-bold text-white">
+          <button onClick={() => onGo("aset")} className={`flex items-center gap-2 rounded-xl border border-white/40 px-4 py-2.5 text-sm font-bold text-white ${btnOutline}`}>
             <ClipboardList size={17} /> Daftar Aset
           </button>
         </div>
@@ -1588,9 +1637,10 @@ function DashboardView({
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map((c) => (
-          <div key={c.label} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
+          <div key={c.label} className="min-w-0 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
             <span className={`inline-flex h-11 w-11 items-center justify-center rounded-2xl ${c.chip}`}>{c.icon}</span>
-            <p className="mt-2.5 truncate text-xl font-extrabold text-[var(--text)] sm:text-2xl">{c.value}</p>
+            {/* text-lg di HP: "Rp19.300.000" muat tanpa terpotong jadi "Rp19.300.0…" */}
+            <p className="mt-2.5 truncate text-lg font-extrabold text-[var(--text)] sm:text-2xl">{c.value}</p>
             <p className="text-xs font-bold text-[var(--text)]">{c.label}</p>
             <p className="truncate text-xs text-[var(--dim)]">{c.sub}</p>
           </div>
@@ -1602,17 +1652,20 @@ function DashboardView({
           <Boxes size={40} className="mx-auto text-[var(--accent)]" />
           <h3 className="mt-3 text-lg font-extrabold text-[var(--text)]">Belum ada aset terdaftar</h3>
           <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--dim)]">
-            Mulai dengan menambah aset pertama, atau muat data contoh untuk melihat dashboard ini terisi saat demo.
+            Mulai dengan menambah aset pertama.
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <button onClick={() => onGo("tambah")} className="rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white">Tambah Aset Pertama</button>
-            <button onClick={onLoadContoh} disabled={loadPending} className="rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-60">Muat Data Contoh</button>
+            <button onClick={() => onGo("tambah")} className={`rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>Tambah Aset Pertama</button>
           </div>
         </section>
       ) : (
         <>
-          <div className="grid items-start gap-4 lg:grid-cols-5">
-            <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5 lg:col-span-3" aria-label="Grafik aset per lokasi">
+          {/* Kolom tunggal HP memakai minmax(0,1fr) + min-w-0 pada section:
+              min-content isi (mis. teks truncate "PTRKPS… · Kantor Pusat ·
+              Office" di Aset Terbaru) tidak boleh mendorong grid melewati
+              lebar layar — penyebab dashboard kepotong di kanan di HP. */}
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-5">
+            <section className="min-w-0 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5 lg:col-span-3" aria-label="Grafik aset per lokasi">
               <h3 className="font-extrabold text-[var(--text)]">Aset per Lokasi</h3>
               <p className="text-xs text-[var(--dim)]">Ketuk nama lokasi di bawah grafik untuk melihat daftarnya.</p>
               <div className="mt-3 h-56">
@@ -1629,14 +1682,14 @@ function DashboardView({
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {perLokasi.map((l) => (
                   <button key={l.name} onClick={() => onFilterLokasi(l.name)} aria-label={`Lihat aset di ${l.name}`}
-                    className="rounded-full bg-[var(--surface2)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)]">
+                    className={`rounded-full bg-[var(--surface2)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)] ${btnOutline}`}>
                     {l.name} · {l.value} unit
                   </button>
                 ))}
               </div>
             </section>
 
-            <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5 lg:col-span-2" aria-label="Grafik kondisi aset">
+            <section className="min-w-0 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5 lg:col-span-2" aria-label="Grafik kondisi aset">
               <h3 className="font-extrabold text-[var(--text)]">Kondisi Aset</h3>
               <p className="text-xs text-[var(--dim)]">Dari {assets.length} unit terdaftar.</p>
               <div className="relative mx-auto mt-2 h-44 w-44">
@@ -1669,11 +1722,11 @@ function DashboardView({
             </section>
           </div>
 
-          <div className="grid items-start gap-4 lg:grid-cols-5">
-            <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5 lg:col-span-3">
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-5">
+            <section className="min-w-0 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5 lg:col-span-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-extrabold text-[var(--text)]">Aset Terbaru</h3>
-                <button onClick={() => onGo("aset")} className="flex items-center gap-1 text-sm font-bold text-[var(--accent)]">
+                <button onClick={() => onGo("aset")} className={`flex items-center gap-1 text-sm font-bold text-[var(--accent)] ${btnTeks}`}>
                   Lihat semua <ArrowRight size={15} />
                 </button>
               </div>
@@ -1681,7 +1734,7 @@ function DashboardView({
                 {terbaru.map((a) => (
                   <li key={a.id}>
                     <button onClick={() => onDetail(a)} aria-label={`Lihat detail ${a.nama} ${a.kode}`}
-                      className="flex w-full items-center gap-3 py-2.5 text-left">
+                      className={`flex w-full items-center gap-3 py-2.5 text-left ${btnTeks}`}>
                       {a.fotoUrl ? (
                         <img src={a.fotoUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
                       ) : (
@@ -1700,7 +1753,7 @@ function DashboardView({
               </ul>
             </section>
 
-            <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5 lg:col-span-2">
+            <section className="min-w-0 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5 lg:col-span-2">
               <h3 className="font-extrabold text-[var(--text)]">Jenis Aset</h3>
               <ul className="mt-3 space-y-2.5">
                 {perJenis.map((j) => (
@@ -1724,7 +1777,7 @@ function DashboardView({
                     {perhatian.slice(0, 3).map((a) => (
                       <li key={a.id}>
                         <button onClick={() => onDetail(a)} aria-label={`Lihat aset bermasalah ${a.nama} ${a.kode}`}
-                          className="text-left text-sm font-medium text-red-700 underline-offset-2 hover:underline dark:text-red-300">
+                          className={`text-left text-sm font-medium text-red-700 underline-offset-2 hover:underline dark:text-red-300 ${btnTeks}`}>
                           {a.nama} ({a.kode}) — {a.keterangan}
                         </button>
                       </li>
@@ -1735,7 +1788,7 @@ function DashboardView({
                       (a) => a.keterangan.includes("RUSAK") && a.status !== "TERJUAL",
                     );
                     return rusakPertama ? (
-                      <button onClick={() => onDetail(rusakPertama)} className="mt-2.5 flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white">
+                      <button onClick={() => onDetail(rusakPertama)} className={`mt-2.5 flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white ${btnAksi}`}>
                         <HandCoins size={14} /> Jual aset rusak ({stats?.rusakSiapJual}) — buka detailnya
                       </button>
                     ) : null;
@@ -1788,6 +1841,291 @@ function hargaScan(n: number | null): string {
   return n == null || n === 0 ? "-" : `Rp.${n.toLocaleString("id-ID")}`;
 }
 
+/* Animasi kode aset di halaman hasil scan (meniru NHC): saat halaman
+   pertama muncul, tiap karakter berubah-ubah cepat (huruf lewat A-Z,
+   angka lewat 0-9) lalu menetap satu per satu dari kiri ke kanan ke kode
+   asli (~0,9 dtk, hanya sekali saat mount / saat kode berganti, bukan
+   tiap render ulang). Teks akhir persis kode asli; pembaca layar membaca
+   kode asli lewat span sr-only. */
+const HURUF_ACAK = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const ANGKA_ACAK = "0123456789";
+function acakKarakter(ch: string): string {
+  if (/[0-9]/.test(ch)) return ANGKA_ACAK[Math.floor(Math.random() * 10)];
+  if (/[A-Z]/.test(ch)) return HURUF_ACAK[Math.floor(Math.random() * 26)];
+  return ch;
+}
+function KodeAnimasi({ kode }: { kode: string }) {
+  const [tampil, setTampil] = useState(() => kode.split("").map(acakKarakter).join(""));
+  useEffect(() => {
+    const durasi = 900;
+    const mulai = performance.now();
+    let raf = 0;
+    const putar = (t: number) => {
+      const p = Math.min(1, (t - mulai) / durasi);
+      const menetap = Math.floor(p * kode.length);
+      let s = "";
+      for (let i = 0; i < kode.length; i++) {
+        s += i < menetap ? kode[i] : acakKarakter(kode[i]);
+      }
+      setTampil(s);
+      if (p < 1) raf = requestAnimationFrame(putar);
+      else setTampil(kode);
+    };
+    raf = requestAnimationFrame(putar);
+    return () => cancelAnimationFrame(raf);
+  }, [kode]);
+  return (
+    <span>
+      <span aria-hidden="true">{tampil}</span>
+      <span className="sr-only">{kode}</span>
+    </span>
+  );
+}
+
+/* Lembar hasil scan per-aset (gaya halaman scan NHC): header hitam, logo
+   besar menyala, foto aset besar, lalu lembar putih Informasi Asset —
+   termasuk HARGA BELI dan HARGA PASAR. Dipakai menu Scan QR (login) dan
+   halaman publik /scan/<id> (tanpa login). Tidak ada tombol
+   Edit/Delete/Jual di sini; itu tetap di Detail Admin. */
+function HasilScanView({ hasil, onDetail, onKeDaftar, onScanLagi, sectionRef }: {
+  hasil: Asset;
+  onDetail: (a: Asset) => void;
+  onKeDaftar: () => void;
+  onScanLagi: () => void;
+  sectionRef?: RefObject<HTMLElement | null>;
+}) {
+  return (
+    <section
+      ref={sectionRef}
+      aria-label={`Hasil scan QR aset ${hasil.kode}`}
+      className="mx-auto w-full max-w-xl scroll-mt-24 overflow-hidden rounded-[2rem] bg-[#0a0a0c] shadow-xl ring-1 ring-black/50 lg:scroll-mt-6"
+    >
+      {/* Header hitam: logo + nama perusahaan di kiri, SCAN QR di kanan */}
+      <div className="flex items-center gap-3 px-5 pt-5 sm:px-6">
+        <img
+          src={logoPtr}
+          alt="Logo PT Pintu Tiga Raharja"
+          className="h-10 w-10 shrink-0 rounded-xl bg-white object-contain p-1"
+        />
+        <p className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-white">
+          PT Pintu Tiga Raharja
+        </p>
+        <button
+          type="button"
+          onClick={onScanLagi}
+          className={`flex shrink-0 items-center gap-2 rounded-full border border-white/25 bg-white/5 px-4 py-2.5 text-xs font-semibold tracking-[0.18em] text-white ${btnAksi}`}
+        >
+          <ScanLine size={16} className="text-[#f7941d]" aria-hidden /> SCAN QR
+        </button>
+      </div>
+
+      {/* Logo besar menyala di tengah area hitam (logo emas, transparan,
+          tanpa kotak putih; glow ikut berkedip seperti listrik) */}
+      <div className="relative flex justify-center px-6 pb-9 pt-8">
+        <div
+          aria-hidden
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+        >
+          <div className="listrik-kedip h-36 w-36 rounded-full bg-[#f7941d]/45 blur-3xl" />
+        </div>
+        <img
+          src={logoPtrEmas}
+          alt=""
+          aria-hidden
+          className="relative h-32 w-32 object-contain drop-shadow-[0_0_35px_rgba(255,180,0,0.7)] sm:h-36 sm:w-36"
+        />
+      </div>
+
+      {/* Foto aset besar + lembar putih Informasi Asset */}
+      <div className="px-4 sm:px-5">
+        <div className="overflow-hidden rounded-[1.75rem] bg-white text-slate-900 shadow-lg">
+          {/* Garis scan emas bergerak naik-turun di atas foto (meniru NHC).
+              Kartu sudah overflow-hidden, jadi garis tetap di area foto. */}
+          <div className="relative">
+            {hasil.fotoUrl ? (
+              <img
+                src={hasil.fotoUrl}
+                alt={`Foto ${hasil.nama}`}
+                className="aspect-[8/5] w-full object-cover"
+              />
+            ) : (
+              <div
+                role="img"
+                aria-label={`Belum ada foto ${hasil.nama}`}
+                className="flex aspect-[8/5] w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#16395c] to-[#0f2a43] text-white"
+              >
+                <Boxes size={56} aria-hidden />
+                <p className="text-sm font-semibold text-slate-200">Belum ada foto barang</p>
+              </div>
+            )}
+            <span
+              aria-hidden
+              className="garis-scan pointer-events-none absolute left-0 right-0 top-0 h-1 bg-gradient-to-r from-transparent via-[#FFD700] to-transparent shadow-[0_0_14px_2px_rgba(255,215,0,0.8)]"
+            />
+          </div>
+
+          <div className="px-6 pb-6 pt-6">
+            <div className="flex items-center justify-between gap-3">
+              <p className="flex items-center gap-2.5 font-semibold text-emerald-700">
+                <span
+                  aria-hidden
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100"
+                >
+                  <span className="h-3 w-3 rounded-full bg-emerald-600" />
+                </span>
+                Informasi Asset
+              </p>
+              <span className="shrink-0 rounded-full bg-[#fdf1de] px-4 py-1.5 text-sm font-medium text-[#a15c07]">
+                {hasil.jenis}
+              </span>
+            </div>
+
+            <p className="mt-7">
+              <LabelScan>NAMA ASSET</LabelScan>
+            </p>
+            <h3 className="mt-1 break-words text-[30px] font-extrabold leading-tight tracking-tight">
+              {hasil.nama}
+            </h3>
+
+            <p className="mt-5">
+              <LabelScan>KODE</LabelScan>
+            </p>
+            <p className="mt-1 break-all text-[27px] font-extrabold leading-tight tracking-tight sm:text-[30px]">
+              <KodeAnimasi kode={hasil.kode} />
+            </p>
+          </div>
+
+          <div aria-hidden className="border-t border-dashed border-slate-200" />
+
+          <div className="flex items-start gap-3.5 px-6 py-5">
+            <span
+              aria-hidden
+              className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-orange-100"
+            >
+              <span className="h-3.5 w-3.5 rounded-full bg-[#f59e0b]" />
+            </span>
+            <div className="min-w-0">
+              <LabelScan>LOKASI</LabelScan>
+              <p className="mt-1 break-words text-lg font-semibold leading-snug">{hasil.lokasi}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 divide-x divide-slate-200 border-t border-slate-200">
+            <div className="min-w-0 px-6 py-5">
+              <LabelScan>PENGGUNA</LabelScan>
+              <p className="mt-1.5 break-words text-lg font-medium leading-snug">
+                {hasil.pengguna ?? "-"}
+              </p>
+            </div>
+            <div className="min-w-0 px-6 py-5">
+              <LabelScan>STATUS</LabelScan>
+              <p className="mt-2">
+                <PillScan text={hasil.status} />
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-6 py-5">
+            <LabelScan>KETERANGAN</LabelScan>
+            <PillScan text={hasil.keterangan} />
+          </div>
+
+          <div className="grid grid-cols-2 divide-x divide-slate-200 border-t border-slate-200">
+            <div className="min-w-0 px-6 py-5">
+              <LabelScan>HARGA BELI</LabelScan>
+              <p className="mt-1.5 text-lg font-semibold leading-snug">{hargaScan(hasil.hargaBeli)}</p>
+            </div>
+            <div className="min-w-0 px-6 py-5">
+              <LabelScan>HARGA PASAR</LabelScan>
+              <p className="mt-1.5 text-lg font-semibold leading-snug">{hargaScan(hasil.hargaPasar)}</p>
+            </div>
+          </div>
+
+          <div className="space-y-3 px-6 pb-7 pt-6">
+            <button
+              type="button"
+              onClick={() => onDetail(hasil)}
+              className={`w-full rounded-2xl bg-[#f7941d] px-4 py-4 text-[17px] font-semibold text-slate-900 shadow-sm ${btnAksi}`}
+            >
+              Buka detail asset
+            </button>
+            <button
+              type="button"
+              onClick={onKeDaftar}
+              className={`w-full rounded-2xl border border-slate-200 bg-white px-4 py-4 text-[17px] font-medium text-slate-900 shadow-sm ${btnAksi}`}
+            >
+              Ke daftar Assets
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <p className="px-6 py-6 text-center text-sm text-white/45">
+        QR <span className="font-semibold text-white/70">{hasil.kode}</span> · PT Pintu Tiga Raharja
+      </p>
+    </section>
+  );
+}
+
+/* Halaman publik /scan/<id> — dibuka dari QR label lewat kamera HP biasa,
+   tanpa login. Mengambil satu aset lewat endpoint publik getAsetPublik,
+   tampilannya sama persis dengan hasil scan di menu Scan QR. */
+function ScanPublikPage({ id, onBukaDetail, onKeDaftar, onScanLagi }: {
+  id: number;
+  onBukaDetail: (a: Asset) => void;
+  onKeDaftar: () => void;
+  onScanLagi: () => void;
+}) {
+  const [asset, setAsset] = useState<Asset | null>(null);
+  const [status, setStatus] = useState<"memuat" | "ketemu" | "tidak-ada" | "gagal">("memuat");
+  const [coba, setCoba] = useState(0);
+
+  useEffect(() => {
+    let hidup = true;
+    setStatus("memuat");
+    /* getAsetPublik belum ada di tipe Actions demo, jadi dipanggil lewat
+       cast — runtime-nya proxy generik ke Netlify Function. */
+    (api as unknown as { getAsetPublik: (args: { id: number }) => Promise<{ asset: Asset | null }> })
+      .getAsetPublik({ id })
+      .then((res) => {
+        if (!hidup) return;
+        setAsset(res.asset);
+        setStatus(res.asset ? "ketemu" : "tidak-ada");
+      })
+      .catch(() => { if (hidup) setStatus("gagal"); });
+    return () => { hidup = false; };
+  }, [id, coba]);
+
+  if (status === "ketemu" && asset) {
+    return (
+      <div className="min-h-dvh overflow-x-clip bg-[#0a0a0c] px-3 py-4 sm:px-4">
+        <HasilScanView hasil={asset} onDetail={onBukaDetail} onKeDaftar={onKeDaftar} onScanLagi={onScanLagi} />
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-[#0a0a0c] px-6 py-10 text-center text-white">
+      <img src={logoPtr} alt="Logo PT Pintu Tiga Raharja" className="h-20 w-20 rounded-3xl bg-white object-contain p-2 shadow-[0_0_45px_rgba(247,148,29,0.5)]" />
+      {status === "memuat" && <p className="mt-6 text-sm font-semibold text-slate-300">Memuat detail aset…</p>}
+      {status === "tidak-ada" && (
+        <>
+          <h1 className="mt-6 text-xl font-extrabold">Aset tidak ditemukan</h1>
+          <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-300">QR ini mengarah ke aset yang sudah dihapus atau tidak ada. Cek lagi labelnya.</p>
+          <button type="button" onClick={onKeDaftar} className={`mt-6 rounded-2xl bg-[#f7941d] px-5 py-3 text-sm font-bold text-slate-900 ${btnAksi}`}>Ke halaman utama</button>
+        </>
+      )}
+      {status === "gagal" && (
+        <>
+          <h1 className="mt-6 text-xl font-extrabold">Gagal memuat detail aset</h1>
+          <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-300">Periksa koneksi lalu coba lagi.</p>
+          <button type="button" onClick={() => setCoba((c) => c + 1)} className={`mt-6 rounded-2xl bg-[#f7941d] px-5 py-3 text-sm font-bold text-slate-900 ${btnAksi}`}>Coba Lagi</button>
+        </>
+      )}
+      <p className="mt-8 text-xs text-white/40">PT Pintu Tiga Raharja</p>
+    </div>
+  );
+}
+
 function ScanView({
   assets,
   onDetail,
@@ -1827,11 +2165,17 @@ function ScanView({
       setPesan("Scan QR asetnya, atau masukkan kode aset dulu ya.");
       return;
     }
-    /* QR Aset berisi referensi stabil "PTR-ASET:<id>". Kode aset yang
-       diketik manual (atau QR lama yang memuat kode aset) tetap dikenali. */
+    /* QR Aset berisi URL langsung "<origin>/scan/<id>" (label baru) —
+       ambil ID dari URL-nya. Referensi lama "PTR-ASET:<id>" pada label
+       yang sudah tercetak tetap dikenali, begitu juga kode aset yang
+       diketik manual. */
+    const urlMatch = text.match(/\/SCAN\/(\d+)/);
     const refMatch = text.match(/PTR-ASET:(\d+)/);
     let found: Asset | undefined;
-    if (refMatch) {
+    if (urlMatch) {
+      const id = Number(urlMatch[1]);
+      found = assets.find((a) => a.id === id);
+    } else if (refMatch) {
       const id = Number(refMatch[1]);
       found = assets.find((a) => a.id === id);
     } else {
@@ -1888,170 +2232,15 @@ function ScanView({
     }
   }
 
-  /* Hasil scan tampil seperti halaman scan per-aset NHC: header hitam,
-     logo besar menyala, foto aset besar, lalu lembar putih Informasi
-     Asset — termasuk HARGA BELI dan HARGA PASAR. Di sini tidak ada
-     tombol Edit/Delete/Jual; itu tetap di Detail Admin. */
   if (hasil) {
     return (
-      <section
-        ref={hasilRef}
-        aria-label={`Hasil scan QR aset ${hasil.kode}`}
-        className="mx-auto w-full max-w-xl scroll-mt-24 overflow-hidden rounded-[2rem] bg-[#0a0a0c] shadow-xl ring-1 ring-black/50 lg:scroll-mt-6"
-      >
-        {/* Header hitam: logo + nama perusahaan di kiri, SCAN QR di kanan */}
-        <div className="flex items-center gap-3 px-5 pt-5 sm:px-6">
-          <img
-            src={logoPtr}
-            alt="Logo PT Pintu Tiga Raharja"
-            className="h-10 w-10 shrink-0 rounded-xl bg-white object-contain p-1"
-          />
-          <p className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-white">
-            PT Pintu Tiga Raharja
-          </p>
-          <button
-            type="button"
-            onClick={() => { setHasil(null); setInput(""); setPesan(""); }}
-            className="flex shrink-0 items-center gap-2 rounded-full border border-white/25 bg-white/5 px-4 py-2.5 text-xs font-semibold tracking-[0.18em] text-white"
-          >
-            <ScanLine size={16} className="text-[#f7941d]" aria-hidden /> SCAN QR
-          </button>
-        </div>
-
-        {/* Logo perusahaan besar menyala di tengah area hitam */}
-        <div className="relative flex justify-center px-6 pb-9 pt-8">
-          <div
-            aria-hidden
-            className="absolute left-1/2 top-1/2 h-36 w-36 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#f7941d]/45 blur-3xl"
-          />
-          <img
-            src={logoPtr}
-            alt=""
-            aria-hidden
-            className="relative h-32 w-32 rounded-[1.75rem] bg-white object-contain p-2.5 shadow-[0_0_55px_rgba(247,148,29,0.65)] ring-1 ring-[#f7941d]/60 sm:h-36 sm:w-36"
-          />
-        </div>
-
-        {/* Foto aset besar + lembar putih Informasi Asset */}
-        <div className="px-4 sm:px-5">
-          <div className="overflow-hidden rounded-[1.75rem] bg-white text-slate-900 shadow-lg">
-            {hasil.fotoUrl ? (
-              <img
-                src={hasil.fotoUrl}
-                alt={`Foto ${hasil.nama}`}
-                className="aspect-[8/5] w-full object-cover"
-              />
-            ) : (
-              <div
-                role="img"
-                aria-label={`Belum ada foto ${hasil.nama}`}
-                className="flex aspect-[8/5] w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#16395c] to-[#0f2a43] text-white"
-              >
-                <Boxes size={56} aria-hidden />
-                <p className="text-sm font-semibold text-slate-200">Belum ada foto barang</p>
-              </div>
-            )}
-
-            <div className="px-6 pb-6 pt-6">
-              <div className="flex items-center justify-between gap-3">
-                <p className="flex items-center gap-2.5 font-semibold text-emerald-700">
-                  <span
-                    aria-hidden
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100"
-                  >
-                    <span className="h-3 w-3 rounded-full bg-emerald-600" />
-                  </span>
-                  Informasi Asset
-                </p>
-                <span className="shrink-0 rounded-full bg-[#fdf1de] px-4 py-1.5 text-sm font-medium text-[#a15c07]">
-                  {hasil.jenis}
-                </span>
-              </div>
-
-              <p className="mt-7">
-                <LabelScan>NAMA ASSET</LabelScan>
-              </p>
-              <h3 className="mt-1 break-words text-[30px] font-extrabold leading-tight tracking-tight">
-                {hasil.nama}
-              </h3>
-
-              <p className="mt-5">
-                <LabelScan>KODE</LabelScan>
-              </p>
-              <p className="mt-1 break-all text-[27px] font-extrabold leading-tight tracking-tight sm:text-[30px]">
-                {hasil.kode}
-              </p>
-            </div>
-
-            <div aria-hidden className="border-t border-dashed border-slate-200" />
-
-            <div className="flex items-start gap-3.5 px-6 py-5">
-              <span
-                aria-hidden
-                className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-orange-100"
-              >
-                <span className="h-3.5 w-3.5 rounded-full bg-[#f59e0b]" />
-              </span>
-              <div className="min-w-0">
-                <LabelScan>LOKASI</LabelScan>
-                <p className="mt-1 break-words text-lg font-semibold leading-snug">{hasil.lokasi}</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 divide-x divide-slate-200 border-t border-slate-200">
-              <div className="min-w-0 px-6 py-5">
-                <LabelScan>PENGGUNA</LabelScan>
-                <p className="mt-1.5 break-words text-lg font-medium leading-snug">
-                  {hasil.pengguna ?? "-"}
-                </p>
-              </div>
-              <div className="min-w-0 px-6 py-5">
-                <LabelScan>STATUS</LabelScan>
-                <p className="mt-2">
-                  <PillScan text={hasil.status} />
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-6 py-5">
-              <LabelScan>KETERANGAN</LabelScan>
-              <PillScan text={hasil.keterangan} />
-            </div>
-
-            <div className="grid grid-cols-2 divide-x divide-slate-200 border-t border-slate-200">
-              <div className="min-w-0 px-6 py-5">
-                <LabelScan>HARGA BELI</LabelScan>
-                <p className="mt-1.5 text-lg font-semibold leading-snug">{hargaScan(hasil.hargaBeli)}</p>
-              </div>
-              <div className="min-w-0 px-6 py-5">
-                <LabelScan>HARGA PASAR</LabelScan>
-                <p className="mt-1.5 text-lg font-semibold leading-snug">{hargaScan(hasil.hargaPasar)}</p>
-              </div>
-            </div>
-
-            <div className="space-y-3 px-6 pb-7 pt-6">
-              <button
-                type="button"
-                onClick={() => onDetail(hasil)}
-                className="w-full rounded-2xl bg-[#f7941d] px-4 py-4 text-[17px] font-semibold text-slate-900 shadow-sm"
-              >
-                Buka detail asset
-              </button>
-              <button
-                type="button"
-                onClick={onKeDaftar}
-                className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-4 text-[17px] font-medium text-slate-900 shadow-sm"
-              >
-                Ke daftar Assets
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <p className="px-6 py-6 text-center text-sm text-white/45">
-          QR <span className="font-semibold text-white/70">{hasil.kode}</span> · PT Pintu Tiga Raharja
-        </p>
-      </section>
+      <HasilScanView
+        hasil={hasil}
+        onDetail={onDetail}
+        onKeDaftar={onKeDaftar}
+        onScanLagi={() => { setHasil(null); setInput(""); setPesan(""); }}
+        sectionRef={hasilRef}
+      />
     );
   }
 
@@ -2066,10 +2255,10 @@ function ScanView({
           <div className="mt-4">
             <video ref={videoRef} playsInline muted aria-label="Kamera pemindai QR" className="mx-auto aspect-square w-full max-w-sm rounded-3xl bg-black object-cover ring-4 ring-[var(--accent)]" />
             <p className="mt-2 text-sm font-semibold text-orange-200">Mencari QR code…</p>
-            <button onClick={stopScan} className="mt-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[var(--navy)]">Berhenti Scan</button>
+            <button onClick={stopScan} className={`mt-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[var(--navy)] ${btnAksi}`}>Berhenti Scan</button>
           </div>
         ) : (
-          <button onClick={mulaiScan} className="mt-4 rounded-xl bg-[var(--accent)] px-6 py-3 font-bold text-white shadow">
+          <button onClick={mulaiScan} className={`mt-4 rounded-xl bg-[var(--accent)] px-6 py-3 font-bold text-white shadow ${btnAksi}`}>
             Buka Kamera &amp; Scan
           </button>
         )}
@@ -2080,7 +2269,7 @@ function ScanView({
         onSubmit={(e) => { e.preventDefault(); cari(input); }}
       >
         <label htmlFor="kode-scan" className="text-sm font-bold text-[var(--text)]">
-          Atau ketik / tempel kode asetnya
+          Atau ketik / tempel kode aset atau link hasil scan
         </label>
         <div className="mt-2 flex gap-2">
           <input
@@ -2091,7 +2280,7 @@ function ScanView({
             placeholder="Contoh: PTRKPS12345678"
             className={`${inputCls} font-mono uppercase`}
           />
-          <button type="submit" className="shrink-0 rounded-lg bg-[var(--navy)] px-5 py-2.5 font-bold text-white">Cari</button>
+          <button type="submit" className={`shrink-0 rounded-lg bg-[var(--navy)] px-5 py-2.5 font-bold text-white ${btnAksi}`}>Cari</button>
         </div>
         {assets.length > 0 && (
           <div className="mt-3">
@@ -2099,7 +2288,7 @@ function ScanView({
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {assets.slice(0, 3).map((a) => (
                 <button key={a.id} type="button" onClick={() => cari(qrPayload(a))} aria-label={`Coba scan QR aset ${a.kode}`}
-                  className="rounded-full bg-[var(--surface2)] px-3 py-1.5 font-mono text-xs font-bold text-[var(--accent)] ring-1 ring-[var(--border)]">
+                  className={`rounded-full bg-[var(--surface2)] px-3 py-1.5 font-mono text-xs font-bold text-[var(--accent)] ring-1 ring-[var(--border)] ${btnOutline}`}>
                   {a.kode}
                 </button>
               ))}
@@ -2128,8 +2317,19 @@ export function App() {
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [filterLokasi, setFilterLokasi] = useState("");
+  const [filterJenis, setFilterJenis] = useState("");
   const [filterKondisi, setFilterKondisi] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  /* Pagination Daftar Aset: 10 aset per halaman (Zan, 9 Des 2026). */
+  const [halaman, setHalaman] = useState(1);
+  /* Rute publik /scan/<id> dari QR label (tanpa login). */
+  const [scanId, setScanId] = useState<number | null>(() => {
+    const m = window.location.pathname.match(/^\/scan\/(\d+)\/?$/);
+    return m ? Number(m[1]) : null;
+  });
+  /* Detail yang diminta dari halaman scan publik saat belum login: dibuka
+     otomatis sebagai Detail Admin begitu login + data termuat. */
+  const [scanDetailTunda, setScanDetailTunda] = useState<number | null>(null);
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortArah, setSortArah] = useState<"asc" | "desc">("asc");
   const [terpilihPrint, setTerpilihPrint] = useState<number[]>([]);
@@ -2145,20 +2345,23 @@ export function App() {
     return () => clearTimeout(t);
   }, [notice]);
 
-  const loadContoh = useMutation({
-    mutationFn: () => api.loadContoh({ token: sesiToken() }),
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
-      setNotice(`${res.dibuat} aset contoh dimuat untuk demo`);
-    },
-  });
-  const hapusContoh = useMutation({
-    mutationFn: () => api.hapusContoh({ token: sesiToken() }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
-      setNotice("Data contoh dihapus");
-    },
-  });
+  /* Pencarian/filter/urutan berubah → kembali ke halaman 1. */
+  useEffect(() => {
+    setHalaman(1);
+  }, [search, filterLokasi, filterJenis, filterKondisi, filterStatus, sortKey, sortArah]);
+
+  /* Detail yang ditunda dari halaman scan publik: buka begitu login dan
+     data aset sudah termuat. */
+  useEffect(() => {
+    if (user && scanDetailTunda != null && data.data) {
+      const a = data.data.assets.find((x) => x.id === scanDetailTunda);
+      if (a) {
+        setDetail(a);
+        setView("aset");
+      }
+      setScanDetailTunda(null);
+    }
+  }, [user, scanDetailTunda, data.data]);
 
   const hapusAset = useMutation({
     mutationFn: (id: number) => api.deleteAsset({ token: sesiToken(), id }),
@@ -2196,15 +2399,26 @@ export function App() {
     return (
       matchQ &&
       (!filterLokasi || a.lokasi === filterLokasi) &&
+      (!filterJenis || a.jenis === filterJenis) &&
       (!filterKondisi || a.keterangan === filterKondisi) &&
       (!filterStatus || a.status === filterStatus)
     );
   });
-  const adaContoh = assets.some((a) => a.catatan?.startsWith("Data contoh demo"));
   const terurut = useMemo(
     () => urutkanAset(filtered, sortKey, sortArah),
     [filtered, sortKey, sortArah],
   );
+  /* Pagination: 10 aset per halaman. "Pilih Semua"/Print All tetap memakai
+     `filtered`/`terurut` utuh (bukan halaman aktif), jadi pilihan tidak
+     hilang saat pindah halaman. */
+  const totalHalaman = Math.max(1, Math.ceil(terurut.length / PER_HALAMAN));
+  const halamanAktif = Math.min(halaman, totalHalaman);
+  const asetHalaman = terurut.slice(
+    (halamanAktif - 1) * PER_HALAMAN,
+    halamanAktif * PER_HALAMAN,
+  );
+  const tampilDari = terurut.length === 0 ? 0 : (halamanAktif - 1) * PER_HALAMAN + 1;
+  const tampilSampai = Math.min(halamanAktif * PER_HALAMAN, terurut.length);
 
   function klikHeaderUrut(key: SortKey) {
     if (sortKey === key) {
@@ -2260,6 +2474,34 @@ export function App() {
     }
   }
 
+  /* Rute publik /scan/<id> (dari QR label): tampil tanpa login, sebelum
+     gerbang login di bawah. */
+  if (scanId != null) {
+    return (
+      <ScanPublikPage
+        id={scanId}
+        onBukaDetail={(a) => {
+          setScanId(null);
+          if (user) {
+            setDetail(a);
+            setView("aset");
+          } else {
+            /* Belum login: ingat dulu, Detail Admin dibuka begitu login. */
+            setScanDetailTunda(a.id);
+          }
+        }}
+        onKeDaftar={() => {
+          setScanId(null);
+          if (user) setView("aset");
+        }}
+        onScanLagi={() => {
+          setScanId(null);
+          if (user) setView("scan");
+        }}
+      />
+    );
+  }
+
   if (!user) {
     return (
       <Login
@@ -2295,7 +2537,10 @@ export function App() {
   }
 
   return (
-    <div className="min-h-dvh bg-[var(--bg)] lg:flex">
+    /* overflow-x-clip: pengaman terakhir supaya sisa konten yang meluber
+       tidak memperlebar viewport layout HP (gejala "kepotong di kanan").
+       clip (bukan hidden) supaya sticky header tetap jalan. */
+    <div className="min-h-dvh overflow-x-clip bg-[var(--bg)] lg:flex">
       {/* Sidebar desktop */}
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-[var(--navy)] text-white lg:flex">
         <div className="flex items-center gap-3 px-5 pb-4 pt-safe">
@@ -2313,7 +2558,7 @@ export function App() {
               aria-current={view === n.view ? "page" : undefined}
               className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold ${
                 view === n.view ? "bg-[var(--accent)] text-white" : "text-slate-200 hover:bg-[var(--navy2)]"
-              }`}
+              } ${btnAksi}`}
             >
               {n.icon} {n.label}
             </button>
@@ -2331,7 +2576,7 @@ export function App() {
           </div>
           <button
             onClick={keluar}
-            className="mt-1 flex items-center gap-2 text-sm font-semibold text-slate-300"
+            className={`mt-1 flex items-center gap-2 text-sm font-semibold text-slate-300 ${btnTeks}`}
           >
             <LogOut size={15} /> Keluar
           </button>
@@ -2339,9 +2584,10 @@ export function App() {
       </aside>
 
       <div className="min-w-0 flex-1">
-        {/* Header mobile */}
+        {/* Header mobile: pt minimal 12px + safe-area (pt-safe saja = 0 di
+            Safari iPhone biasa, sehingga logo/judul mepet ke tepi atas). */}
         <header className="sticky top-0 z-30 bg-[var(--navy)] text-white lg:hidden">
-          <div className="flex items-center justify-between px-4 pb-3 pt-safe">
+          <div className="flex items-center justify-between px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))]">
             <div className="flex items-center gap-2.5 pt-2">
               <LogoPtr className="h-10 w-10" />
               <div>
@@ -2352,7 +2598,7 @@ export function App() {
             <button
               aria-label="Keluar"
               onClick={keluar}
-              className="mt-2 rounded-lg border border-white/20 p-2"
+              className={`mt-2 rounded-lg border border-white/20 p-2 ${btnOutline}`}
             >
               <LogOut size={17} />
             </button>
@@ -2370,7 +2616,7 @@ export function App() {
           {data.error && (
             <div className="py-16 text-center">
               <p className="font-semibold text-red-600">Gagal memuat data.</p>
-              <button onClick={() => data.refetch()} className="mt-3 rounded-lg bg-[var(--accent)] px-4 py-2.5 font-bold text-white">
+              <button onClick={() => data.refetch()} className={`mt-3 rounded-lg bg-[var(--accent)] px-4 py-2.5 font-bold text-white ${btnAksi}`}>
                 Coba Lagi
               </button>
             </div>
@@ -2384,8 +2630,6 @@ export function App() {
               onGo={go}
               onDetail={setDetail}
               onFilterLokasi={(lokasi) => { setFilterLokasi(lokasi); setView("aset"); }}
-              onLoadContoh={() => loadContoh.mutate()}
-              loadPending={loadContoh.isPending}
             />
           )}
 
@@ -2402,9 +2646,9 @@ export function App() {
                   { icon: <MapPin size={20} />, label: "Lokasi Terdaftar", value: String(stats?.jumlahLokasi ?? 0) },
                   { icon: <Wrench size={20} />, label: "Kondisi Rusak", value: String(stats?.kondisiRusak ?? 0) },
                 ].map((s) => (
-                  <div key={s.label} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+                  <div key={s.label} className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
                     <div className="text-[var(--accent)]">{s.icon}</div>
-                    <p className="mt-2 truncate text-xl font-extrabold text-[var(--text)]">{s.value}</p>
+                    <p className="mt-2 truncate text-lg font-extrabold text-[var(--text)] sm:text-2xl">{s.value}</p>
                     <p className="text-xs font-semibold text-[var(--dim)]">{s.label}</p>
                   </div>
                 ))}
@@ -2416,26 +2660,16 @@ export function App() {
                     Daftar Aset <span className="text-sm font-semibold text-[var(--dim)]">({filtered.length} dari {assets.length} unit)</span>
                   </h2>
                   <div className="flex flex-wrap gap-2">
-                    {assets.length === 0 && (
-                      <button onClick={() => loadContoh.mutate()} disabled={loadContoh.isPending} className="rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-60">
-                        Muat Data Contoh
-                      </button>
-                    )}
-                    {adaContoh && (
-                      <button onClick={() => hapusContoh.mutate()} disabled={hapusContoh.isPending} className="rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-sm font-bold text-[var(--dim)] disabled:opacity-60">
-                        Hapus Data Contoh
-                      </button>
-                    )}
-                    <button onClick={() => eksporCsvAset(assets)} disabled={assets.length === 0} className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-60">
+                    <button onClick={() => eksporCsvAset(assets)} disabled={assets.length === 0} className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-60 ${btnOutline}`}>
                       <Download size={16} /> Ekspor CSV
                     </button>
-                    <button onClick={() => go("tambah")} className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white">
+                    <button onClick={() => go("tambah")} className={`flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
                       <Plus size={16} /> Tambah Aset
                     </button>
                   </div>
                 </div>
 
-                <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-5">
                   <div className="relative">
                     <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
                     <input
@@ -2449,6 +2683,12 @@ export function App() {
                   <select aria-label="Filter lokasi" value={filterLokasi} onChange={(e) => setFilterLokasi(e.target.value)} className={inputCls}>
                     <option value="">Semua Lokasi</option>
                     {masters.filter((m) => m.category === "lokasi").map((m) => (
+                      <option key={m.id} value={m.name}>{m.name}</option>
+                    ))}
+                  </select>
+                  <select aria-label="Filter jenis" value={filterJenis} onChange={(e) => setFilterJenis(e.target.value)} className={inputCls}>
+                    <option value="">Semua Jenis</option>
+                    {masters.filter((m) => m.category === "jenis").map((m) => (
                       <option key={m.id} value={m.name}>{m.name}</option>
                     ))}
                   </select>
@@ -2492,7 +2732,7 @@ export function App() {
                     aria-label={sortArah === "asc" ? "Urutan naik, ketuk untuk turun" : "Urutan turun, ketuk untuk naik"}
                     disabled={!sortKey}
                     onClick={() => setSortArah((a) => (a === "asc" ? "desc" : "asc"))}
-                    className="flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-40"
+                    className={`flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}
                   >
                     {sortArah === "asc" ? <ArrowUp size={15} aria-hidden /> : <ArrowDown size={15} aria-hidden />}
                     {sortArah === "asc" ? "Naik" : "Turun"}
@@ -2526,7 +2766,7 @@ export function App() {
                         <button
                           type="button"
                           onClick={() => setTerpilihPrint([])}
-                          className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--dim)]"
+                          className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--dim)] ${btnOutline}`}
                         >
                           Batal Pilih
                         </button>
@@ -2536,7 +2776,7 @@ export function App() {
                         aria-label="Print terpilih"
                         disabled={asetTerpilih.length === 0 || printPending !== ""}
                         onClick={() => void printLabel(asetTerpilih, "terpilih")}
-                        className="flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-sm font-bold text-white disabled:opacity-50"
+                        className={`flex items-center gap-1.5 rounded-lg bg-[var(--navy)] px-3.5 py-2 text-sm font-bold text-white disabled:opacity-50 ${btnAksi}`}
                       >
                         <Printer size={15} />
                         {printPending === "terpilih" ? "Membuat PDF…" : `Print Terpilih (${asetTerpilih.length})`}
@@ -2546,7 +2786,7 @@ export function App() {
                         aria-label="Hapus terpilih"
                         disabled={asetTerpilih.length === 0 || hapusTerpilih.isPending}
                         onClick={() => setKonfirmasiHapusTerpilih(true)}
-                        className="flex items-center gap-1.5 rounded-lg border border-red-300 bg-[var(--surface)] px-3.5 py-2 text-sm font-bold text-red-600 disabled:opacity-50 dark:border-red-800"
+                        className={`flex items-center gap-1.5 rounded-lg border border-red-300 bg-[var(--surface)] px-3.5 py-2 text-sm font-bold text-red-600 disabled:opacity-50 dark:border-red-800 ${btnOutline}`}
                       >
                         <Trash2 size={15} />
                         {`Hapus Terpilih (${asetTerpilih.length})`}
@@ -2556,7 +2796,7 @@ export function App() {
                         aria-label="Print all"
                         disabled={printPending !== ""}
                         onClick={() => void printLabel(terurut, "all")}
-                        className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-sm font-bold text-white disabled:opacity-50"
+                        className={`flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3.5 py-2 text-sm font-bold text-white disabled:opacity-50 ${btnAksi}`}
                       >
                         <Printer size={15} />
                         {printPending === "all" ? "Membuat PDF…" : `Print All (${filtered.length})`}
@@ -2576,7 +2816,7 @@ export function App() {
                     </p>
                     <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--dim)]">
                       {assets.length === 0
-                        ? "Mulai dengan menambah aset pertama, atau muat data contoh untuk melihat tampilannya saat demo."
+                        ? "Mulai dengan menambah aset pertama."
                         : "Coba ubah kata kunci atau filter di atas."}
                     </p>
                   </div>
@@ -2610,7 +2850,7 @@ export function App() {
                                     onClick={() => klikHeaderUrut(col.key)}
                                     aria-label={`Urutkan berdasarkan ${col.label}${aktif ? (sortArah === "asc" ? ", sekarang naik" : ", sekarang turun") : ""}`}
                                     title={`Urutkan berdasarkan ${col.label}`}
-                                    className={`flex items-center gap-1 rounded-md px-0.5 py-1.5 text-left text-[11px] font-bold uppercase leading-tight tracking-wide ${aktif ? "text-[var(--accent)]" : "text-[var(--dim)] hover:text-[var(--text)]"}`}
+                                    className={`flex items-center gap-1 rounded-md px-0.5 py-1.5 text-left text-[11px] font-bold uppercase leading-tight tracking-wide ${aktif ? "text-[var(--accent)]" : "text-[var(--dim)] hover:text-[var(--text)]"} ${btnTeks}`}
                                   >
                                     {col.label}
                                     {aktif ? (
@@ -2626,7 +2866,7 @@ export function App() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--border)]">
-                          {terurut.map((a) => (
+                          {asetHalaman.map((a) => (
                             <tr key={a.id} className={`cursor-pointer hover:bg-[var(--surface2)] ${terpilihPrint.includes(a.id) ? "bg-orange-50 dark:bg-orange-950/40" : ""}`} onClick={() => setDetail(a)}>
                               <td className="py-2.5 pr-2" onClick={(e) => e.stopPropagation()}>
                                 <input
@@ -2653,9 +2893,9 @@ export function App() {
                               <td className="whitespace-nowrap py-2.5 pr-2"><Badge text={a.status} /></td>
                               <td className="py-2.5">
                                 <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                  <button type="button" aria-label={`Lihat detail ${a.kode}`} title="Lihat detail" onClick={() => setDetail(a)} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--navy)] dark:text-slate-200"><Search size={15} /></button>
-                                  <button type="button" aria-label={`Edit aset ${a.kode}`} title="Edit aset" onClick={() => { setEditing(a); setView("tambah"); }} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--accent)]"><Pencil size={15} /></button>
-                                  <button type="button" aria-label={`Hapus aset ${a.kode}`} title="Hapus aset" onClick={() => setHapusTarget(a)} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-red-600"><Trash2 size={15} /></button>
+                                  <button type="button" aria-label={`Lihat detail ${a.kode}`} title="Lihat detail" onClick={() => setDetail(a)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--navy)] dark:text-slate-200 ${btnOutline}`}><Search size={15} /></button>
+                                  <button type="button" aria-label={`Edit aset ${a.kode}`} title="Edit aset" onClick={() => { setEditing(a); setView("tambah"); }} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--accent)] ${btnOutline}`}><Pencil size={15} /></button>
+                                  <button type="button" aria-label={`Hapus aset ${a.kode}`} title="Hapus aset" onClick={() => setHapusTarget(a)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-red-600 ${btnOutline}`}><Trash2 size={15} /></button>
                                 </div>
                               </td>
                             </tr>
@@ -2665,7 +2905,7 @@ export function App() {
                     </div>
                     {/* Kartu mobile */}
                     <ul className="mt-4 space-y-2.5 md:hidden">
-                      {terurut.map((a) => (
+                      {asetHalaman.map((a) => (
                         <li key={a.id}>
                           <div className={`flex items-center gap-2 rounded-xl border p-3 ${terpilihPrint.includes(a.id) ? "border-[var(--accent)] bg-orange-50 dark:bg-orange-950/40" : "border-[var(--border)] bg-[var(--surface2)]"}`}>
                             <input
@@ -2678,7 +2918,7 @@ export function App() {
                           <button
                             onClick={() => setDetail(a)}
                             aria-label={`Lihat detail ${a.nama} ${a.kode}`}
-                            className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                            className={`flex min-w-0 flex-1 items-center gap-3 text-left ${btnTeks}`}
                           >
                             {a.fotoUrl ? (
                               <img src={a.fotoUrl} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
@@ -2698,13 +2938,59 @@ export function App() {
                           </button>
                           </div>
                           <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-                            <button type="button" aria-label={`Lihat detail ${a.kode}`} onClick={() => setDetail(a)} className="flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-[var(--text)]"><Search size={14} /> Detail</button>
-                            <button type="button" aria-label={`Edit aset ${a.kode}`} onClick={() => { setEditing(a); setView("tambah"); }} className="flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-[var(--accent)]"><Pencil size={14} /> Edit</button>
-                            <button type="button" aria-label={`Hapus aset ${a.kode}`} onClick={() => setHapusTarget(a)} className="flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-red-600"><Trash2 size={14} /> Hapus</button>
+                            <button type="button" aria-label={`Lihat detail ${a.kode}`} onClick={() => setDetail(a)} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-[var(--text)] ${btnOutline}`}><Search size={14} /> Detail</button>
+                            <button type="button" aria-label={`Edit aset ${a.kode}`} onClick={() => { setEditing(a); setView("tambah"); }} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-[var(--accent)] ${btnOutline}`}><Pencil size={14} /> Edit</button>
+                            <button type="button" aria-label={`Hapus aset ${a.kode}`} onClick={() => setHapusTarget(a)} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-red-600 ${btnOutline}`}><Trash2 size={14} /> Hapus</button>
                           </div>
                         </li>
                       ))}
                     </ul>
+
+                    {/* Pagination: 10 aset per halaman, tabel desktop +
+                        kartu HP menampilkan halaman yang sama. Bar selalu
+                        tampil (walau 1 halaman, tombol prev/next disabled)
+                        supaya user bisa melihatnya. */}
+                    <div className="mt-4 flex flex-col gap-3 border-t border-[var(--border)] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-sm font-semibold text-[var(--dim)]" role="status">
+                        Menampilkan {tampilDari}–{tampilSampai} dari {terurut.length} aset · Halaman {halamanAktif} dari {totalHalaman}
+                      </p>
+                      <nav aria-label="Pagination daftar aset" className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setHalaman((h) => Math.max(1, h - 1))}
+                          disabled={halamanAktif <= 1}
+                          aria-label="Halaman sebelumnya"
+                          className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}
+                        >
+                          ‹ Sebelumnya
+                        </button>
+                        {nomorHalaman(halamanAktif, totalHalaman).map((n, i) =>
+                          n === "…" ? (
+                            <span key={`elipsis-${i}`} className="px-1 text-sm font-bold text-[var(--dim)]">…</span>
+                          ) : (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => setHalaman(n)}
+                              aria-label={`Halaman ${n}`}
+                              aria-current={halamanAktif === n ? "page" : undefined}
+                              className={`min-w-9 rounded-lg px-3 py-2 text-sm font-bold ${halamanAktif === n ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"} ${btnAksi}`}
+                            >
+                              {n}
+                            </button>
+                          ),
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setHalaman((h) => Math.min(totalHalaman, h + 1))}
+                          disabled={halamanAktif >= totalHalaman}
+                          aria-label="Halaman berikutnya"
+                          className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}
+                        >
+                          Berikutnya ›
+                        </button>
+                      </nav>
+                    </div>
                   </>
                 )}
               </div>
@@ -2736,7 +3022,7 @@ export function App() {
                 aria-current={view === n.view ? "page" : undefined}
                 className={`flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-bold ${
                   view === n.view ? "text-[var(--accent)]" : "text-[var(--dim)]"
-                }`}
+                } ${btnTeks}`}
               >
                 {n.icon}
                 {n.short}
@@ -2756,10 +3042,10 @@ export function App() {
               <strong className="text-[var(--text)]">{hapusTarget.nama}</strong> ({hapusTarget.kode}) akan dihapus permanen dari daftar aset.
             </p>
             <div className="mt-5 flex gap-2">
-              <button type="button" disabled={hapusAset.isPending} onClick={() => hapusAset.mutate(hapusTarget.id)} className="flex-1 rounded-xl bg-red-600 px-4 py-3 font-bold text-white disabled:opacity-60">
+              <button type="button" disabled={hapusAset.isPending} onClick={() => hapusAset.mutate(hapusTarget.id)} className={`flex-1 rounded-xl bg-red-600 px-4 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
                 {hapusAset.isPending ? "Menghapus…" : "Ya, Hapus"}
               </button>
-              <button type="button" onClick={() => setHapusTarget(null)} className="flex-1 rounded-xl border border-[var(--border)] px-4 py-3 font-bold text-[var(--text)]">Batal</button>
+              <button type="button" onClick={() => setHapusTarget(null)} className={`flex-1 rounded-xl border border-[var(--border)] px-4 py-3 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
             </div>
           </div>
         </div>
@@ -2786,10 +3072,10 @@ export function App() {
               )}
             </ul>
             <div className="mt-5 flex gap-2">
-              <button type="button" disabled={hapusTerpilih.isPending} onClick={() => hapusTerpilih.mutate(asetTerpilih.map((a) => a.id))} className="flex-1 rounded-xl bg-red-600 px-4 py-3 font-bold text-white disabled:opacity-60">
+              <button type="button" disabled={hapusTerpilih.isPending} onClick={() => hapusTerpilih.mutate(asetTerpilih.map((a) => a.id))} className={`flex-1 rounded-xl bg-red-600 px-4 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
                 {hapusTerpilih.isPending ? "Menghapus…" : `Ya, Hapus ${asetTerpilih.length} Aset`}
               </button>
-              <button type="button" disabled={hapusTerpilih.isPending} onClick={() => setKonfirmasiHapusTerpilih(false)} className="flex-1 rounded-xl border border-[var(--border)] px-4 py-3 font-bold text-[var(--text)] disabled:opacity-60">Batal</button>
+              <button type="button" disabled={hapusTerpilih.isPending} onClick={() => setKonfirmasiHapusTerpilih(false)} className={`flex-1 rounded-xl border border-[var(--border)] px-4 py-3 font-bold text-[var(--text)] disabled:opacity-60 ${btnOutline}`}>Batal</button>
             </div>
           </div>
         </div>

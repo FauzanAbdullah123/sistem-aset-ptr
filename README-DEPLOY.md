@@ -98,7 +98,6 @@ aplikasi). File hasil berisi hash password: jangan di-commit
    | `SUPABASE_URL` | Project URL dari Supabase | Functions |
    | `SUPABASE_SERVICE_ROLE_KEY` | service_role key dari Supabase | Functions |
    | `ALLOW_REGISTRATION` | `false` (lihat langkah 3) | Functions |
-   | `ALLOW_DEMO_DATA` | `false` | Functions |
 
    Tidak ada variabel `VITE_*` — tidak ada kunci yang masuk bundle client.
 4. Deploy. Netlify memberi subdomain gratis `*.netlify.app` dengan

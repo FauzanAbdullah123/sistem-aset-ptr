@@ -75,3 +75,52 @@ button:active {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Garis scan emas di foto hasil scan (meniru NHC): bergerak naik-turun di
+   dalam area foto. Mati total kalau pengguna minta reduced motion. */
+@keyframes garis-scan {
+  from { top: 0; }
+  to { top: calc(100% - 4px); }
+}
+.garis-scan {
+  animation: garis-scan 2.2s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .garis-scan {
+    animation: none;
+  }
+}
+
+/* Logo login emas "listrik" (meniru logo neon NHC): blob glow di belakang
+   logo berkedip tidak beraturan seperti listrik menyala, ring emas berdenyut
+   pelan. Mati total kalau pengguna minta reduced motion. */
+@keyframes listrik-kedip {
+  0%, 100% { opacity: 0.5; transform: scale(1); }
+  7% { opacity: 0.92; transform: scale(1.07); }
+  9% { opacity: 0.38; transform: scale(0.97); }
+  18% { opacity: 0.85; transform: scale(1.05); }
+  21% { opacity: 0.48; transform: scale(1); }
+  33% { opacity: 0.95; transform: scale(1.09); }
+  36% { opacity: 0.42; transform: scale(0.98); }
+  51% { opacity: 0.8; transform: scale(1.04); }
+  62% { opacity: 0.95; transform: scale(1.07); }
+  65% { opacity: 0.5; transform: scale(1); }
+  79% { opacity: 0.88; transform: scale(1.05); }
+  88% { opacity: 0.58; transform: scale(1.01); }
+}
+.listrik-kedip {
+  animation: listrik-kedip 3.4s ease-in-out infinite;
+}
+@keyframes denyut-pelan {
+  0%, 100% { opacity: 0.45; transform: scale(1); }
+  50% { opacity: 0.9; transform: scale(1.05); }
+}
+.denyut-pelan {
+  animation: denyut-pelan 2.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .listrik-kedip,
+  .denyut-pelan {
+    animation: none;
+  }
+}
