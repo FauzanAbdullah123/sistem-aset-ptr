@@ -147,6 +147,40 @@ function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return 
   );
 }
 
+/* Logo PTR sebagai SVG line-art "listrik" (meniru logo neon NHC): garis
+   pintu geometris — pilar kiri tinggi, balok atas, pilar kanan yang ujung
+   bawahnya mengait ke kiri, plus dua jendela kecil di atas. Stroke saja,
+   tanpa fill; gradient emas + inti pucat seperti tabung neon. Dipakai
+   hanya di halaman login (logo header/sidebar dan halaman scan tetap
+   memakai logo gambar seperti semula). */
+const PINTU_D = "M48 182 V28 H152 V138 C152 162 140 172 120 172 C106 172 102 162 106 152";
+function LogoListrik({ className = "" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 200 200"
+      fill="none"
+      role="img"
+      aria-label="Logo PT Pintu Tiga Raharja"
+      className={className}
+    >
+      <defs>
+        <linearGradient id="listrik-emas" x1="0" y1="0" x2="200" y2="200" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFE873" />
+          <stop offset="45%" stopColor="#FFD700" />
+          <stop offset="100%" stopColor="#FF8C00" />
+        </linearGradient>
+      </defs>
+      <path d={PINTU_D} stroke="url(#listrik-emas)" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="64" y="50" width="26" height="26" rx="2" stroke="url(#listrik-emas)" strokeWidth="6" strokeLinejoin="round" />
+      <rect x="112" y="50" width="26" height="26" rx="2" stroke="url(#listrik-emas)" strokeWidth="6" strokeLinejoin="round" />
+      {/* Inti tabung neon: garis pucat tipis di atas stroke emas. */}
+      <path d={PINTU_D} stroke="#FFF3B0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" opacity="0.75" />
+      <rect x="64" y="50" width="26" height="26" rx="2" stroke="#FFF3B0" strokeWidth="1.5" strokeLinejoin="round" opacity="0.75" />
+      <rect x="112" y="50" width="26" height="26" rx="2" stroke="#FFF3B0" strokeWidth="1.5" strokeLinejoin="round" opacity="0.75" />
+    </svg>
+  );
+}
+
 function rupiah(n: number | null | undefined): string {
   if (n == null) return "—";
   return "Rp" + n.toLocaleString("id-ID");
@@ -561,40 +595,20 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
 
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--navy)] lg:flex-row">
-      <div className="flex flex-1 flex-col justify-center px-6 py-10 text-white lg:px-16">
-        {/* Logo hero emas "listrik" ala NHC: besar dan dominan di panelnya,
-            glow emas-oranye berkedip tidak beraturan seperti listrik menyala;
-            hover memperkuat glow (transisi 300ms), animasi tetap berjalan. */}
-        <div className="group relative mb-6 w-fit" title="PT Pintu Tiga Raharja">
+      {/* Panel brand: HANYA logo garis listrik besar (tanpa teks apa pun),
+          seperti panel logo raksasa NHC. */}
+      <div className="relative flex flex-1 items-center justify-center overflow-hidden px-6 py-10 lg:px-10">
+        <div className="logo-listrik-wrap relative w-[240px] sm:w-[280px] lg:w-[min(72%,440px)]" title="PT Pintu Tiga Raharja">
           <div aria-hidden className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-            <div className="listrik-kedip h-40 w-40 rounded-full bg-[#f7941d]/50 blur-3xl lg:h-64 lg:w-64" />
+            <div className="listrik-kedip h-80 w-80 rounded-full bg-[#f7941d]/45 blur-3xl lg:h-[32rem] lg:w-[32rem]" />
           </div>
-          <div aria-hidden className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-            <div className="denyut-pelan h-40 w-40 rounded-full ring-2 ring-[#FFD700]/50 lg:h-56 lg:w-56" />
+          <div aria-hidden className="denyut-pelan absolute -inset-5 rounded-[2rem] border-2 border-[#FFD700]/40" />
+          <div className="neon-kedip relative">
+            <LogoListrik className="logo-listrik h-auto w-full" />
           </div>
-          <img
-            src={logoPtrEmas}
-            alt="Logo PT Pintu Tiga Raharja"
-            className="relative h-36 w-36 object-contain drop-shadow-[0_0_22px_rgba(255,180,0,0.6)] transition-[filter] duration-300 group-hover:drop-shadow-[0_0_45px_rgba(255,205,70,0.95)] lg:h-52 lg:w-52"
-          />
         </div>
-        <h1 className="text-3xl font-extrabold leading-tight lg:text-4xl">
-          Sistem Aset
-          <br />
-          PT Pintu Tiga Raharja
-        </h1>
-        <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-300">
-          Kelola aset perusahaan dari satu tempat: daftar aset, data master,
-          foto barang, dan label cetak 58 × 40 mm berisi QR aset dan nama aset untuk setiap unit.
-        </p>
-        <ul className="mt-6 space-y-2 text-sm text-slate-200">
-          <li className="flex items-center gap-2"><QrCode size={16} className="text-[var(--accent)]" /> Kode aset otomatis + label 58 × 40 mm siap cetak (PNG/PDF)</li>
-          <li className="flex items-center gap-2"><Database size={16} className="text-[var(--accent)]" /> Data master jenis, lokasi, ruangan, pengguna</li>
-          <li className="flex items-center gap-2"><Camera size={16} className="text-[var(--accent)]" /> Foto barang terlampir di tiap aset</li>
-          <li className="flex items-center gap-2"><ScanLine size={16} className="text-[var(--accent)]" /> Scan QR label untuk melihat detail aset</li>
-        </ul>
       </div>
-      <div className="flex items-center justify-center px-4 pb-10 lg:w-[440px] lg:pb-0 lg:pr-16">
+      <div className="flex items-center justify-center px-4 pb-10 lg:w-[600px] lg:px-12 lg:pb-0 lg:pr-32">
         <form
           onSubmit={submit}
           className="w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl"

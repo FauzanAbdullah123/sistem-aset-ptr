@@ -124,3 +124,38 @@ button:active {
     animation: none;
   }
 }
+
+/* Logo garis listrik halaman login (meniru logo neon NHC): SVG line-art
+   pintu PTR, stroke emas dengan glow neon yang berkedip tidak beraturan
+   seperti listrik menyala; hover pada logo memperkuat glow (transisi
+   300ms). Mati total kalau pengguna minta reduced motion. */
+@keyframes neon-kedip {
+  0%, 100% { opacity: 1; }
+  6% { opacity: 0.55; }
+  8% { opacity: 0.95; }
+  14% { opacity: 0.6; }
+  17% { opacity: 1; }
+  29% { opacity: 0.7; }
+  31% { opacity: 1; }
+  47% { opacity: 0.5; }
+  50% { opacity: 0.98; }
+  63% { opacity: 0.75; }
+  66% { opacity: 1; }
+  82% { opacity: 0.6; }
+  85% { opacity: 1; }
+}
+.neon-kedip {
+  animation: neon-kedip 3.8s linear infinite;
+}
+.logo-listrik {
+  filter: drop-shadow(0 0 6px rgba(255, 205, 60, 0.85)) drop-shadow(0 0 20px rgba(255, 150, 0, 0.5));
+  transition: filter 300ms ease;
+}
+.logo-listrik-wrap:hover .logo-listrik {
+  filter: drop-shadow(0 0 10px rgba(255, 220, 90, 0.95)) drop-shadow(0 0 42px rgba(255, 150, 0, 0.8)) drop-shadow(0 0 80px rgba(255, 120, 0, 0.45));
+}
+@media (prefers-reduced-motion: reduce) {
+  .neon-kedip {
+    animation: none;
+  }
+}
