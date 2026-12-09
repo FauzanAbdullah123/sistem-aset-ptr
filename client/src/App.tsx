@@ -150,16 +150,17 @@ function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return 
 
 /* Logo PTR sebagai SVG line-art "listrik" yang BENER-BENER mirip NHC
    (dipelajari dari frame video referensi NHC, diperbesar): garis huruf NHC
-   SENDIRI adalah listriknya — tabung oranye-merah berapi yang tebal dan
-   kasar, berisi ANYAMAN 2 filamen petir zigzag putih-panas yang saling
-   melilit, plus filamen cabang kecil yang menempel di tepi tabung.
-   Geometri DIEKSTRAK dari logo-ptr.jpg secara programatik (marching
-   squares + Douglas-Peucker): kontur luar + dalam pintu, kait bawah, dan
-   4 jendela. Kepang + cabang digenerate programatik dari kontur yang sama
-   (offset zigzag acak, seeded, deterministik). Gerakan HANYA di dalam
-   garis (tanpa blob glow, tanpa halo menyebar, tanpa percik di luar
-   logo): energi berlarian maju memutar di tabung + di kepang, dan kilau
-   halus pada anyaman. Tekstur kasar garisnya STATIS (filter turbulence +
+   SENDIRI adalah listriknya — kawat tipis kasar berapi dengan filamen
+   petir TIDAK BERATURAN di dalamnya (garis jagged acak, bukan anyaman
+   zigzag yang teratur — anyaman teratur membentuk deretan huruf X,
+   koreksi Zan 9 Des 2026, 23:17 WIB), plus filamen cabang kecil yang
+   menempel di tepi tabung. Geometri DIEKSTRAK dari logo-ptr.jpg secara
+   programatik (marching squares + Douglas-Peucker): kontur luar + dalam
+   pintu, kait bawah, dan 4 jendela. Petir + cabang digenerate programatik
+   dari kontur yang sama (random walk tegak-lurus, seeded, deterministik).
+   Gerakan HANYA di dalam garis (tanpa blob glow, tanpa halo menyebar,
+   tanpa percik di luar logo): energi berlarian maju memutar di tabung +
+   di petir. Tekstur kasar garisnya STATIS (filter turbulence +
    displacement dibekukan) — garis TIDAK bergoyang. Dipakai hanya di
    halaman login (logo header/sidebar dan halaman scan tetap memakai logo
    gambar seperti semula). */
@@ -170,23 +171,28 @@ const JENDELA_KANAN_BAWAH = "M132.5 85.0 L159.0 85.1 L159.7 102.0 L131.0 102.5 L
 const JENDELA_KIRI_ATAS = "M74.8 56.0 L99.0 55.6 L99.4 68.0 L75.0 68.6 L74.6 57.0 Z";
 const JENDELA_KIRI_BAWAH = "M75.8 87.0 L99.0 87.4 L99.2 100.0 L75.0 100.0 L75.0 87.2 Z";
 const KONTOUR = [PINTU_LUAR, PINTU_DALAM, JENDELA_KANAN_ATAS, JENDELA_KANAN_BAWAH, JENDELA_KIRI_ATAS, JENDELA_KIRI_BAWAH];
-/* Filamen kepang listrik — digenerate programatik dari kontur trace
-   (gen-braid.js): 2 filamen zigzag per kontur yang mengikuti garis
-   kontur dengan offset tegak-lurus acak (seeded, deterministik),
-   meniru anyaman petir putih-panas di dalam tabung oranye-merah NHC. */
-const KEPANG = [
-  "M56.6 37.9 L62.6 38.6 L68.6 36.9 L74.6 37.8 L80.6 36.9 L86.6 35.8 L92.6 35.8 L98.6 34.3 L104.6 34.3 L110.6 35.4 L116.6 34.9 L122.6 32.7 L128.6 34.3 L134.6 35.5 L140.6 35.4 L146.6 35.1 L152.6 34.3 L158.6 35.9 L164.6 33.3 L170.6 35.6 L174.0 42.0 L175.5 48.0 L175.7 54.0 L173.9 60.0 L173.8 66.0 L172.2 72.0 L173.3 78.0 L174.3 84.0 L176.0 90.0 L173.9 96.0 L173.3 102.0 L173.6 108.0 L174.0 114.0 L173.2 120.0 L174.9 126.0 L175.5 132.0 L174.3 138.0 L172.5 144.0 L174.7 150.0 L177.6 156.0 L178.2 162.0 L176.5 168.0 L173.5 174.0 L173.7 180.0 L172.1 186.0 L173.9 192.0 L174.2 198.0 L174.4 204.0 L168.0 206.3 L162.0 206.7 L156.0 203.6 L150.6 202.1 L145.8 199.9 L140.3 197.3 L135.3 194.0 L131.5 190.1 L127.8 185.4 L130.5 184.7 L136.7 185.5 L142.0 188.3 L147.4 190.8 L152.5 190.0 L152.3 186.0 L151.6 180.0 L151.2 174.0 L152.6 168.0 L155.3 162.0 L155.1 156.0 L156.6 150.0 L155.1 144.0 L154.9 138.0 L156.5 132.0 L156.5 126.0 L154.9 120.0 L149.5 121.6 L143.4 122.6 L137.7 121.4 L131.7 120.1 L125.7 119.1 L119.7 118.9 L113.7 119.4 L107.7 121.6 L101.7 118.9 L95.7 117.4 L89.7 120.5 L83.7 121.8 L77.7 120.6 L76.8 122.0 L78.4 128.0 L77.5 134.0 L75.5 140.0 L76.8 146.0 L75.7 152.0 L74.9 158.0 L78.2 164.0 L76.8 170.0 L79.8 176.0 L77.6 182.0 L77.1 188.0 L78.5 194.0 L78.3 200.0 L73.2 206.9 L67.2 207.3 L61.2 206.7 L54.8 203.6 L53.8 197.6 L53.8 191.6 L53.0 185.6 L53.2 179.6 L54.1 173.6 L56.7 167.6 L52.7 161.6 L54.6 155.6 L54.3 149.6 L53.3 143.6 L55.0 137.6 L53.8 131.6 L54.6 125.6 L53.4 119.6 L52.6 113.6 L54.0 107.6 L53.8 101.6 L52.7 95.6 L51.9 89.6 L54.2 83.6 L54.4 77.6 L54.6 71.6 L53.3 65.6 L52.7 59.6 L52.7 53.6 L52.7 47.6 L52.7 41.6 Z",
-  "M56.6 42.3 L62.6 41.6 L68.6 41.0 L74.6 41.6 L80.6 41.7 L86.6 41.7 L92.6 41.7 L98.6 41.7 L104.6 41.0 L110.6 40.0 L116.6 40.4 L122.6 41.0 L128.6 39.8 L134.6 40.0 L140.6 38.9 L146.6 38.6 L152.6 39.4 L158.6 39.1 L164.6 39.3 L170.6 40.7 L171.4 42.0 L171.7 48.0 L171.2 54.0 L171.9 60.0 L173.4 66.0 L174.2 72.0 L174.2 78.0 L174.2 84.0 L173.7 90.0 L172.1 96.0 L172.9 102.0 L173.5 108.0 L172.2 114.0 L171.8 120.0 L170.2 126.0 L169.6 132.0 L168.5 138.0 L169.2 144.0 L169.6 150.0 L170.9 156.0 L169.5 162.0 L169.3 168.0 L169.8 174.0 L171.4 180.0 L169.3 186.0 L169.5 192.0 L167.7 198.0 L169.8 204.0 L168.0 202.5 L162.0 203.5 L156.0 203.0 L150.8 201.3 L145.9 199.7 L141.4 195.6 L137.4 190.8 L132.2 189.6 L127.5 185.6 L129.9 186.3 L135.4 188.5 L140.3 192.5 L147.2 192.4 L153.9 192.0 L156.1 186.0 L158.9 180.0 L157.4 174.0 L157.8 168.0 L154.8 162.0 L154.2 156.0 L154.3 150.0 L155.3 144.0 L158.3 138.0 L155.6 132.0 L153.9 126.0 L156.3 120.0 L150.0 114.6 L143.9 114.8 L137.7 114.5 L131.7 114.6 L125.7 114.7 L119.7 115.9 L113.7 114.8 L107.7 114.9 L101.7 116.1 L95.7 118.3 L89.7 117.3 L83.7 118.0 L77.7 118.5 L73.2 122.0 L72.9 128.0 L71.4 134.0 L72.4 140.0 L73.8 146.0 L72.5 152.0 L72.3 158.0 L70.0 164.0 L71.4 170.0 L73.2 176.0 L74.5 182.0 L73.7 188.0 L73.9 194.0 L74.1 200.0 L73.0 200.5 L67.1 203.9 L61.1 202.7 L58.0 203.6 L56.4 197.6 L57.2 191.6 L58.1 185.6 L59.7 179.6 L59.6 173.6 L59.8 167.6 L59.8 161.6 L60.2 155.6 L57.1 149.6 L58.1 143.6 L57.6 137.6 L57.8 131.6 L56.6 125.6 L57.1 119.6 L56.1 113.6 L55.2 107.6 L54.7 101.6 L56.2 95.6 L55.5 89.6 L55.0 83.6 L53.2 77.6 L55.9 71.6 L59.0 65.6 L56.1 59.6 L54.5 53.6 L56.5 47.6 L56.0 41.6 Z",
-  "M119.3 36.4 L125.2 39.5 L131.2 41.2 L137.2 41.8 L143.1 43.6 L149.2 42.1 L155.2 40.6 L161.2 42.3 L167.1 44.0 L170.2 42.9 L171.4 48.9 L169.8 54.9 L168.2 60.9 L170.3 66.9 L171.0 72.9 L172.2 78.9 L171.3 84.9 L171.4 90.9 L174.4 96.9 L175.1 102.9 L173.5 108.9 L173.6 114.9 L172.0 120.9 L170.8 126.9 L170.4 132.9 L171.3 138.9 L172.5 144.9 L173.1 150.9 L173.5 156.9 L174.5 162.9 L176.8 168.9 L175.3 174.9 L174.5 180.9 L175.3 186.9 L174.8 192.9 L174.9 199.9 L168.3 206.1 L162.1 207.8 L156.5 204.3 L150.6 202.9 L144.2 201.2 L138.9 198.4 L135.8 192.2 L133.0 187.4 L138.8 189.0 L144.6 190.4 L149.6 189.2 L155.6 188.8 L155.0 187.1 L153.5 181.1 L153.9 175.1 L153.6 169.1 L153.6 163.1 L153.7 157.1 L153.7 151.1 L152.2 145.1 L155.2 139.1 L155.2 133.1 L156.0 127.1 L153.9 121.1 L155.6 120.6 L149.6 120.3 L143.6 120.0 L137.7 118.1 L131.6 119.2 L125.7 117.5 L119.5 120.4 L115.5 110.8 L114.6 104.9 L116.0 98.8 L114.0 92.9 L113.9 86.9 L114.8 80.8 L115.8 74.8 L114.1 68.9 L115.0 62.8 L114.4 56.8 L113.9 50.9 L112.0 44.6 L119.1 36.3 Z",
-  "M119.2 40.3 L125.2 41.0 L131.2 41.2 L137.2 39.9 L143.2 39.3 L149.2 40.1 L155.2 39.2 L161.2 40.6 L167.2 42.4 L167.6 42.9 L166.7 48.9 L167.9 54.9 L169.5 60.9 L169.8 66.9 L170.9 72.9 L172.1 78.9 L172.9 84.9 L172.9 90.9 L172.9 96.9 L172.9 102.9 L172.9 108.9 L172.3 114.9 L169.6 120.9 L172.3 126.9 L173.0 132.9 L172.0 138.9 L172.8 144.9 L173.0 150.9 L171.4 156.9 L170.7 162.9 L174.0 168.9 L171.1 174.9 L170.3 180.9 L170.3 186.9 L167.7 192.9 L170.6 198.6 L168.9 200.7 L163.0 199.9 L157.1 198.2 L151.1 197.6 L146.3 197.0 L141.8 192.6 L136.9 191.1 L132.8 188.2 L138.0 192.0 L143.5 194.6 L150.4 196.5 L156.5 197.4 L160.8 187.2 L160.1 181.2 L162.5 175.2 L160.1 169.2 L161.0 163.2 L161.0 157.2 L159.5 151.2 L161.1 145.2 L161.2 139.2 L159.6 133.2 L161.2 127.2 L161.3 121.2 L155.8 116.4 L149.9 114.4 L143.8 116.3 L137.7 117.3 L131.7 116.5 L125.7 116.9 L119.7 116.6 L117.1 110.8 L118.2 104.8 L117.8 98.8 L117.8 92.8 L114.5 86.9 L115.3 80.8 L117.6 74.8 L116.9 68.8 L117.8 62.8 L117.3 56.8 L115.7 50.8 L116.8 44.8 L119.1 40.2 Z",
-  "M130.4 53.8 L136.4 54.6 L142.4 54.9 L148.4 53.9 L154.4 54.4 L157.8 54.7 L156.5 60.7 L158.3 66.6 L157.3 68.6 L151.3 69.4 L145.3 70.7 L139.3 67.8 L133.3 69.3 L132.3 67.2 L131.7 61.2 L129.9 55.3 Z",
-  "M130.4 53.7 L136.4 54.9 L142.5 57.0 L148.5 55.7 L154.4 54.7 L157.0 54.7 L157.4 60.7 L158.7 66.6 L157.4 70.6 L151.3 69.5 L145.3 68.2 L139.3 68.0 L133.3 69.9 L133.4 67.1 L134.5 61.1 L130.2 55.3 Z",
-  "M132.5 83.1 L138.5 81.7 L144.5 81.3 L150.5 81.4 L156.5 83.2 L161.2 88.5 L161.9 94.5 L160.6 100.5 L155.1 102.8 L149.1 102.1 L143.1 101.6 L137.1 99.3 L131.1 101.7 L128.7 96.8 L129.9 90.7 L130.3 84.0 Z",
-  "M132.5 84.9 L138.5 84.5 L144.5 85.5 L150.5 83.9 L156.5 82.4 L160.2 88.6 L159.3 94.6 L161.1 100.5 L155.1 102.6 L149.1 101.2 L143.1 99.2 L137.1 102.1 L131.0 98.4 L132.1 96.5 L133.9 90.4 L134.3 88.0 Z",
-  "M74.8 56.3 L80.8 54.1 L86.8 55.0 L92.8 55.8 L98.8 56.4 L99.7 61.4 L100.6 67.4 L94.1 69.9 L88.0 68.5 L82.0 67.6 L76.0 69.4 L75.0 63.6 L71.7 57.7 Z",
-  "M74.8 58.0 L80.8 57.0 L86.8 56.8 L92.8 56.6 L98.8 56.7 L96.6 61.5 L100.1 67.4 L94.0 69.6 L88.0 68.5 L81.9 65.3 L76.0 68.1 L77.5 63.5 L74.8 57.6 Z",
-  "M75.8 85.3 L81.8 85.9 L87.8 88.3 L93.8 86.7 L101.1 88.2 L101.1 94.2 L99.0 103.6 L93.0 103.7 L87.0 103.7 L81.0 102.8 L75.0 100.5 L71.3 94.0 L71.7 88.0 Z",
-  "M75.8 86.4 L81.8 85.9 L87.8 86.8 L93.8 87.1 L98.2 88.2 L97.7 94.2 L99.0 101.5 L93.0 100.3 L87.0 98.7 L81.0 97.9 L75.0 99.3 L76.4 94.0 L75.7 88.0 Z",
+/* Filamen PETIR tidak beraturan — digenerate programatik dari kontur
+   trace (gen-petir.mjs): 1 pasang filamen per kontur yang mengikuti
+   garis kontur dengan random walk tegak-lurus (seeded, deterministik):
+   panjang segmen bervariasi, sudut bervariasi, sesekali lonjakan dan
+   cabang — seperti sambaran petir asli. SENGAJA BUKAN anyaman zigzag
+   yang teratur: 2 zigzag yang saling melilit membentuk deretan huruf X
+   yang berulang (koreksi Zan 9 Des 2026, 23:17 WIB: "listrik woyy
+   bukan tipe x"). Filamen ke-2 dibias ke satu sisi supaya persilangan
+   antar-filamen jarang dan tidak beraturan. */
+const PETIR = [
+  "M56.6 38.0 L62.9 39.1 L68.8 38.1 L77.5 38.9 L86.3 38.1 L93.4 38.2 L101.9 37.8 L108.6 36.5 L117.6 37.1 L126.5 36.9 L132.0 37.0 L138.3 37.2 L147.1 36.9 L153.6 37.9 L159.3 38.3 L168.1 38.7 L173.5 42.5 L174.2 48.2 L173.9 54.8 L174.3 60.4 L173.9 66.8 L173.2 73.1 L173.9 81.6 L174.1 88.9 L174.5 96.9 L174.6 105.9 L173.8 111.6 L173.7 118.8 L174.4 126.5 L174.6 135.0 L173.6 143.6 L173.3 148.7 L172.5 157.6 L173.0 165.2 L172.2 171.4 L171.4 179.9 L171.1 186.7 L168.9 194.0 L169.6 200.4 L172.3 201.6 L165.3 203.2 L160.2 203.0 L152.1 202.2 L145.6 200.9 L139.9 198.4 L132.7 194.6 L128.2 187.5 L128.6 184.1 L132.7 186.0 L139.9 188.5 L145.4 191.4 L152.0 190.3 L154.7 185.2 L155.6 179.7 L155.0 172.8 L155.3 166.0 L154.5 157.4 L153.9 149.4 L154.7 140.6 L154.5 134.7 L155.3 126.3 L155.1 119.7 L149.3 118.9 L140.6 118.9 L132.2 119.4 L125.5 119.2 L118.9 118.4 L113.1 118.1 L107.6 117.7 L100.6 118.0 L94.5 118.5 L89.3 116.1 L80.5 116.5 L74.7 116.4 L72.1 124.3 L72.5 129.8 L72.9 137.4 L72.8 143.4 L73.9 150.5 L73.5 159.1 L71.7 165.6 L71.5 171.2 L72.2 177.9 L73.1 185.8 L74.2 192.9 L74.4 201.2 L69.1 203.1 L61.7 203.4 L56.5 204.3 L56.0 197.7 L55.6 189.3 L53.2 182.1 L54.4 176.6 L55.1 170.5 L55.5 162.9 L56.4 157.2 L57.0 149.1 L55.2 142.2 L56.3 133.8 L56.6 126.1 L58.2 118.1 L57.0 110.8 L55.4 101.9 L56.0 93.0 L55.7 87.5 L56.0 82.0 L55.5 73.6 L55.6 67.4 L55.1 59.4 L55.3 54.0 L56.1 48.1 L55.5 40.8 Z",
+  "M56.6 38.6 L65.5 38.5 L73.9 37.8 L82.6 39.1 L89.6 38.2 L98.4 38.5 L106.3 39.1 L112.6 39.6 L118.4 38.8 L127.1 38.8 L132.9 39.8 L138.2 38.7 L145.7 38.8 L154.5 39.4 L160.1 41.3 L168.6 40.8 L169.9 42.1 L170.7 48.2 L169.0 55.4 L169.6 62.8 L167.7 68.0 L167.2 73.6 L168.0 81.9 L168.1 88.9 L169.6 94.6 L169.5 101.7 L170.5 108.3 L170.0 115.7 L169.1 122.6 L170.5 130.5 L170.3 139.4 L170.2 145.0 L171.5 152.6 L170.7 161.4 L169.5 169.2 L170.6 175.2 L171.4 181.8 L172.3 187.3 L171.4 194.7 L172.3 200.1 L171.2 204.5 L166.1 204.2 L159.2 203.7 L151.6 202.3 L145.1 200.2 L139.9 197.6 L136.1 194.2 L132.3 188.5 L129.9 184.9 L132.5 188.2 L137.8 189.8 L142.9 191.1 L150.7 193.2 L157.1 187.8 L157.0 180.6 L157.4 173.6 L157.0 166.8 L156.3 160.6 L157.1 155.4 L156.2 149.1 L156.2 144.0 L157.1 137.7 L157.0 128.7 L156.3 122.5 L151.2 117.2 L142.7 115.5 L136.1 115.4 L130.7 115.8 L124.8 116.8 L119.1 117.0 L111.2 117.2 L103.5 117.1 L96.8 117.3 L88.0 117.2 L80.5 118.8 L74.7 119.3 L74.7 127.8 L74.6 135.1 L74.4 143.8 L75.3 150.7 L75.2 158.2 L75.2 163.4 L74.4 170.6 L74.3 176.8 L73.6 184.8 L72.8 192.3 L73.2 200.1 L73.9 202.1 L65.4 202.2 L57.0 202.1 L59.0 197.2 L58.6 188.8 L58.0 182.3 L57.8 173.5 L57.8 166.1 L59.5 159.1 L59.3 152.3 L59.8 145.1 L57.8 138.1 L58.4 131.1 L57.5 123.9 L57.1 118.4 L57.6 111.6 L57.5 103.1 L57.9 95.6 L58.5 88.2 L57.5 81.9 L58.2 73.6 L57.5 66.7 L58.2 60.5 L57.8 53.1 L58.2 45.1 Z",
+  "M119.2 40.4 L124.7 40.1 L133.5 40.0 L140.7 40.5 L145.9 40.6 L151.3 43.2 L159.5 42.4 L164.7 43.1 L169.5 43.0 L169.7 51.1 L169.2 57.8 L171.7 65.7 L171.9 74.0 L171.1 81.2 L172.5 89.2 L171.7 96.8 L172.4 103.0 L171.3 110.4 L172.1 119.1 L171.8 127.4 L172.2 133.1 L172.9 138.3 L173.2 144.2 L172.4 151.4 L171.8 158.3 L172.0 167.1 L172.6 172.4 L171.9 179.2 L171.2 187.2 L171.6 195.4 L170.2 200.8 L162.4 200.9 L154.6 201.3 L147.8 199.7 L141.3 196.5 L135.5 193.0 L133.1 188.6 L140.1 191.5 L148.5 192.2 L155.3 191.5 L156.1 186.5 L156.7 178.7 L156.1 170.6 L156.3 162.9 L156.2 156.1 L155.6 147.4 L155.3 141.9 L155.8 136.5 L156.9 128.2 L156.3 119.6 L151.9 118.6 L146.1 117.9 L137.9 116.6 L130.7 116.7 L122.6 116.0 L117.8 112.3 L118.1 104.3 L117.8 96.5 L117.2 91.0 L116.7 82.2 L116.1 74.7 L116.1 67.4 L117.1 59.1 L116.5 53.6 L115.8 44.6 Z",
+  "M119.1 43.0 L125.8 43.3 L132.2 43.7 L137.3 42.7 L146.3 42.0 L154.5 41.9 L162.9 42.8 L168.9 43.4 L169.6 45.0 L170.0 53.9 L170.9 60.8 L170.9 66.3 L170.6 71.6 L171.5 77.2 L172.0 86.1 L172.1 92.2 L170.8 100.3 L170.7 108.4 L170.4 116.5 L170.0 123.0 L169.4 129.8 L169.7 138.7 L169.6 146.3 L169.9 155.0 L169.9 161.7 L169.8 168.9 L170.7 177.6 L171.2 184.7 L170.6 192.2 L172.1 201.3 L164.2 203.0 L158.8 202.5 L152.5 202.1 L145.1 198.1 L138.4 195.1 L134.8 190.3 L136.7 190.7 L141.6 192.0 L147.5 194.0 L155.9 192.4 L157.4 186.4 L157.0 178.2 L156.5 172.2 L156.7 164.2 L156.3 156.1 L156.8 148.1 L156.4 141.4 L157.6 136.3 L158.1 128.2 L157.5 120.4 L155.8 117.1 L147.8 116.0 L142.2 115.5 L135.8 115.8 L130.2 114.6 L122.9 112.2 L121.5 113.1 L120.3 105.3 L119.4 96.3 L119.2 91.3 L119.3 82.6 L118.9 74.1 L118.6 67.5 L118.3 62.3 L118.1 54.9 L118.2 48.9 L118.3 41.2 Z",
+  "M130.4 54.2 L137.7 53.6 L144.2 53.3 L150.8 53.1 L159.4 53.6 L159.4 60.1 L159.9 65.6 L157.5 70.0 L148.9 69.3 L143.7 70.1 L138.4 69.8 L131.6 70.2 L131.3 61.3 Z",
+  "M130.4 54.5 L139.0 54.6 L145.0 55.0 L153.2 54.1 L158.4 55.1 L158.4 61.5 L158.7 67.9 L154.5 69.2 L148.2 69.2 L141.0 69.3 L133.5 69.4 L131.8 68.1 L131.7 62.0 L131.3 54.6 Z",
+  "M132.5 85.9 L140.7 86.6 L148.2 86.5 L156.5 85.9 L157.8 88.8 L158.7 94.6 L158.7 101.9 L153.3 101.1 L145.0 101.3 L138.5 101.6 L130.9 102.1 L130.1 95.5 L130.1 88.7 Z",
+  "M132.5 86.2 L137.9 85.7 L145.6 86.0 L152.9 86.1 L158.9 88.0 L159.2 93.3 L159.5 99.5 L155.2 101.9 L148.7 101.4 L142.6 101.0 L136.3 101.5 L131.8 101.9 L131.6 94.3 L131.1 88.8 Z",
+  "M74.8 55.1 L82.5 54.9 L89.5 54.6 L94.8 55.2 L99.0 58.1 L99.1 67.0 L93.1 68.5 L84.8 69.0 L76.0 69.1 L75.6 64.3 L75.2 57.7 Z",
+  "M74.8 56.8 L81.9 56.7 L89.6 56.1 L96.0 56.1 L98.1 60.4 L98.4 67.0 L90.3 67.8 L82.0 67.8 L76.6 68.3 L75.1 65.0 L75.0 60.0 Z",
+  "M75.8 86.4 L80.9 86.2 L87.6 86.0 L95.7 86.6 L99.0 89.6 L99.4 95.5 L98.3 100.1 L92.2 100.5 L84.9 99.9 L76.0 99.9 L75.6 94.3 Z",
+  "M75.8 87.5 L83.5 87.2 L90.5 87.3 L97.8 87.4 L98.9 92.0 L99.2 97.7 L94.0 99.9 L85.8 99.7 L77.1 99.7 L75.4 94.6 L75.3 88.0 Z",
 ];
 /* Cabang pendek yang menempel di kontur pintu besar (ci 0,1):
    filamen kecil yang menyembul dari tepi tabung, seperti di NHC. */
@@ -231,13 +237,13 @@ function LogoListrik({ className = "" }: { className?: string }) {
             tepi stroke. SENGAJA STATIS (tidak dianimasikan): animasi
             baseFrequency/seed dulu membuat seluruh garis ikut bergoyang;
             sekarang posisi/bentuk garis stabil, gerakannya hanya dari
-            serabutan yang berlarian + kilau halus pada kepang. */}
+            serabutan yang berlarian. */}
         <filter id="listrik-kasar" x="-25%" y="-25%" width="150%" height="150%">
           <feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="3" seed="7" result="noise" />
           <feDisplacementMap in="SourceGraphic" in2="noise" scale="4" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </defs>
-      {/* Lapisan tabung + kepang + energi yang berlarian: semuanya lewat
+      {/* Lapisan tabung + petir + energi yang berlarian: semuanya lewat
           filter kasar (statis) supaya semua lapisan mengikuti retakan
           yang sama dan garis TIDAK bergoyang. */}
       <g filter="url(#listrik-kasar)">
@@ -248,9 +254,9 @@ function LogoListrik({ className = "" }: { className?: string }) {
             tipis bergerigi seperti kawat petir dengan anyaman putih di
             dalamnya; tabung tebal 14px dulu terbaca seperti neon padat.
             Jadi lapisan ditipiskan ~setengahnya: fringe 7, tabung 5.5,
-            zona panas 3. Kepang zigzag putih tetap 1.5-1.8px sehingga
-            kini lebih dominan — seperti NHC yang anyamannya adalah
-            garisnya. Tanpa blob glow/halo/percik, sesuai koreksi Zan. */}
+            zona panas 3. Filamen petir putih 1.5-1.8px di dalamnya kini
+            lebih dominan — seperti NHC yang garisnya SENDIRI adalah
+            listriknya. Tanpa blob glow/halo/percik, sesuai koreksi Zan. */}
         {KONTOUR.map((d, i) => (
           <g key={`tabung-${i}`}>
             <path d={d} stroke="#C22E00" strokeWidth="7" opacity="0.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -258,29 +264,30 @@ function LogoListrik({ className = "" }: { className?: string }) {
             <path d={d} stroke="#FF8C1A" strokeWidth="3" opacity="0.9" strokeLinecap="round" strokeLinejoin="round" />
           </g>
         ))}
-        {/* Kepang: anyaman 2 filamen petir zigzag putih-panas di dalam
-            tabung + cabang pendek yang menempel di tepi tabung — inilah
-            karakter listrik NHC (garisnya SENDIRI adalah listriknya).
-            Kilau halus (class .kepang) membuat retakan berkilau tanpa
-            menggeser posisi garis. */}
-        <g className="kepang">
-          {KEPANG.map((d, i) => (
-            <path key={`kepang-${i}`} d={d} stroke={i % 2 === 0 ? "#FFFDF0" : "#FFE9A8"} strokeWidth={i % 2 === 0 ? 1.8 : 1.5} strokeLinecap="round" strokeLinejoin="round" />
+        {/* Petir: filamen petir TIDAK BERATURAN di dalam tabung + cabang
+            pendek yang menempel di tepi tabung — inilah karakter listrik
+            NHC (garisnya SENDIRI adalah listriknya). SENGAJA BUKAN
+            anyaman zigzag yang teratur: 2 zigzag yang saling melilit
+            membentuk deretan huruf X yang berulang (koreksi Zan 9 Des
+            2026, 23:17 WIB: "listrik woyy bukan tipe x"). */}
+        <g>
+          {PETIR.map((d, i) => (
+            <path key={`petir-${i}`} d={d} stroke={i % 2 === 0 ? "#FFFDF0" : "#FFE9A8"} strokeWidth={i % 2 === 0 ? 1.8 : 1.5} strokeLinecap="round" strokeLinejoin="round" />
           ))}
           {CABANG.map((d, i) => (
             <path key={`cabang-${i}`} d={d} stroke="#FFD9A0" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
           ))}
         </g>
         {/* Energi yang berlarian maju memutar: dash oranye di tabung + dash
-            putih di sepanjang kepang (menyatu dengan anyaman, bukan dash
+            putih di sepanjang petir (menyatu dengan filamen, bukan dash
             terpisah di atas neon). */}
         {KONTOUR.map((d, i) => (
           <g key={`arus-${i}`} style={{ opacity: `calc(0.75 + var(--glow, 0) * 0.25)` }}>
             <path d={d} className="arus-laju" pathLength={1000} stroke="#FF8C00" strokeWidth="3.5" opacity="0.55" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45}s` }} />
           </g>
         ))}
-        {KEPANG.map((d, i) => (
-          <path key={`arus-kepang-${i}`} d={d} className="arus-laju-inti" pathLength={1000} stroke="#FFFDF0" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.35}s` }} />
+        {PETIR.map((d, i) => (
+          <path key={`arus-petir-${i}`} d={d} className="arus-laju-inti" pathLength={1000} stroke="#FFFDF0" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.35}s` }} />
         ))}
         {/* Segmen terang kedua di tiap kontur, hanya muncul saat kursor
             dekat (--glow > 0): garis terlihat lebih "hidup" saat didekati,
@@ -733,15 +740,11 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
   }
 
   return (
-    /* Login DUA WARNA (Zan, 9 Des 2026): panel kiri biru PTR (#4E75C0,
-       disample dari logo-ptr.jpg), panel kanan putih penuh — pembagian
-       bersih tanpa gradasi. Class login-dua-warna di theme.css memaksa
-       form tetap terang walau OS memakai dark mode. */
-    <div className="login-dua-warna flex min-h-dvh flex-col bg-white lg:flex-row">
+    <div className="flex min-h-dvh flex-col bg-[var(--navy)] lg:flex-row">
       {/* Panel brand: HANYA logo garis listrik besar (tanpa teks apa pun),
           seperti panel logo raksasa NHC. */}
       <div
-        className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#4E75C0] px-6 py-10 lg:px-10"
+        className="relative flex flex-1 items-center justify-center overflow-hidden px-6 py-10 lg:px-10"
         onMouseMove={logoDekat}
         onMouseLeave={logoJauh}
       >
@@ -751,10 +754,10 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
           </div>
         </div>
       </div>
-      <div className="flex items-center justify-center bg-white px-4 pb-10 lg:w-[600px] lg:px-12 lg:pb-0 lg:pr-32">
+      <div className="flex items-center justify-center px-4 pb-10 lg:w-[600px] lg:px-12 lg:pb-0 lg:pr-32">
         <form
           onSubmit={submit}
-          className="w-full max-w-sm rounded-2xl border border-slate-200 bg-[var(--surface)] p-6 shadow-2xl"
+          className="w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl"
         >
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--surface2)] p-1" role="tablist" aria-label="Masuk atau daftar">
             <button
@@ -881,7 +884,7 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
           )}
 
           {error && (
-            <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+            <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
               {error}
             </p>
           )}
@@ -2525,12 +2528,12 @@ export function App() {
        clip (bukan hidden) supaya sticky header tetap jalan. */
     <div className="min-h-dvh overflow-x-clip bg-[var(--bg)] lg:flex">
       {/* Sidebar desktop */}
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-slate-200 bg-white text-[#12263a] lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-[var(--navy)] text-white lg:flex">
         <div className="flex items-center gap-3 px-6 py-5">
           <LogoPtr className="h-11 w-11" />
           <div>
             <p className="text-sm font-extrabold leading-tight">Sistem Aset</p>
-            <p className="text-xs text-slate-500">PT Pintu Tiga Raharja</p>
+            <p className="text-xs text-slate-300">PT Pintu Tiga Raharja</p>
           </div>
         </div>
         <nav className="flex-1 space-y-1 px-3" aria-label="Menu utama">
@@ -2540,26 +2543,26 @@ export function App() {
               onClick={() => go(n.view)}
               aria-current={view === n.view ? "page" : undefined}
               className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold ${
-                view === n.view ? "bg-[var(--accent)] text-white" : "text-slate-700 hover:bg-slate-100"
+                view === n.view ? "bg-[var(--accent)] text-white" : "text-slate-200 hover:bg-[var(--navy2)]"
               } ${btnAksi}`}
             >
               {n.icon} {n.label}
             </button>
           ))}
         </nav>
-        <div className="border-t border-slate-200 px-6 py-4">
+        <div className="border-t border-white/10 px-6 py-4">
           <div className="flex items-center gap-2.5">
             <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-extrabold text-white">
               {user.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("")}
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold">Halo, {user}</p>
-              <p className="text-xs text-slate-500">Pengguna terdaftar</p>
+              <p className="text-xs text-slate-300">Pengguna terdaftar</p>
             </div>
           </div>
           <button
             onClick={keluar}
-            className={`mt-1 flex items-center gap-2 text-sm font-semibold text-slate-700 ${btnTeks}`}
+            className={`mt-1 flex items-center gap-2 text-sm font-semibold text-slate-300 ${btnTeks}`}
           >
             <LogOut size={15} /> Keluar
           </button>
@@ -2595,7 +2598,7 @@ export function App() {
             </p>
           )}
 
-          {data.isPending && <p className="py-16 text-center text-slate-500">Memuat data aset…</p>}
+          {data.isPending && <p className="py-16 text-center text-[var(--dim)]">Memuat data aset…</p>}
           {data.error && (
             <div className="py-16 text-center">
               <p className="font-semibold text-red-600">Gagal memuat data.</p>
