@@ -152,9 +152,12 @@ function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return 
    9 Des 2026, 23:37 WIB (~/workspace/ptr-logo-design/index.html):
    inti garis PUTIH MURNI #ffffff, glow ORANYE #f59000 (falloff #b05010
    -> #603010), garis DOUBLE (glow ~4.5px + inti ~1.7px), jagged lewat
-   filter feTurbulence + feDisplacementMap STATIS (scale 2.2 — bentuk
-   pintu stabil, TIDAK goyang). Animasi jitter/flicker TERUS-MENERUS:
-   seed turbulence diacak tiap ~90 ms (garis digambar ulang, layout
+   filter feTurbulence + feDisplacementMap STATIS (scale 3 — bentuk
+   pintu stabil, TIDAK goyang; scale dinaikkan dari 2.2 pada 10 Des
+   2026 supaya tiap ganti seed menggeser tepi cukup jauh dan tidak
+   ada interval yang tampak diam — data terukur NHC). Animasi
+   jitter/flicker TERUS-MENERUS:
+   seed turbulence diacak tiap interval acak 150-350 ms (garis digambar ulang, layout
    tetap), opasitas inti/petir/glow berfluktuasi acak dengan sesekali
    frame redup (kedip listrik), 8 garis retak tipis muncul-hilang acak.
    TANPA denyut lambat, tanpa pola X,
@@ -163,7 +166,7 @@ function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return 
    serabut benang benang sutra ... plek ketiplekin"): segmen arus
    tunggal 9ed0f6e TIDAK TERLIHAT bergerak (warnanya sama dengan garis
    dasar) — diganti SERABUT BENANG SUTRA (lapis-sutra di bawah): 3
-   filamen SANGAT TIPIS (0.9-1.1px) putih terang yang MELILIT outline
+   filamen SANGAT TIPIS (0.6-0.8px) putih terang yang MELILIT outline
    pintu (offset sinusoidal tegak lurus, amplitudo ~2-3px) dan fase
    gelombangnya BERJALAN TERUS (rAF) sehingga benang tampak
    berputar/mengelilingi pintu — jelas beda dari garis dasar (lebih
@@ -329,9 +332,9 @@ const SUTRA_DALAM = sampleKontur(PINTU_DALAM);
    (persilangan tidak beraturan — anti pola X), kecepatan tenang dan
    teratur (rapi, tidak ramijud). */
 const SUTRA_CONFIG = [
-  { sample: SUTRA_LUAR, amp: 4.5, lambda: 16, period: 2.2, phase0: 0, stroke: "#ffffff", width: 1.1, opacity: 1 },
-  { sample: SUTRA_LUAR, amp: 2.2, lambda: 25, period: 3.4, phase0: Math.PI, stroke: "#fff0e3", width: 0.9, opacity: 0.85 },
-  { sample: SUTRA_DALAM, amp: 2.5, lambda: 18, period: 2.8, phase0: Math.PI / 2, stroke: "#ffffff", width: 1.0, opacity: 0.95 },
+  { sample: SUTRA_LUAR, amp: 4.5, lambda: 16, period: 2.2, phase0: 0, stroke: "#ffffff", width: 0.8, opacity: 1 },
+  { sample: SUTRA_LUAR, amp: 2.2, lambda: 25, period: 3.4, phase0: Math.PI, stroke: "#fff0e3", width: 0.6, opacity: 0.85 },
+  { sample: SUTRA_DALAM, amp: 2.5, lambda: 18, period: 2.8, phase0: Math.PI / 2, stroke: "#ffffff", width: 0.7, opacity: 0.95 },
 ];
 
 function LogoListrik({ className = "" }: { className?: string }) {
@@ -344,41 +347,75 @@ function LogoListrik({ className = "" }: { className?: string }) {
 
   useEffect(() => {
     /* Jitter/flicker listrik gaya NHC (desain yang disetujui): seed
-       turbulence diacak tiap 90 ms — tepi jagged garis digambar ulang,
-       bentuk pintu tetap. Opasitas inti/petir/glow berfluktuasi acak,
-       sesekali ada frame redup (kedip listrik). Retak muncul-hilang
-       acak. Tulis langsung ke DOM (tanpa re-render React). Berhenti
-       kalau pengguna minta reduced motion — logo tampil statis. */
+       turbulence diacak tiap interval ACAK 150-350 ms — tepi jagged
+       garis digambar ulang, bentuk pintu tetap. Opasitas inti/petir/
+       glow berfluktuasi acak, sesekali ada frame redup (kedip
+       listrik). Retak muncul-hilang acak. Tulis langsung ke DOM
+       (tanpa re-render React). Berhenti kalau pengguna minta
+       reduced motion — logo tampil statis. */
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+    /* Jitter/flicker ORGANIK ala NHC (Zan, 10 Des 2026, 00:03 WIB +
+       koreksi 00:05 WIB dari DATA TERUKUR NHC: ~16% area logo
+       berubah nyata tiap ~1,3 dtk, SEMUA interval >10%, TIDAK ADA
+       jeda tenang, tidak ada siklus berulang) — BUKAN metronom 90 ms
+       dan TANPA jeda tenang / tanpa burst-lalu-tenang: tiap
+       pergantian seed dijadwalkan ulang dengan interval ACAK 150-350
+       ms yang berubah tiap kali, dan BESAR perubahannya bervariasi
+       tiap pengacakan (kadang redup tipis 0.7-0.9, kadang dalam
+       0.3-0.55) tapi TIDAK PERNAH diam. Tiap lapis (inti/petir/glow)
+       berfluktuasi sendiri-sendiri — tidak sinkron satu sama lain. */
+    let timerJitter = 0;
     const tick = () => {
       turbRef.current?.setAttribute("seed", String(Math.floor(rnd(1, 100))));
-      const dip = Math.random() < 0.12 ? rnd(0.35, 0.6) : 1;
+      const r = Math.random();
+      const dip = r < 0.2 ? rnd(0.3, 0.55) : r < 0.5 ? rnd(0.7, 0.9) : 1;
       if (intiRef.current) intiRef.current.style.opacity = (rnd(0.82, 1) * dip).toFixed(2);
       if (petirRef.current) petirRef.current.style.opacity = (rnd(0.7, 1) * dip).toFixed(2);
       if (glowRef.current) glowRef.current.style.opacity = (rnd(0.55, 0.95) * dip).toFixed(2);
       retakRefs.current.forEach((el) => {
-        if (el) el.style.opacity = Math.random() < 0.18 ? rnd(0.5, 1).toFixed(2) : "0";
+        if (el) el.style.opacity = Math.random() < 0.15 ? rnd(0.5, 1).toFixed(2) : "0";
       });
+      timerJitter = window.setTimeout(tick, rnd(150, 350));
     };
     tick();
-    const id = window.setInterval(tick, 90);
     /* Benang sutra: fase lilitan berjalan terus (rAF, 60fps) — benang
        tampak berputar mengelilingi pintu. Tulis langsung ke DOM
-       (tanpa re-render React). */
+       (tanpa re-render React). AMAN DARI RE-RENDER React: prop `d`
+       di JSX selalu path fase awal (phase0, konstan) sehingga React
+       tidak pernah menulis ulang atribut `d` saat re-render — update
+       DOM via setAttribute di sini bertahan. PENGAMAN rAF MACET
+       (10 Des 2026 — live d967c81 tampak diam: rAF berhenti total
+       kalau tab background / throttled, dan guard reduced-motion di
+       atas mematikan SEMUA animasi sekaligus): interval watchdog
+       tiap 250 ms — kalau rAF tidak tick >500 ms, fase tetap
+       dimajukan dari wall-clock, jadi benang TIDAK PERNAH tampak
+       diam di kondisi normal. Guard reduced-motion sendiri sudah
+       benar (matchMedia "(prefers-reduced-motion: reduce)" —
+       terverifikasi: headless default = no-preference, animasi
+       jalan; hanya true kalau user/OS benar-benar mengaktifkannya). */
     let raf = 0;
     const t0 = performance.now();
-    const animateSutra = (now: number) => {
+    let lastRaf = 0;
+    const renderSutra = (now: number) => {
       const t = (now - t0) / 1000;
       SUTRA_CONFIG.forEach((cfg, idx) => {
         const el = sutraRefs.current[idx];
         if (el) el.setAttribute("d", buildSutraPath(cfg.sample, cfg.amp, cfg.lambda, cfg.phase0 + (2 * Math.PI * t) / cfg.period));
       });
+    };
+    const animateSutra = (now: number) => {
+      lastRaf = now;
+      renderSutra(now);
       raf = requestAnimationFrame(animateSutra);
     };
     raf = requestAnimationFrame(animateSutra);
+    const watchdog = window.setInterval(() => {
+      if (performance.now() - lastRaf > 500) renderSutra(performance.now());
+    }, 250);
     return () => {
-      window.clearInterval(id);
+      window.clearTimeout(timerJitter);
+      window.clearInterval(watchdog);
       cancelAnimationFrame(raf);
     };
   }, []);
@@ -394,7 +431,7 @@ function LogoListrik({ className = "" }: { className?: string }) {
       <defs>
         <filter id="kasar" x="-20%" y="-20%" width="140%" height="140%">
           <feTurbulence ref={turbRef} type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="7" result="n" />
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="3" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </defs>
       <g filter="url(#kasar)">
@@ -452,7 +489,7 @@ function LogoListrik({ className = "" }: { className?: string }) {
             bikin perih di mata ... harus terlihat mantep") — bukan
             halo menyilaukan. Rapi: hanya 3 filamen, lambda/amplitudo/
             kecepatan beda (anti pola X), pintu tetap terbaca jelas. */}
-        <g id="lapis-sutra" style={{ filter: "drop-shadow(0 0 2px rgba(255,255,255,0.45)) drop-shadow(0 0 5px rgba(245,144,0,0.30))" }}>
+        <g id="lapis-sutra" style={{ filter: "drop-shadow(0 0 1.5px rgba(255,255,255,0.35)) drop-shadow(0 0 3px rgba(245,144,0,0.22))" }}>
           {SUTRA_CONFIG.map((cfg, idx) => (
             <path
               key={`sutra-${idx}`}
