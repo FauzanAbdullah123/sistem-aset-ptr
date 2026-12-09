@@ -165,15 +165,19 @@ function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return 
    biru. PENGGANTI ALIR (Zan, 9 Des 2026, 23:50 WIB: "yg muter itu bak
    serabut benang benang sutra ... plek ketiplekin"): segmen arus
    tunggal 9ed0f6e TIDAK TERLIHAT bergerak (warnanya sama dengan garis
-   dasar) — diganti SERABUT BENANG SUTRA (lapis-sutra di bawah): 3
-   filamen SANGAT TIPIS (0.6-0.8px) putih terang yang MELILIT outline
-   pintu (offset sinusoidal tegak lurus, amplitudo ~2-3px) dan fase
-   gelombangnya BERJALAN TERUS (rAF) sehingga benang tampak
-   berputar/mengelilingi pintu — jelas beda dari garis dasar (lebih
-   tipis, offset dari garis, bergerak). Batasan Zan 23:46 + 23:53 WIB:
-   tetap RAPI (jangan ramijud), jangan PERIH DI MATA (glow tipis
-   terkontrol, tidak menyilaukan — keluhan "terlalu silau" dulu),
-   harus terlihat MANTEP.
+   dasar) — diganti SERABUT BENANG SUTRA (lapis-sutra di bawah): 5
+   filamen SANGAT TIPIS (0.35-0.5px) putih terang yang MELILIT outline
+   pintu dan fase gelombangnya BERJALAN TERUS (rAF) sehingga benang
+   tampak berputar/mengelilingi pintu — jelas beda dari garis dasar
+   (lebih tipis, offset dari garis, bergerak). RAMBUT NENEK (Zan,
+   10 Des 2026, 00:16 WIB): offset BUKAN lagi satu sinusoid teratur
+   (hasilnya zigzag rapi seperti tali digulung) — melainkan gabungan
+   4 harmonik tak berkelipatan + amplop gumpal bernapas + jambul
+   Gaussian yang menjuntai keluar kontur, jadi kesannya pintu
+   diselimuti kabut serat halus yang mengembang kayak awan kapas
+   gula. Batasan Zan 23:46 + 23:53 WIB: tetap RAPI (jangan ramijud),
+   jangan PERIH DI MATA (glow tipis terkontrol, tidak menyilaukan —
+   keluhan "terlalu silau" dulu), harus terlihat MANTEP.
    (marching squares + Douglas-Peucker): kontur luar + dalam pintu,
    kait bawah, dan 4 jendela. Dipakai hanya di halaman login. */
 const PINTU_LUAR = "M56.6 38.0 L172.6 38.0 L173.0 205.0 L156.0 205.1 L145.0 202.2 L132.6 194.0 L126.4 186.0 L128.0 183.6 L145.0 190.6 L153.0 191.3 L154.9 190.0 L155.0 119.3 L139.0 118.2 L74.7 119.0 L75.1 204.0 L56.0 204.5 L56.4 39.0 Z";
@@ -241,17 +245,27 @@ const RETAK = [
   "M130 200 L136 194 L132 188",
 ];
 
-/* --- Serabut benang sutra (pengganti lapis-alir, 9 Des 2026) ---
-   Kontur pintu di-sample padat (±2,5 satuan), lalu filamen dibangun
-   sebagai offset sinusoidal tegak lurus kontur: benang melilit garis
-   (menyilang dari sisi ke sisi), bukan menempel di atas garis. Fase
-   gelombang digeser terus via requestAnimationFrame sehingga lilitan
-   tampak BERPUTAR mengelilingi pintu. Lambda disesuaikan supaya
-   keliling kontur = kelipatan bulat lambda (lilitan nyambung mulus
-   di seam). Tiga filamen dengan lambda/amplitudo/kecepatan BERBEDA
-   supaya persilangannya tidak beraturan (tidak membentuk pola X).
-   Glow SUTRA sengaja TIPIS (drop-shadow lembut) — Zan 23:53 WIB:
-   "jangan bikin perih di mata ... harus terlihat mantep". */
+/* --- Serabut benang sutra ala RAMBUT NENEK (pengganti lapis-alir,
+   9 Des 2026; dirombak 10 Des 2026) ---
+   Rambut nenek = gula dipintal jadi serat super halus, lembut,
+   berbulu, digumpal jadi awan kapas gula yang ringan dan mengembang.
+   Maka filamen TIDAK LAGI satu sinusoid teratur (hasilnya zigzag
+   rapi seperti tali digulung) — offset tiap titik sekarang gabungan:
+   - 4 harmonik sinus dengan lambda TIDAK berkelipatan (4-53 satuan)
+     + kecepatan/phase beda: lilitan tidak pernah berulang teratur;
+   - amplop "gumpal" (puff): 12 simpul acak di sekeliling kontur yang
+     diinterpolasi melingkar + bernapas pelan (periode 5-9 dtk) — ada
+     bagian yang mengembang seperti awan, ada yang merapat;
+   - jambul "menjuntai" (stray): beberapa tonjolan Gaussian di posisi
+     acak yang menjulur keluar kontur dan melayang pelan — helai yang
+     lepas dari gumpalan, seperti serat kapas gula yang menjuntai.
+   Semua komponen MELINGKAR (kontinu di seam) dan fasenya berjalan
+   terus via rAF sehingga gumpalan tampak berputar/mengelilingi
+   pintu. Serat LEBIH TIPIS (0.35-0.5px) dan lebih banyak (5 filamen)
+   supaya kesannya kabut serat halus, bukan pita. Glow SUTRA
+   dilembutkan lagi (1px/0.25 + 2px/0.15) — lembut kayak kapas,
+   tidak silau. RNG seeded (mulberry32) supaya bentuknya
+   deterministik di tiap load, hanya fasenya yang berjalan. */
 type SutraSample = { points: Array<{ x: number; y: number; nx: number; ny: number; s: number }>; total: number; step: number };
 
 function sampleKontur(d: string, step = 2.5): SutraSample {
@@ -311,11 +325,106 @@ function sampleKontur(d: string, step = 2.5): SutraSample {
   };
 }
 
-function buildSutraPath(sample: SutraSample, amp: number, lambdaTarget: number, phase: number): string {
+/* RNG seeded kecil (deterministik per load — bentuk serat stabil,
+   hanya fase yang berjalan). */
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+type SutraHarmonic = { amp: number; lambda: number; period: number; phase: number };
+/* Jambul menjuntai: tonjolan Gaussian di posisi s0 (melingkar), lebar
+   width, amplitudo amp (positif = keluar kontur, negatif = ke dalam),
+   pusatnya melayang pelan (drift satuan/dtk) + bernapas (period). */
+type SutraBump = { s0: number; width: number; amp: number; drift: number; period: number; phase: number };
+type SutraConfig = {
+  sample: SutraSample;
+  stroke: string;
+  width: number;
+  opacity: number;
+  harmonics: SutraHarmonic[];
+  puffKnots: number[];
+  puffPhase: number[];
+  puffPeriod: number[];
+  bumps: SutraBump[];
+};
+
+function makeSutraConfig(
+  sample: SutraSample,
+  opts: {
+    seed: number;
+    stroke: string;
+    width: number;
+    opacity: number;
+    harmonics: Array<{ amp: number; lambda: number; period: number }>;
+    bumpCount: number;
+  },
+): SutraConfig {
+  const rng = mulberry32(opts.seed);
+  const total = sample.total;
+  /* Lambda disesuaikan supaya keliling kontur = kelipatan bulat
+     lambda (lilitan nyambung mulus di seam). */
+  const harmonics: SutraHarmonic[] = opts.harmonics.map((h) => ({
+    amp: h.amp,
+    lambda: total / Math.max(1, Math.round(total / h.lambda)),
+    period: h.period,
+    phase: rng() * Math.PI * 2,
+  }));
+  const nKnots = 12;
+  const puffKnots = Array.from({ length: nKnots }, () => 0.6 + rng() * 0.7);
+  const puffPhase = Array.from({ length: nKnots }, () => rng() * Math.PI * 2);
+  const puffPeriod = Array.from({ length: nKnots }, () => 5 + rng() * 4);
+  const bumps: SutraBump[] = Array.from({ length: opts.bumpCount }, () => ({
+    s0: rng() * total,
+    width: 3 + rng() * 6,
+    amp: (1.5 + rng() * 2) * (rng() < 0.75 ? 1 : -1),
+    drift: (rng() - 0.5) * 4,
+    period: 3 + rng() * 4,
+    phase: rng() * Math.PI * 2,
+  }));
+  return { sample, stroke: opts.stroke, width: opts.width, opacity: opts.opacity, harmonics, puffKnots, puffPhase, puffPeriod, bumps };
+}
+
+/* Jarak melingkar terpendek di sepanjang kontur (untuk tonjolan). */
+function circDist(a: number, b: number, total: number): number {
+  let d = (a - b) % total;
+  if (d < 0) d += total;
+  return Math.min(d, total - d);
+}
+
+/* Offset tegak lurus kontur di posisi s (satuan) pada waktu t (detik):
+   amplop gumpal * jumlah harmonik + tonjolan menjuntai. */
+function sutraOffset(cfg: SutraConfig, total: number, s: number, t: number): number {
+  /* Amplop gumpal: interpolasi kosinus melingkar antar simpul acak,
+     tiap simpul bernapas pelan dengan phase/periode sendiri. */
+  const n = cfg.puffKnots.length;
+  const u = (s / total) * n;
+  const i0 = Math.floor(u) % n;
+  const i1 = (i0 + 1) % n;
+  const f = u - Math.floor(u);
+  const w = (1 - Math.cos(f * Math.PI)) / 2;
+  const knot = (k: number) => cfg.puffKnots[k] * (1 + 0.16 * Math.sin((2 * Math.PI * t) / cfg.puffPeriod[k] + cfg.puffPhase[k]));
+  const puff = knot(i0) * (1 - w) + knot(i1) * w;
+  let off = puff * cfg.harmonics.reduce((acc, h) => acc + h.amp * Math.sin((2 * Math.PI * s) / h.lambda + h.phase + (2 * Math.PI * t) / h.period), 0);
+  for (const b of cfg.bumps) {
+    const center = (((b.s0 + b.drift * t) % total) + total) % total;
+    const breathe = 0.7 + 0.3 * Math.sin((2 * Math.PI * t) / b.period + b.phase);
+    const d = circDist(s, center, total) / b.width;
+    off += b.amp * breathe * Math.exp(-d * d);
+  }
+  return off;
+}
+
+function buildSutraPath(sample: SutraSample, cfg: SutraConfig, t: number): string {
   const { points, total } = sample;
-  const lambda = total / Math.max(1, Math.round(total / lambdaTarget));
   const coords = points.map((p) => {
-    const off = amp * Math.sin((2 * Math.PI * p.s) / lambda + phase);
+    const off = sutraOffset(cfg, total, p.s, t);
     return [p.x + p.nx * off, p.y + p.ny * off] as [number, number];
   });
   // Titik seam (s = total) = titik awal — lilitan nyambung mulus.
@@ -328,13 +437,63 @@ function buildSutraPath(sample: SutraSample, amp: number, lambdaTarget: number, 
 /* Sample kontur sekali di load module (bukan per render). */
 const SUTRA_LUAR = sampleKontur(PINTU_LUAR);
 const SUTRA_DALAM = sampleKontur(PINTU_DALAM);
-/* Konfigurasi 3 filamen sutra: lambda/amplitudo/periode/phase BERBEDA
-   (persilangan tidak beraturan — anti pola X), kecepatan tenang dan
-   teratur (rapi, tidak ramijud). */
-const SUTRA_CONFIG = [
-  { sample: SUTRA_LUAR, amp: 4.5, lambda: 16, period: 2.2, phase0: 0, stroke: "#ffffff", width: 0.8, opacity: 1 },
-  { sample: SUTRA_LUAR, amp: 2.2, lambda: 25, period: 3.4, phase0: Math.PI, stroke: "#fff0e3", width: 0.6, opacity: 0.85 },
-  { sample: SUTRA_DALAM, amp: 2.5, lambda: 18, period: 2.8, phase0: Math.PI / 2, stroke: "#ffffff", width: 0.7, opacity: 0.95 },
+/* Konfigurasi 5 filamen rambut nenek: LEBIH TIPIS (0.35-0.5px),
+   lambda/amplitudo/periode/phase BERBEDA + amplop gumpal dan jambul
+   menjuntai sendiri-sendiri (seed beda) — persilangan tidak
+   beraturan, tidak membentuk pola X, kesannya kabut serat halus
+   yang mengembang, bukan pita yang dililit. */
+const SUTRA_CONFIG: SutraConfig[] = [
+  /* A — filamen utama, kontur luar, putih. */
+  makeSutraConfig(SUTRA_LUAR, {
+    seed: 11, stroke: "#ffffff", width: 0.5, opacity: 0.9, bumpCount: 5,
+    harmonics: [
+      { amp: 1.6, lambda: 23, period: 2.2 },
+      { amp: 1.0, lambda: 11, period: 3.4 },
+      { amp: 0.7, lambda: 41, period: 5.1 },
+      { amp: 0.35, lambda: 5, period: 1.7 },
+    ],
+  }),
+  /* B — kontur luar, krem pucat, lebih tipis. */
+  makeSutraConfig(SUTRA_LUAR, {
+    seed: 29, stroke: "#fff0e3", width: 0.4, opacity: 0.7, bumpCount: 4,
+    harmonics: [
+      { amp: 1.1, lambda: 17, period: 3.1 },
+      { amp: 0.8, lambda: 29, period: 2.5 },
+      { amp: 0.5, lambda: 7, period: 4.3 },
+      { amp: 0.3, lambda: 4, period: 1.9 },
+    ],
+  }),
+  /* C — kontur dalam, putih. */
+  makeSutraConfig(SUTRA_DALAM, {
+    seed: 47, stroke: "#ffffff", width: 0.45, opacity: 0.85, bumpCount: 4,
+    harmonics: [
+      { amp: 1.3, lambda: 19, period: 2.8 },
+      { amp: 0.9, lambda: 13, period: 3.9 },
+      { amp: 0.6, lambda: 37, period: 4.7 },
+      { amp: 0.3, lambda: 5, period: 2.1 },
+    ],
+  }),
+  /* D — helai luar paling halus, amplitudo besar: kabut yang
+     mengembang di sekeliling pintu. */
+  makeSutraConfig(SUTRA_LUAR, {
+    seed: 83, stroke: "#ffffff", width: 0.35, opacity: 0.55, bumpCount: 6,
+    harmonics: [
+      { amp: 2.4, lambda: 31, period: 4.6 },
+      { amp: 1.2, lambda: 13, period: 2.9 },
+      { amp: 0.6, lambda: 53, period: 6.2 },
+      { amp: 0.3, lambda: 6, period: 2.4 },
+    ],
+  }),
+  /* E — kontur dalam, krem, paling redup. */
+  makeSutraConfig(SUTRA_DALAM, {
+    seed: 131, stroke: "#ffe9d6", width: 0.35, opacity: 0.6, bumpCount: 3,
+    harmonics: [
+      { amp: 1.8, lambda: 27, period: 3.7 },
+      { amp: 1.0, lambda: 9, period: 2.3 },
+      { amp: 0.5, lambda: 43, period: 5.8 },
+      { amp: 0.3, lambda: 4, period: 1.6 },
+    ],
+  }),
 ];
 
 function LogoListrik({ className = "" }: { className?: string }) {
@@ -382,7 +541,7 @@ function LogoListrik({ className = "" }: { className?: string }) {
     /* Benang sutra: fase lilitan berjalan terus (rAF, 60fps) — benang
        tampak berputar mengelilingi pintu. Tulis langsung ke DOM
        (tanpa re-render React). AMAN DARI RE-RENDER React: prop `d`
-       di JSX selalu path fase awal (phase0, konstan) sehingga React
+       di JSX selalu path fase awal (t = 0, konstan) sehingga React
        tidak pernah menulis ulang atribut `d` saat re-render — update
        DOM via setAttribute di sini bertahan. PENGAMAN rAF MACET
        (10 Des 2026 — live d967c81 tampak diam: rAF berhenti total
@@ -401,7 +560,7 @@ function LogoListrik({ className = "" }: { className?: string }) {
       const t = (now - t0) / 1000;
       SUTRA_CONFIG.forEach((cfg, idx) => {
         const el = sutraRefs.current[idx];
-        if (el) el.setAttribute("d", buildSutraPath(cfg.sample, cfg.amp, cfg.lambda, cfg.phase0 + (2 * Math.PI * t) / cfg.period));
+        if (el) el.setAttribute("d", buildSutraPath(cfg.sample, cfg, t));
       });
     };
     const animateSutra = (now: number) => {
@@ -478,25 +637,28 @@ function LogoListrik({ className = "" }: { className?: string }) {
             />
           ))}
         </g>
-        {/* Lapisan SERABUT BENANG SUTRA (pengganti lapis-alir — segmen
-            arus 9ed0f6e tidak terlihat karena warnanya sama dengan
-            garis dasar): 3 filamen SANGAT TIPIS yang MELILIT outline
-            pintu (offset sinusoidal tegak lurus kontur) — lebih tipis
-            dari garis dasar, offset dari garis (menyilang sisi-ke-
-            sisi), dan fase lilitannya BERJALAN TERUS via rAF sehingga
-            mata langsung melihat benang berputar mengelilingi pintu.
-            Glow SUTRA TIPIS + TERKONTROL (Zan 23:53 WIB: "jangan
-            bikin perih di mata ... harus terlihat mantep") — bukan
-            halo menyilaukan. Rapi: hanya 3 filamen, lambda/amplitudo/
-            kecepatan beda (anti pola X), pintu tetap terbaca jelas. */}
-        <g id="lapis-sutra" style={{ filter: "drop-shadow(0 0 1.5px rgba(255,255,255,0.35)) drop-shadow(0 0 3px rgba(245,144,0,0.22))" }}>
+        {/* Lapisan SERABUT BENANG SUTRA ala RAMBUT NENEK (pengganti
+            lapis-alir — segmen arus 9ed0f6e tidak terlihat karena
+            warnanya sama dengan garis dasar): 5 filamen SANGAT TIPIS
+            (0.35-0.5px) yang MELILIT outline pintu — offsetnya
+            gabungan 4 harmonik tak berkelipatan + amplop gumpal
+            bernapas + jambul Gaussian yang menjuntai keluar kontur,
+            jadi BUKAN zigzag teratur melainkan kabut serat halus
+            yang mengembang kayak awan kapas gula. Fase lilitan
+            BERJALAN TERUS via rAF sehingga mata langsung melihat
+            gumpalan berputar mengelilingi pintu. Glow SUTRA LEMBUT
+            kayak kapas (1px/0.25 + 2px/0.15 — Zan 23:53 WIB: "jangan
+            bikin perih di mata ... harus terlihat mantep"), bukan
+            halo menyilaukan. Rapi: 5 filamen tipis, pintu tetap
+            terbaca jelas. */}
+        <g id="lapis-sutra" style={{ filter: "drop-shadow(0 0 1px rgba(255,255,255,0.25)) drop-shadow(0 0 2px rgba(245,144,0,0.15))" }}>
           {SUTRA_CONFIG.map((cfg, idx) => (
             <path
               key={`sutra-${idx}`}
               ref={(el) => {
                 sutraRefs.current[idx] = el;
               }}
-              d={buildSutraPath(cfg.sample, cfg.amp, cfg.lambda, cfg.phase0)}
+              d={buildSutraPath(cfg.sample, cfg, 0)}
               fill="none"
               stroke={cfg.stroke}
               strokeWidth={cfg.width}
