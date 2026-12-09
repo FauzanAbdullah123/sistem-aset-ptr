@@ -105,14 +105,20 @@ await rm(jsOutput);
 
 /* --- Favicon: logo PTR sebagai ikon tab browser ---
    Logo (client/src/assets/logo-ptr.png, 230x230, TRANSPARAN) disalin
-   langsung sebagai /favicon.png — tanpa konversi, supaya transparansinya
+   langsung sebagai favicon — tanpa konversi, supaya transparansinya
    tetap terjaga (konversi RGB seperti dulu akan mengembalikan background
-   putih). Tab browser umumnya terang, jadi pintu biru-putih tetap terbaca. */
+   putih). Tab browser umumnya terang, jadi pintu biru-putih tetap terbaca.
+   PENTING — nama file favicon-v2.png (bukan favicon.png). Favicon lama
+   (dari logo-ptr.jpg, latar putih, URL /favicon.png) sempat ter-cache di
+   browser/HP Zan; URL yang sama tidak akan di-fetch ulang, jadi file live
+   yang sudah transparan pun tetap tampil putih di HP-nya. Nama baru
+   memaksa browser mengambil ulang file transparan. /favicon.png tetap
+   disalin juga (transparan) untuk browser yang meminta jalur konvensional. */
 async function buatFavicon() {
   const logo = join(clientDir, "src", "assets", "logo-ptr.png");
-  const png = join(outDir, "favicon.png");
-  await copyFile(logo, png);
-  return { nama: "favicon.png", mime: "image/png" };
+  await copyFile(logo, join(outDir, "favicon.png"));
+  await copyFile(logo, join(outDir, "favicon-v2.png"));
+  return { nama: "favicon-v2.png", mime: "image/png" };
 }
 
 /* --- index.html --- */

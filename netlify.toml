@@ -41,6 +41,20 @@
   [headers.values]
     Cache-Control = "no-cache"
 
+# Favicon tidak di-cache lama: favicon lama (latar putih, dari logo JPG)
+# sempat ter-cache di browser/HP pada URL /favicon.png yang sama, sehingga
+# file transparan yang sudah live pun tetap tampil putih. Nama file baru
+# (favicon-v2.png) + header ini memastikan favicon terbaru langsung terpakai.
+[[headers]]
+  for = "/favicon-v2.png"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/favicon.png"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
 # Aset hasil bundle memakai nama ber-hash, aman di-cache lama.
 [[headers]]
   for = "/assets/*"
