@@ -148,22 +148,20 @@ function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return 
   );
 }
 
-/* Logo PTR sebagai SVG line-art "listrik" yang BENER-BENER mirip NHC
-   (dipelajari dari frame video referensi NHC, diperbesar): garis huruf NHC
-   SENDIRI adalah listriknya — kawat tipis kasar berapi dengan filamen
-   petir TIDAK BERATURAN di dalamnya (garis jagged acak, bukan anyaman
-   zigzag yang teratur — anyaman teratur membentuk deretan huruf X,
-   koreksi Zan 9 Des 2026, 23:17 WIB), plus filamen cabang kecil yang
-   menempel di tepi tabung. Geometri DIEKSTRAK dari logo-ptr.jpg secara
-   programatik (marching squares + Douglas-Peucker): kontur luar + dalam
-   pintu, kait bawah, dan 4 jendela. Petir + cabang digenerate programatik
-   dari kontur yang sama (random walk tegak-lurus, seeded, deterministik).
-   Gerakan HANYA di dalam garis (tanpa blob glow, tanpa halo menyebar,
-   tanpa percik di luar logo): energi berlarian maju memutar di tabung +
-   di petir. Tekstur kasar garisnya STATIS (filter turbulence +
-   displacement dibekukan) — garis TIDAK bergoyang. Dipakai hanya di
-   halaman login (logo header/sidebar dan halaman scan tetap memakai logo
-   gambar seperti semula). */
+/* Logo PTR sebagai SVG "listrik" gaya NHC — desain yang DISETUJUI Zan,
+   9 Des 2026, 23:37 WIB (~/workspace/ptr-logo-design/index.html):
+   inti garis PUTIH MURNI #ffffff, glow ORANYE #f59000 (falloff #b05010
+   -> #603010), garis DOUBLE (glow ~4.5px + inti ~1.7px), jagged lewat
+   filter feTurbulence + feDisplacementMap STATIS (scale 2.2 — bentuk
+   pintu stabil, TIDAK goyang). Animasi jitter/flicker TERUS-MENERUS:
+   seed turbulence diacak tiap ~90 ms (garis digambar ulang, layout
+   tetap), opasitas inti/petir/glow berfluktuasi acak dengan sesekali
+   frame redup (kedip listrik), 8 garis retak tipis muncul-hilang acak.
+   TANPA arus berjalan (dashoffset), tanpa denyut lambat, tanpa pola X,
+   tanpa blob glow/halo, tanpa percik di luar logo, tanpa merah/kuning/
+   biru. Geometri DIEKSTRAK dari logo-ptr.jpg secara programatik
+   (marching squares + Douglas-Peucker): kontur luar + dalam pintu,
+   kait bawah, dan 4 jendela. Dipakai hanya di halaman login. */
 const PINTU_LUAR = "M56.6 38.0 L172.6 38.0 L173.0 205.0 L156.0 205.1 L145.0 202.2 L132.6 194.0 L126.4 186.0 L128.0 183.6 L145.0 190.6 L153.0 191.3 L154.9 190.0 L155.0 119.3 L139.0 118.2 L74.7 119.0 L75.1 204.0 L56.0 204.5 L56.4 39.0 Z";
 const PINTU_DALAM = "M119.2 40.0 L171.3 41.0 L171.6 198.0 L170.0 203.3 L149.0 201.1 L139.0 196.2 L131.7 189.0 L147.0 193.1 L157.1 192.0 L157.6 117.0 L118.0 115.0 L117.0 47.0 L117.2 41.0 L119.0 40.0 Z";
 const JENDELA_KANAN_ATAS = "M130.4 54.0 L159.0 53.2 L159.9 70.0 L131.0 70.9 L130.2 55.0 Z";
@@ -216,7 +214,50 @@ const CABANG = [
   "M157.3 157.2 L155.2 156.5 L153.8 156.2 L152.7 157.5",
 ];
 
+/* 8 garis retak tipis yang muncul-hilang acak di dalam area logo
+   (bagian dari desain yang disetujui). */
+const RETAK = [
+  "M88 44 L96 52 L92 60 L100 66",
+  "M150 120 L158 128 L154 136 L162 142",
+  "M60 150 L68 156 L64 164 L72 170",
+  "M140 60 L146 68 L142 76",
+  "M110 180 L116 186 L112 194 L120 198",
+  "M170 90 L176 96 L172 104",
+  "M70 100 L78 106 L74 114",
+  "M130 200 L136 194 L132 188",
+];
+
 function LogoListrik({ className = "" }: { className?: string }) {
+  const turbRef = useRef<SVGFETurbulenceElement | null>(null);
+  const glowRef = useRef<SVGGElement | null>(null);
+  const intiRef = useRef<SVGGElement | null>(null);
+  const petirRef = useRef<SVGGElement | null>(null);
+  const retakRefs = useRef<Array<SVGPathElement | null>>([]);
+
+  useEffect(() => {
+    /* Jitter/flicker listrik gaya NHC (desain yang disetujui): seed
+       turbulence diacak tiap 90 ms — tepi jagged garis digambar ulang,
+       bentuk pintu tetap. Opasitas inti/petir/glow berfluktuasi acak,
+       sesekali ada frame redup (kedip listrik). Retak muncul-hilang
+       acak. Tulis langsung ke DOM (tanpa re-render React). Berhenti
+       kalau pengguna minta reduced motion — logo tampil statis. */
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+    const tick = () => {
+      turbRef.current?.setAttribute("seed", String(Math.floor(rnd(1, 100))));
+      const dip = Math.random() < 0.12 ? rnd(0.35, 0.6) : 1;
+      if (intiRef.current) intiRef.current.style.opacity = (rnd(0.82, 1) * dip).toFixed(2);
+      if (petirRef.current) petirRef.current.style.opacity = (rnd(0.7, 1) * dip).toFixed(2);
+      if (glowRef.current) glowRef.current.style.opacity = (rnd(0.55, 0.95) * dip).toFixed(2);
+      retakRefs.current.forEach((el) => {
+        if (el) el.style.opacity = Math.random() < 0.18 ? rnd(0.5, 1).toFixed(2) : "0";
+      });
+    };
+    tick();
+    const id = window.setInterval(tick, 90);
+    return () => window.clearInterval(id);
+  }, []);
+
   return (
     <svg
       viewBox="0 0 230 230"
@@ -226,77 +267,55 @@ function LogoListrik({ className = "" }: { className?: string }) {
       className={className}
     >
       <defs>
-        <linearGradient id="listrik-emas" x1="0" y1="0" x2="230" y2="230" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFF3B0" />
-          <stop offset="30%" stopColor="#FFC93C" />
-          <stop offset="60%" stopColor="#FF7A00" />
-          <stop offset="85%" stopColor="#F43F00" />
-          <stop offset="100%" stopColor="#D92E00" />
-        </linearGradient>
-        {/* Tekstur kasar/bergerigi seperti listrik menyala: noise menggeser
-            tepi stroke. SENGAJA STATIS (tidak dianimasikan): animasi
-            baseFrequency/seed dulu membuat seluruh garis ikut bergoyang;
-            sekarang posisi/bentuk garis stabil, gerakannya hanya dari
-            serabutan yang berlarian. */}
-        <filter id="listrik-kasar" x="-25%" y="-25%" width="150%" height="150%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.08" numOctaves="3" seed="7" result="noise" />
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale="4" xChannelSelector="R" yChannelSelector="G" />
+        <filter id="kasar" x="-20%" y="-20%" width="140%" height="140%">
+          <feTurbulence ref={turbRef} type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="7" result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </defs>
-      {/* Lapisan tabung + petir + energi yang berlarian: semuanya lewat
-          filter kasar (statis) supaya semua lapisan mengikuti retakan
-          yang sama dan garis TIDAK bergoyang. */}
-      <g filter="url(#listrik-kasar)">
-        {/* Tabung berapi berlapis (meniru NHC): pinggir merah rapat di
-            garis + tabung oranye + zona panas emas. KARAKTER NHC ADALAH
-            KAWAT TIPIS, BUKAN TABUNG TEBAL (perbandingan close-up 9 Des
-            2026, 23:10 WIB): stroke NHC ~1% dari tinggi huruf — garis
-            tipis bergerigi seperti kawat petir dengan anyaman putih di
-            dalamnya; tabung tebal 14px dulu terbaca seperti neon padat.
-            Jadi lapisan ditipiskan ~setengahnya: fringe 7, tabung 5.5,
-            zona panas 3. Filamen petir putih 1.5-1.8px di dalamnya kini
-            lebih dominan — seperti NHC yang garisnya SENDIRI adalah
-            listriknya. Tanpa blob glow/halo/percik, sesuai koreksi Zan. */}
-        {KONTOUR.map((d, i) => (
-          <g key={`tabung-${i}`}>
-            <path d={d} stroke="#C22E00" strokeWidth="7" opacity="0.5" strokeLinecap="round" strokeLinejoin="round" />
-            <path d={d} stroke="url(#listrik-emas)" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-            <path d={d} stroke="#FF8C1A" strokeWidth="3" opacity="0.9" strokeLinecap="round" strokeLinejoin="round" />
-          </g>
-        ))}
-        {/* Petir: filamen petir TIDAK BERATURAN di dalam tabung + cabang
-            pendek yang menempel di tepi tabung — inilah karakter listrik
-            NHC (garisnya SENDIRI adalah listriknya). SENGAJA BUKAN
-            anyaman zigzag yang teratur: 2 zigzag yang saling melilit
-            membentuk deretan huruf X yang berulang (koreksi Zan 9 Des
-            2026, 23:17 WIB: "listrik woyy bukan tipe x"). */}
-        <g>
-          {PETIR.map((d, i) => (
-            <path key={`petir-${i}`} d={d} stroke={i % 2 === 0 ? "#FFFDF0" : "#FFE9A8"} strokeWidth={i % 2 === 0 ? 1.8 : 1.5} strokeLinecap="round" strokeLinejoin="round" />
-          ))}
-          {CABANG.map((d, i) => (
-            <path key={`cabang-${i}`} d={d} stroke="#FFD9A0" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      <g filter="url(#kasar)">
+        {/* Lapis glow oranye (#f59000, falloff #b05010 -> #603010) di
+            bawah inti putih — garis DOUBLE, bukan gradasi berapi. */}
+        <g ref={glowRef} id="lapis-glow" style={{ filter: "drop-shadow(0 0 4px #f59000) drop-shadow(0 0 10px #b05010) drop-shadow(0 0 18px #603010)" }}>
+          {KONTOUR.map((d, i) => (
+            <path key={`glow-${i}`} d={d} fill="none" stroke="#f59000" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
           ))}
         </g>
-        {/* Energi yang berlarian maju memutar: dash oranye di tabung + dash
-            putih di sepanjang petir (menyatu dengan filamen, bukan dash
-            terpisah di atas neon). */}
-        {KONTOUR.map((d, i) => (
-          <g key={`arus-${i}`} style={{ opacity: `calc(0.75 + var(--glow, 0) * 0.25)` }}>
-            <path d={d} className="arus-laju" pathLength={1000} stroke="#FF8C00" strokeWidth="3.5" opacity="0.55" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45}s` }} />
-          </g>
-        ))}
-        {PETIR.map((d, i) => (
-          <path key={`arus-petir-${i}`} d={d} className="arus-laju-inti" pathLength={1000} stroke="#FFFDF0" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.35}s` }} />
-        ))}
-        {/* Segmen terang kedua di tiap kontur, hanya muncul saat kursor
-            dekat (--glow > 0): garis terlihat lebih "hidup" saat didekati,
-            tanpa cahaya yang menyebar ke luar. */}
-        {KONTOUR.map((d, i) => (
-          <g key={`dekat-${i}`} style={{ opacity: "var(--glow, 0)" }}>
-            <path d={d} className="arus-laju" pathLength={1000} stroke="#FFFDF0" strokeWidth="2" opacity="0.9" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45 - 1.2}s` }} />
-          </g>
-        ))}
+        {/* Lapis inti: putih murni, tipis. */}
+        <g ref={intiRef} id="lapis-inti">
+          {KONTOUR.map((d, i) => (
+            <path key={`inti-${i}`} d={d} fill="none" stroke="#ffffff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          ))}
+        </g>
+        {/* Filamen petir acak di dalam garis (12) + cabang kecil yang
+            menempel di tepi kontur (17) — SENGAJA BUKAN anyaman zigzag
+            yang teratur (koreksi Zan 9 Des 2026, 23:17 WIB: "listrik
+            woyy bukan tipe x"). */}
+        <g ref={petirRef} id="lapis-petir">
+          {PETIR.map((d, i) => (
+            <path key={`petir-${i}`} d={d} fill="none" stroke={i % 2 === 0 ? "#ffffff" : "#fff0e3"} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          ))}
+          {CABANG.map((d, i) => (
+            <path key={`cabang-${i}`} d={d} fill="none" stroke="#f59000" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" />
+          ))}
+        </g>
+        {/* Garis retak tipis, muncul-hilang acak (diatur JS di atas). */}
+        <g id="lapis-retak">
+          {RETAK.map((d, i) => (
+            <path
+              key={`retak-${i}`}
+              ref={(el) => {
+                retakRefs.current[i] = el;
+              }}
+              d={d}
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth="1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              opacity="0"
+            />
+          ))}
+        </g>
       </g>
     </svg>
   );
@@ -714,44 +733,17 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
     "mt-1 min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5 text-[var(--text)] outline-none focus:border-[var(--accent)]";
   const labelCls = "mt-4 block text-sm font-semibold text-[var(--text)]";
 
-  /* Terang garis logo login mengikuti jarak kursor (meniru NHC: didekati
-     kursor langsung lebih nyala): intensitas dihitung kontinu dari jarak
-     kursor ke tengah logo dan ditulis ke CSS var --glow di panel brand
-     (0 = jauh, 1 = tepat di logo). Bedanya HANYA lewat garisnya (terang
-     garis + kecepatan arus), tanpa cahaya yang menyebar. Zona proximity
-     selebar panel brand, transisi cepat 120ms supaya terasa "langsung"
-     nyala; tanpa re-render React (tulis langsung ke style). Hover tepat
-     di atas logo tetap memberi --glow: 1 lewat CSS
-     (.logo-listrik-wrap:hover). */
-  const logoWrapRef = useRef<HTMLDivElement | null>(null);
-  function logoDekat(e: { currentTarget: HTMLDivElement; clientX: number; clientY: number }) {
-    const el = logoWrapRef.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    const jarak = Math.hypot(e.clientX - cx, e.clientY - cy);
-    const jangkau = Math.max(r.width, r.height) * 0.9 + 220;
-    const p = Math.max(0, Math.min(1, 1 - jarak / jangkau));
-    e.currentTarget.style.setProperty("--glow", p.toFixed(3));
-  }
-  function logoJauh(e: { currentTarget: HTMLDivElement }) {
-    e.currentTarget.style.setProperty("--glow", "0");
-  }
-
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--navy)] lg:flex-row">
-      {/* Panel brand: HANYA logo garis listrik besar (tanpa teks apa pun),
-          seperti panel logo raksasa NHC. */}
-      <div
-        className="relative flex flex-1 items-center justify-center overflow-hidden px-6 py-10 lg:px-10"
-        onMouseMove={logoDekat}
-        onMouseLeave={logoJauh}
-      >
-        <div ref={logoWrapRef} className="logo-listrik-wrap relative w-[240px] sm:w-[280px] lg:w-[min(72%,440px)]" title="PT Pintu Tiga Raharja">
-          <div className="relative">
-            <LogoListrik className="logo-listrik h-auto w-full" />
-          </div>
+      {/* Panel brand: logo garis listrik besar gaya NHC + caption kecil
+          abu-abu di bawahnya (sesuai desain yang disetujui Zan, 9 Des
+          2026, 23:37 WIB). Background tetap navy, tidak diubah. */}
+      <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6 py-10 lg:px-10">
+        <div className="relative w-[240px] sm:w-[280px] lg:w-[min(72%,440px)]" title="PT Pintu Tiga Raharja">
+          <LogoListrik className="h-auto w-full" />
+        </div>
+        <div className="mt-7 text-[15px] uppercase tracking-[0.14em] text-[#504d53]">
+          PT Pintu Tiga Raharja
         </div>
       </div>
       <div className="flex items-center justify-center px-4 pb-10 lg:w-[600px] lg:px-12 lg:pb-0 lg:pr-32">

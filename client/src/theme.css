@@ -117,43 +117,8 @@ button:active {
   }
 }
 
-/* Terang garis logo mengikuti --glow (0..1, diisi JS dari jarak kursor ke
-   logo, dan 1 saat hover tepat di atas logo). SENGAJA TANPA cahaya yang
-   menyebar: tidak ada drop-shadow/halo di luar garis — beda kursor jauh
-   vs dekat hanya lewat GARISNYA: jauh = garis lebih redup, dekat = garis
-   lebih terang. Transisi 120ms supaya terasa responsif. */
-.logo-listrik {
-  filter: brightness(calc(0.72 + var(--glow, 0) * 0.43));
-  transition: filter 120ms linear;
-}
-.logo-listrik-wrap:hover .logo-listrik {
-  --glow: 1;
-}
-/* Serabutan kecil yang berjalan maju memutar di sepanjang outline logo:
-   BANYAK segmen terang PENDEK tidak beraturan (bukan satu segmen panjang)
-   yang berlarian mengelilingi kontur terus-menerus. Pola dasharray
-   berperiode 250 (dalam pathLength 1000) sehingga dashoffset -1000 =
-   tepat 4 periode -> loop mulus tanpa lompat. Dua lapis dengan pola +
-   kecepatan berbeda supaya filamen oranye dan inti putih tidak berjalan
-   beriringan. Kecepatannya ikut --glow: jauh = lambat, dekat = cepat. */
-@keyframes arus-laju {
-  to { stroke-dashoffset: -1000; }
-}
-.arus-laju {
-  stroke-dasharray: 18 62 8 68 24 70;
-  animation: arus-laju calc(3.4s - var(--glow, 0) * 1.8s) linear infinite;
-}
-.arus-laju-inti {
-  stroke-dasharray: 10 78 26 54 6 76;
-  animation: arus-laju calc(2.9s - var(--glow, 0) * 1.5s) linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .logo-listrik {
-    transition: none;
-  }
-  .arus-laju,
-  .arus-laju-inti {
-    animation: none;
-    opacity: 0;
-  }
-}
+/* Logo login listrik gaya NHC: animasinya DIATUR JS (setInterval di
+   LogoListrik, App.tsx) — seed turbulence + opasitas lapis + retak
+   diacak tiap 90 ms. Tidak ada CSS animation di sini: arus berjalan
+   (dashoffset) dan efek proximity --glow sudah dihapus bersama treatment
+   lama (desain yang disetujui Zan, 9 Des 2026, 23:37 WIB). */
