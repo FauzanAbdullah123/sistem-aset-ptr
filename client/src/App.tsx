@@ -159,11 +159,18 @@ function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return 
    frame redup (kedip listrik), 8 garis retak tipis muncul-hilang acak.
    TANPA denyut lambat, tanpa pola X,
    tanpa blob glow/halo, tanpa percik di luar logo, tanpa merah/kuning/
-   biru. TAMBAHAN (Zan, 9 Des 2026, 23:45 WIB: "adain efek alir
-   mengalir"): satu segmen terang BERJALAN TERUS di sepanjang kontur
-   pintu besar (lapis-alir di bawah) — inti putih #ffffff + glow oranye
-   #f59000, dashoffset dianimasikan CSS (alir-mengalir, theme.css),
-   DITAMBAHKAN di atas jitter/flicker, bukan menggantikannya.
+   biru. PENGGANTI ALIR (Zan, 9 Des 2026, 23:50 WIB: "yg muter itu bak
+   serabut benang benang sutra ... plek ketiplekin"): segmen arus
+   tunggal 9ed0f6e TIDAK TERLIHAT bergerak (warnanya sama dengan garis
+   dasar) — diganti SERABUT BENANG SUTRA (lapis-sutra di bawah): 3
+   filamen SANGAT TIPIS (0.9-1.1px) putih terang yang MELILIT outline
+   pintu (offset sinusoidal tegak lurus, amplitudo ~2-3px) dan fase
+   gelombangnya BERJALAN TERUS (rAF) sehingga benang tampak
+   berputar/mengelilingi pintu — jelas beda dari garis dasar (lebih
+   tipis, offset dari garis, bergerak). Batasan Zan 23:46 + 23:53 WIB:
+   tetap RAPI (jangan ramijud), jangan PERIH DI MATA (glow tipis
+   terkontrol, tidak menyilaukan — keluhan "terlalu silau" dulu),
+   harus terlihat MANTEP.
    (marching squares + Douglas-Peucker): kontur luar + dalam pintu,
    kait bawah, dan 4 jendela. Dipakai hanya di halaman login. */
 const PINTU_LUAR = "M56.6 38.0 L172.6 38.0 L173.0 205.0 L156.0 205.1 L145.0 202.2 L132.6 194.0 L126.4 186.0 L128.0 183.6 L145.0 190.6 L153.0 191.3 L154.9 190.0 L155.0 119.3 L139.0 118.2 L74.7 119.0 L75.1 204.0 L56.0 204.5 L56.4 39.0 Z";
@@ -231,12 +238,109 @@ const RETAK = [
   "M130 200 L136 194 L132 188",
 ];
 
+/* --- Serabut benang sutra (pengganti lapis-alir, 9 Des 2026) ---
+   Kontur pintu di-sample padat (±2,5 satuan), lalu filamen dibangun
+   sebagai offset sinusoidal tegak lurus kontur: benang melilit garis
+   (menyilang dari sisi ke sisi), bukan menempel di atas garis. Fase
+   gelombang digeser terus via requestAnimationFrame sehingga lilitan
+   tampak BERPUTAR mengelilingi pintu. Lambda disesuaikan supaya
+   keliling kontur = kelipatan bulat lambda (lilitan nyambung mulus
+   di seam). Tiga filamen dengan lambda/amplitudo/kecepatan BERBEDA
+   supaya persilangannya tidak beraturan (tidak membentuk pola X).
+   Glow SUTRA sengaja TIPIS (drop-shadow lembut) — Zan 23:53 WIB:
+   "jangan bikin perih di mata ... harus terlihat mantep". */
+type SutraSample = { points: Array<{ x: number; y: number; nx: number; ny: number; s: number }>; total: number; step: number };
+
+function sampleKontur(d: string, step = 2.5): SutraSample {
+  const toks = d.match(/[MLZ]|-?\d+\.?\d*/g) || [];
+  const pts: Array<[number, number]> = [];
+  let i = 0;
+  while (i < toks.length) {
+    const t = toks[i++];
+    if (t === "M" || t === "L") pts.push([parseFloat(toks[i++]), parseFloat(toks[i++])]);
+  }
+  const closed = [...pts, pts[0]];
+  const segs: Array<{ x1: number; y1: number; x2: number; y2: number; len: number; start: number }> = [];
+  let total = 0;
+  for (let k = 0; k < closed.length - 1; k++) {
+    const [x1, y1] = closed[k];
+    const [x2, y2] = closed[k + 1];
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    segs.push({ x1, y1, x2, y2, len, start: total });
+    total += len;
+  }
+  const n = Math.max(8, Math.round(total / step));
+  const actualStep = total / n;
+  const raw: Array<{ x: number; y: number; s: number }> = [];
+  for (let k = 0; k < n; k++) {
+    const s = k * actualStep;
+    let seg = segs[segs.length - 1];
+    for (const sg of segs) {
+      if (s >= sg.start && s <= sg.start + sg.len) { seg = sg; break; }
+    }
+    const t = seg.len === 0 ? 0 : (s - seg.start) / seg.len;
+    raw.push({ x: seg.x1 + (seg.x2 - seg.x1) * t, y: seg.y1 + (seg.y2 - seg.y1) * t, s });
+  }
+  const smoothNormals = (arr: Array<[number, number]>) =>
+    arr.map((v, idx) => {
+      const a = arr[(idx - 1 + n) % n];
+      const b = arr[(idx + 1) % n];
+      const x = v[0] + a[0] + b[0];
+      const y = v[1] + a[1] + b[1];
+      const l = Math.hypot(x, y) || 1;
+      return [x / l, y / l] as [number, number];
+    });
+  let normals = smoothNormals(
+    raw.map((p, idx) => {
+      const a = raw[(idx - 1 + n) % n];
+      const b = raw[(idx + 1) % n];
+      let tx = b.x - a.x;
+      let ty = b.y - a.y;
+      const l = Math.hypot(tx, ty) || 1;
+      return [-ty / l, tx / l] as [number, number];
+    })
+  );
+  normals = smoothNormals(normals);
+  return {
+    points: raw.map((p, idx) => ({ ...p, nx: normals[idx][0], ny: normals[idx][1] })),
+    total,
+    step: actualStep,
+  };
+}
+
+function buildSutraPath(sample: SutraSample, amp: number, lambdaTarget: number, phase: number): string {
+  const { points, total } = sample;
+  const lambda = total / Math.max(1, Math.round(total / lambdaTarget));
+  const coords = points.map((p) => {
+    const off = amp * Math.sin((2 * Math.PI * p.s) / lambda + phase);
+    return [p.x + p.nx * off, p.y + p.ny * off] as [number, number];
+  });
+  // Titik seam (s = total) = titik awal — lilitan nyambung mulus.
+  coords.push(coords[0]);
+  let d = "M" + coords[0][0].toFixed(1) + " " + coords[0][1].toFixed(1);
+  for (let k = 1; k < coords.length; k++) d += " L" + coords[k][0].toFixed(1) + " " + coords[k][1].toFixed(1);
+  return d + " Z";
+}
+
+/* Sample kontur sekali di load module (bukan per render). */
+const SUTRA_LUAR = sampleKontur(PINTU_LUAR);
+const SUTRA_DALAM = sampleKontur(PINTU_DALAM);
+/* Konfigurasi 3 filamen sutra: lambda/amplitudo/periode/phase BERBEDA
+   (persilangan tidak beraturan — anti pola X), kecepatan tenang dan
+   teratur (rapi, tidak ramijud). */
+const SUTRA_CONFIG = [
+  { sample: SUTRA_LUAR, amp: 4.5, lambda: 16, period: 2.2, phase0: 0, stroke: "#ffffff", width: 1.1, opacity: 1 },
+  { sample: SUTRA_LUAR, amp: 2.2, lambda: 25, period: 3.4, phase0: Math.PI, stroke: "#fff0e3", width: 0.9, opacity: 0.85 },
+  { sample: SUTRA_DALAM, amp: 2.5, lambda: 18, period: 2.8, phase0: Math.PI / 2, stroke: "#ffffff", width: 1.0, opacity: 0.95 },
+];
+
 function LogoListrik({ className = "" }: { className?: string }) {
   const turbRef = useRef<SVGFETurbulenceElement | null>(null);
   const glowRef = useRef<SVGGElement | null>(null);
   const intiRef = useRef<SVGGElement | null>(null);
   const petirRef = useRef<SVGGElement | null>(null);
   const retakRefs = useRef<Array<SVGPathElement | null>>([]);
+  const sutraRefs = useRef<Array<SVGPathElement | null>>([]);
 
   useEffect(() => {
     /* Jitter/flicker listrik gaya NHC (desain yang disetujui): seed
@@ -259,7 +363,24 @@ function LogoListrik({ className = "" }: { className?: string }) {
     };
     tick();
     const id = window.setInterval(tick, 90);
-    return () => window.clearInterval(id);
+    /* Benang sutra: fase lilitan berjalan terus (rAF, 60fps) — benang
+       tampak berputar mengelilingi pintu. Tulis langsung ke DOM
+       (tanpa re-render React). */
+    let raf = 0;
+    const t0 = performance.now();
+    const animateSutra = (now: number) => {
+      const t = (now - t0) / 1000;
+      SUTRA_CONFIG.forEach((cfg, idx) => {
+        const el = sutraRefs.current[idx];
+        if (el) el.setAttribute("d", buildSutraPath(cfg.sample, cfg.amp, cfg.lambda, cfg.phase0 + (2 * Math.PI * t) / cfg.period));
+      });
+      raf = requestAnimationFrame(animateSutra);
+    };
+    raf = requestAnimationFrame(animateSutra);
+    return () => {
+      window.clearInterval(id);
+      cancelAnimationFrame(raf);
+    };
   }, []);
 
   return (
@@ -320,26 +441,33 @@ function LogoListrik({ className = "" }: { className?: string }) {
             />
           ))}
         </g>
-        {/* Lapisan ALIR MENGALIR (Zan, 9 Des 2026, 23:45 WIB: "adain efek
-            alir mengalir"; batasan 23:46 WIB: "pokonya tetep aga rapih
-            gituloh jangan ramijud"): SATU segmen terang yang bersih dan
-            teratur berjalan terus di sepanjang kontur luar pintu —
-            DITAMBAHKAN di atas jitter/flicker, bukan menggantikannya.
-            Inti putih murni #ffffff (2.5px, sedikit lebih tebal dari
-            inti dasar 1.7px supaya terbaca) + glow oranye #f59000
-            (4.5px, sama seperti lapis glow dasar). pathLength 1000:
-            segmen 170, jeda 830; dashoffset dianimasikan CSS
-            (alir-mengalir, theme.css) 3,2 dtk/putaran, searah jarum
-            jam mengikuti arah path kontur. HANYA satu arus di kontur
-            luar — sengaja tidak di kontur dalam/jendela supaya logo
-            tetap rapi dan pintu tetap terbaca jelas. */}
-        <g id="lapis-alir">
-          <g style={{ filter: "drop-shadow(0 0 4px #f59000) drop-shadow(0 0 10px #b05010)" }}>
-            <path className="alir-mengalir" d={PINTU_LUAR} pathLength={1000} fill="none" stroke="#f59000" strokeWidth="4.5" strokeLinecap="round" strokeDasharray="170 830" />
-          </g>
-          <g>
-            <path className="alir-mengalir" d={PINTU_LUAR} pathLength={1000} fill="none" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="170 830" />
-          </g>
+        {/* Lapisan SERABUT BENANG SUTRA (pengganti lapis-alir — segmen
+            arus 9ed0f6e tidak terlihat karena warnanya sama dengan
+            garis dasar): 3 filamen SANGAT TIPIS yang MELILIT outline
+            pintu (offset sinusoidal tegak lurus kontur) — lebih tipis
+            dari garis dasar, offset dari garis (menyilang sisi-ke-
+            sisi), dan fase lilitannya BERJALAN TERUS via rAF sehingga
+            mata langsung melihat benang berputar mengelilingi pintu.
+            Glow SUTRA TIPIS + TERKONTROL (Zan 23:53 WIB: "jangan
+            bikin perih di mata ... harus terlihat mantep") — bukan
+            halo menyilaukan. Rapi: hanya 3 filamen, lambda/amplitudo/
+            kecepatan beda (anti pola X), pintu tetap terbaca jelas. */}
+        <g id="lapis-sutra" style={{ filter: "drop-shadow(0 0 2px rgba(255,255,255,0.45)) drop-shadow(0 0 5px rgba(245,144,0,0.30))" }}>
+          {SUTRA_CONFIG.map((cfg, idx) => (
+            <path
+              key={`sutra-${idx}`}
+              ref={(el) => {
+                sutraRefs.current[idx] = el;
+              }}
+              d={buildSutraPath(cfg.sample, cfg.amp, cfg.lambda, cfg.phase0)}
+              fill="none"
+              stroke={cfg.stroke}
+              strokeWidth={cfg.width}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              opacity={cfg.opacity}
+            />
+          ))}
         </g>
       </g>
     </svg>
