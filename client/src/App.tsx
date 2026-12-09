@@ -3340,7 +3340,10 @@ export function App() {
           aria-label="Menu utama"
           className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface)] pb-safe lg:hidden"
         >
-          <div className="grid grid-cols-5">
+          {/* grid-cols-4: 4 menu × sel sama lebar. Sebelumnya grid-cols-5
+              (sisa dari 5 menu saat menu Scan QR masih ada) sehingga kolom
+              ke-5 kosong dan keempat item condong ke kiri. */}
+          <div className="grid grid-cols-4">
             {nav.map((n) => (
               <button
                 key={n.view}
