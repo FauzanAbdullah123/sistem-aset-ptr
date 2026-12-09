@@ -1373,6 +1373,8 @@ function AssetForm({
   );
   const [foto, setFoto] = useState<{ dataBase64: string; mimeType: string } | null>(null);
   const [fotoPreview, setFotoPreview] = useState<string | null>(editing?.fotoUrl ?? null);
+  const [hapusFoto, setHapusFoto] = useState(false);
+  const [confirmHapusFoto, setConfirmHapusFoto] = useState(false);
   const [error, setError] = useState("");
   const [quickAdd, setQuickAdd] = useState<Category | null>(null);
   const [quickName, setQuickName] = useState("");
@@ -1428,7 +1430,7 @@ function AssetForm({
         foto: foto ?? undefined,
       };
       if (editing) {
-        await api.updateAsset({ token: sesiToken(), id: editing.id, ...base });
+        await api.updateAsset({ token: sesiToken(), id: editing.id, ...base, ...(hapusFoto ? { hapusFoto: true } : {}) });
         return [editing.kode];
       }
       const res = await api.createAsset({ token: sesiToken(), ...base, jumlah: Number(form.jumlah || 1) });
@@ -1457,6 +1459,9 @@ function AssetForm({
 
   async function pilihFoto(file: File | undefined) {
     if (!file) return;
+    // Foto baru menang atas perintah hapus foto sebelumnya.
+    setHapusFoto(false);
+    setConfirmHapusFoto(false);
     setFotoPreview(URL.createObjectURL(file));
     const res = await fileToBase64(file);
     setFoto({ dataBase64: res.dataBase64, mimeType: res.mimeType });
@@ -1607,6 +1612,37 @@ function AssetForm({
 
       {fotoPreview && (
         <img src={fotoPreview} alt="Pratinjau foto aset" className="mt-4 h-40 w-40 rounded-xl border border-[var(--border)] object-cover" />
+      )}
+      {editing?.fotoUrl && fotoPreview && !foto && !hapusFoto && !confirmHapusFoto && (
+        <button type="button" onClick={() => setConfirmHapusFoto(true)} className={`mt-2 flex items-center gap-2 rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-600 dark:border-red-800 ${btnOutline}`}>
+          <Trash2 size={15} /> Hapus foto
+        </button>
+      )}
+      {confirmHapusFoto && (
+        <div className="mt-2 rounded-xl bg-red-50 p-3 dark:bg-red-950">
+          <p className="text-sm font-semibold text-red-800 dark:text-red-200">
+            Hapus foto aset ini? Foto akan dihapus saat perubahan disimpan.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setFotoPreview(null);
+                setHapusFoto(true);
+                setConfirmHapusFoto(false);
+              }}
+              className={`rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white ${btnAksi}`}
+            >
+              Ya, Hapus Foto
+            </button>
+            <button type="button" onClick={() => setConfirmHapusFoto(false)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold text-[var(--text)] ${btnOutline}`}>
+              Batal
+            </button>
+          </div>
+        </div>
+      )}
+      {hapusFoto && (
+        <p className="mt-2 text-sm font-medium text-red-600 dark:text-red-400">Foto akan dihapus saat perubahan disimpan.</p>
       )}
       {form.hargaBeli !== "" && Number(form.hargaBeli) > 0 && (
         <p className="mt-3 text-sm text-[var(--dim)]">
