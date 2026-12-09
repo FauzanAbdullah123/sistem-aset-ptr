@@ -117,28 +117,6 @@ button:active {
   }
 }
 
-/* Logo garis listrik halaman login (meniru logo neon NHC): SVG line-art
-   pintu PTR, stroke emas dengan glow neon yang berkedip tidak beraturan
-   seperti listrik menyala; hover pada logo memperkuat glow (transisi
-   300ms). Mati total kalau pengguna minta reduced motion. */
-@keyframes neon-kedip {
-  0%, 100% { opacity: 1; }
-  6% { opacity: 0.55; }
-  8% { opacity: 0.95; }
-  14% { opacity: 0.6; }
-  17% { opacity: 1; }
-  29% { opacity: 0.7; }
-  31% { opacity: 1; }
-  47% { opacity: 0.5; }
-  50% { opacity: 0.98; }
-  63% { opacity: 0.75; }
-  66% { opacity: 1; }
-  82% { opacity: 0.6; }
-  85% { opacity: 1; }
-}
-.neon-kedip {
-  animation: neon-kedip 3.8s linear infinite;
-}
 /* Terang garis logo mengikuti --glow (0..1, diisi JS dari jarak kursor ke
    logo, dan 1 saat hover tepat di atas logo). SENGAJA TANPA cahaya yang
    menyebar: tidak ada drop-shadow/halo di luar garis — beda kursor jauh
@@ -151,26 +129,30 @@ button:active {
 .logo-listrik-wrap:hover .logo-listrik {
   --glow: 1;
 }
-/* Arus terang yang melaju terus di sepanjang outline logo: segmen terang
-   berputar mengikuti path (stroke-dashoffset), berulang tanpa henti —
-   "listrik kasar terus melaju". pathLength dinormalisasi 1000 di tiap
-   path, jadi segmen 110/1000 sebanding di semua kontur. Kecepatannya
-   ikut --glow: jauh = lambat (3.4 dtk), dekat = cepat (1.6 dtk). */
+/* Serabutan kecil yang berjalan maju memutar di sepanjang outline logo:
+   BANYAK segmen terang PENDEK tidak beraturan (bukan satu segmen panjang)
+   yang berlarian mengelilingi kontur terus-menerus. Pola dasharray
+   berperiode 250 (dalam pathLength 1000) sehingga dashoffset -1000 =
+   tepat 4 periode -> loop mulus tanpa lompat. Dua lapis dengan pola +
+   kecepatan berbeda supaya filamen oranye dan inti putih tidak berjalan
+   beriringan. Kecepatannya ikut --glow: jauh = lambat, dekat = cepat. */
 @keyframes arus-laju {
   to { stroke-dashoffset: -1000; }
 }
 .arus-laju {
-  stroke-dasharray: 110 890;
+  stroke-dasharray: 18 62 8 68 24 70;
   animation: arus-laju calc(3.4s - var(--glow, 0) * 1.8s) linear infinite;
 }
+.arus-laju-inti {
+  stroke-dasharray: 10 78 26 54 6 76;
+  animation: arus-laju calc(2.9s - var(--glow, 0) * 1.5s) linear infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .neon-kedip {
-    animation: none;
-  }
   .logo-listrik {
     transition: none;
   }
-  .arus-laju {
+  .arus-laju,
+  .arus-laju-inti {
     animation: none;
     opacity: 0;
   }

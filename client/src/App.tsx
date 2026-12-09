@@ -152,14 +152,14 @@ function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return 
    oranye-merah berapi keemasan). Geometri DIEKSTRAK dari logo-ptr.jpg
    secara programatik (marching squares + Douglas-Peucker) — garisnya
    mengikuti persis bentuk logo asli: kontur luar + dalam pintu, kait
-   bawah, dan 4 jendela. Dua gerakan berjalan bersamaan tanpa henti, HANYA
-   di dalam garis logo (tanpa blob glow, tanpa halo menyebar, tanpa percik
-   di luar logo): (1) arus terang yang melaju terus di sepanjang outline
-   (segmen terang berputar mengikuti path via stroke-dashoffset), (2)
-   retakan/tekstur listrik yang berdenyut (filter turbulence +
-   displacement yang dianimasikan). Dipakai hanya di halaman login (logo
-   header/sidebar dan halaman scan tetap memakai logo gambar seperti
-   semula). */
+   bawah, dan 4 jendela. Gerakan HANYA di dalam garis logo (tanpa blob
+   glow, tanpa halo menyebar, tanpa percik di luar logo): serabutan terang
+   KECIL yang tersebar dan berlarian maju memutar di sepanjang outline
+   (banyak segmen pendek tidak beraturan via stroke-dashoffset). Tekstur
+   kasar garisnya STATIS (filter turbulence + displacement dibekukan) —
+   garis TIDAK bergoyang, tidak berkedip. Dipakai hanya di halaman login
+   (logo header/sidebar dan halaman scan tetap memakai logo gambar
+   seperti semula). */
 const PINTU_LUAR = "M56.6 38.0 L172.6 38.0 L173.0 205.0 L156.0 205.1 L145.0 202.2 L132.6 194.0 L126.4 186.0 L128.0 183.6 L145.0 190.6 L153.0 191.3 L154.9 190.0 L155.0 119.3 L139.0 118.2 L74.7 119.0 L75.1 204.0 L56.0 204.5 L56.4 39.0 Z";
 const PINTU_DALAM = "M119.2 40.0 L171.3 41.0 L171.6 198.0 L170.0 203.3 L149.0 201.1 L139.0 196.2 L131.7 189.0 L147.0 193.1 L157.1 192.0 L157.6 117.0 L118.0 115.0 L117.0 47.0 L117.2 41.0 L119.0 40.0 Z";
 const JENDELA_KANAN_ATAS = "M130.4 54.0 L159.0 53.2 L159.9 70.0 L131.0 70.9 L130.2 55.0 Z";
@@ -168,10 +168,6 @@ const JENDELA_KIRI_ATAS = "M74.8 56.0 L99.0 55.6 L99.4 68.0 L75.0 68.6 L74.6 57.
 const JENDELA_KIRI_BAWAH = "M75.8 87.0 L99.0 87.4 L99.2 100.0 L75.0 100.0 L75.0 87.2 Z";
 const KONTOUR = [PINTU_LUAR, PINTU_DALAM, JENDELA_KANAN_ATAS, JENDELA_KANAN_BAWAH, JENDELA_KIRI_ATAS, JENDELA_KIRI_BAWAH];
 function LogoListrik({ className = "" }: { className?: string }) {
-  const kurangiGerak = useMemo(
-    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    [],
-  );
   const garis = (d: string) => (
     <>
       <path d={d} stroke="url(#listrik-emas)" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
@@ -195,28 +191,23 @@ function LogoListrik({ className = "" }: { className?: string }) {
           <stop offset="100%" stopColor="#F43F00" />
         </linearGradient>
         {/* Tekstur kasar/bergerigi seperti listrik menyala: noise menggeser
-            tepi stroke; baseFrequency + seed dianimasikan supaya retakan
-            merambat/berdenyut (bukan garis halus statis). */}
+            tepi stroke. SENGAJA STATIS (tidak dianimasikan): animasi
+            baseFrequency/seed dulu membuat seluruh garis ikut bergoyang;
+            sekarang posisi/bentuk garis stabil, gerakannya hanya dari
+            serabutan terang yang berlarian di sepanjang garis. */}
         <filter id="listrik-kasar" x="-25%" y="-25%" width="150%" height="150%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" seed="7" result="noise">
-            {!kurangiGerak && (
-              <>
-                <animate attributeName="baseFrequency" values="0.035;0.055;0.04;0.06;0.038;0.05;0.035" dur="2.6s" repeatCount="indefinite" />
-                <animate attributeName="seed" values="3;11;7;15;5;9;3" dur="3.1s" repeatCount="indefinite" />
-              </>
-            )}
-          </feTurbulence>
-          <feDisplacementMap in="SourceGraphic" in2="noise" scale="7" xChannelSelector="R" yChannelSelector="G" />
+          <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" seed="7" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="5" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </defs>
-      {/* Lapisan dasar + arus yang melaju: semuanya lewat filter kasar
-          supaya segmen arus mengikuti retakan yang sama. */}
+      {/* Lapisan dasar + serabutan yang berlarian: semuanya lewat filter
+          kasar (statis) supaya serabutan mengikuti retakan yang sama. */}
       <g filter="url(#listrik-kasar)">
         {KONTOUR.map((d) => garis(d))}
         {KONTOUR.map((d, i) => (
           <g key={i} style={{ opacity: `calc(0.75 + var(--glow, 0) * 0.25)` }}>
             <path d={d} className="arus-laju" pathLength={1000} stroke="#FF8C00" strokeWidth="6" opacity="0.55" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45}s` }} />
-            <path d={d} className="arus-laju" pathLength={1000} stroke="#FFFDF0" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45}s` }} />
+            <path d={d} className="arus-laju-inti" pathLength={1000} stroke="#FFFDF0" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45 - 0.7}s` }} />
           </g>
         ))}
         {/* Segmen terang kedua di tiap kontur, hanya muncul saat kursor
@@ -679,7 +670,7 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
         onMouseLeave={logoJauh}
       >
         <div ref={logoWrapRef} className="logo-listrik-wrap relative w-[240px] sm:w-[280px] lg:w-[min(72%,440px)]" title="PT Pintu Tiga Raharja">
-          <div className="neon-kedip relative">
+          <div className="relative">
             <LogoListrik className="logo-listrik h-auto w-full" />
           </div>
         </div>
