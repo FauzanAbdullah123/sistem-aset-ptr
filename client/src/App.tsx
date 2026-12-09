@@ -147,39 +147,49 @@ function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return 
   );
 }
 
-/* Logo PTR sebagai SVG line-art "listrik" (meniru logo neon NHC).
+/* Logo PTR sebagai SVG line-art "listrik" (meniru logo neon NHC dari video
+   referensi: outline TEBAL kasar/bergerigi seperti listrik menyala, warna
+   oranye-merah berapi keemasan, glow berdenyut, percikan arc kecil).
    Geometri DIEKSTRAK dari logo-ptr.jpg secara programatik (marching
-   squares + Douglas-Peucker, skrip /tmp/trace-logo.py) — bukan gambar
-   ulang dari perkiraan — sehingga garisnya mengikuti persis bentuk logo
-   asli: kontur luar + dalam pintu, kait bawah, dan 4 jendela. Stroke
-   emas, tanpa fill; gradient emas + inti pucat seperti tabung neon.
-   Dipakai hanya di halaman login (logo header/sidebar dan halaman scan
-   tetap memakai logo gambar seperti semula). Garis-garis listrik kecil
-   (percik petir mini) di sekitar outline beranimasi seperti listrik. */
+   squares + Douglas-Peucker) — garisnya mengikuti persis bentuk logo
+   asli: kontur luar + dalam pintu, kait bawah, dan 4 jendela.
+   Dua gerakan berjalan bersamaan tanpa henti: (1) arus terang yang melaju
+   terus di sepanjang outline (segmen terang berputar mengikuti path via
+   stroke-dashoffset), (2) retakan/tekstur listrik yang berdenyut (filter
+   turbulence + displacement yang dianimasikan). Dipakai hanya di halaman
+   login (logo header/sidebar dan halaman scan tetap memakai logo gambar
+   seperti semula). */
 const PINTU_LUAR = "M56.6 38.0 L172.6 38.0 L173.0 205.0 L156.0 205.1 L145.0 202.2 L132.6 194.0 L126.4 186.0 L128.0 183.6 L145.0 190.6 L153.0 191.3 L154.9 190.0 L155.0 119.3 L139.0 118.2 L74.7 119.0 L75.1 204.0 L56.0 204.5 L56.4 39.0 Z";
 const PINTU_DALAM = "M119.2 40.0 L171.3 41.0 L171.6 198.0 L170.0 203.3 L149.0 201.1 L139.0 196.2 L131.7 189.0 L147.0 193.1 L157.1 192.0 L157.6 117.0 L118.0 115.0 L117.0 47.0 L117.2 41.0 L119.0 40.0 Z";
 const JENDELA_KANAN_ATAS = "M130.4 54.0 L159.0 53.2 L159.9 70.0 L131.0 70.9 L130.2 55.0 Z";
 const JENDELA_KANAN_BAWAH = "M132.5 85.0 L159.0 85.1 L159.7 102.0 L131.0 102.5 L130.0 87.0 L132.0 85.0 Z";
 const JENDELA_KIRI_ATAS = "M74.8 56.0 L99.0 55.6 L99.4 68.0 L75.0 68.6 L74.6 57.0 Z";
 const JENDELA_KIRI_BAWAH = "M75.8 87.0 L99.0 87.4 L99.2 100.0 L75.0 100.0 L75.0 87.2 Z";
-/* Percikan listrik kecil (polyline bergerigi seperti petir mini) di
-   sekitar outline logo; koordinat dalam viewBox 230. `alir` = arus
-   mengalir (dashoffset), sisanya hanya berkedip. */
-const PERCIK: Array<{ d: string; alir: boolean; delay: string }> = [
-  { d: "M44 28 L50 19 L45 12 L53 5", alir: false, delay: "0s" },
-  { d: "M186 32 L193 23 L188 15 L196 7", alir: true, delay: "0.5s" },
+const KONTOUR = [PINTU_LUAR, PINTU_DALAM, JENDELA_KANAN_ATAS, JENDELA_KANAN_BAWAH, JENDELA_KIRI_ATAS, JENDELA_KIRI_BAWAH];
+/* Percikan listrik kecil bercabang (petir mini) di sekitar outline logo;
+   koordinat dalam viewBox 230. `cabang` = ranting pendek dari tengah
+   percik. `alir` = arus mengalir (dashoffset). */
+const PERCIK: Array<{ d: string; cabang?: string; alir: boolean; delay: string }> = [
+  { d: "M52 34 L46 26 L51 18 L45 10 L50 4", cabang: "M48 22 L42 18 L46 12", alir: false, delay: "0s" },
+  { d: "M110 30 L114 22 L108 16 L116 9", alir: false, delay: "0.7s" },
+  { d: "M186 32 L193 23 L188 15 L196 7", cabang: "M190 19 L196 14", alir: true, delay: "0.5s" },
   { d: "M183 102 L191 110 L185 118 L193 126", alir: false, delay: "1.1s" },
+  { d: "M180 152 L188 160 L182 168", cabang: "M185 156 L191 152", alir: true, delay: "0.9s" },
   { d: "M148 216 L156 222 L150 227", alir: true, delay: "0.2s" },
-  { d: "M45 128 L38 136 L44 144", alir: false, delay: "0.8s" },
   { d: "M46 216 L40 222 L47 227", alir: false, delay: "1.5s" },
-  { d: "M180 152 L188 160 L182 168", alir: true, delay: "0.9s" },
+  { d: "M45 128 L38 136 L44 144", alir: false, delay: "0.8s" },
+  { d: "M168 78 L176 84 L171 90", alir: false, delay: "1.3s" },
 ];
 function LogoListrik({ className = "" }: { className?: string }) {
+  const kurangiGerak = useMemo(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    [],
+  );
   const garis = (d: string) => (
     <>
-      <path d={d} stroke="url(#listrik-emas)" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-      {/* Inti tabung neon: garis pucat tipis di atas stroke emas. */}
-      <path d={d} stroke="#FFF3B0" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" opacity="0.75" />
+      <path d={d} stroke="url(#listrik-emas)" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+      {/* Inti tabung neon: garis putih-panas tipis di atas stroke berapi. */}
+      <path d={d} stroke="#FFFDF0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" opacity="0.9" />
     </>
   );
   return (
@@ -192,30 +202,49 @@ function LogoListrik({ className = "" }: { className?: string }) {
     >
       <defs>
         <linearGradient id="listrik-emas" x1="0" y1="0" x2="230" y2="230" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFE873" />
-          <stop offset="45%" stopColor="#FFD700" />
-          <stop offset="100%" stopColor="#FF8C00" />
+          <stop offset="0%" stopColor="#FFF6C0" />
+          <stop offset="35%" stopColor="#FFC93C" />
+          <stop offset="65%" stopColor="#FF7A00" />
+          <stop offset="100%" stopColor="#F43F00" />
         </linearGradient>
+        {/* Tekstur kasar/bergerigi seperti listrik menyala: noise menggeser
+            tepi stroke; baseFrequency + seed dianimasikan supaya retakan
+            merambat/berdenyut (bukan garis halus statis). */}
+        <filter id="listrik-kasar" x="-25%" y="-25%" width="150%" height="150%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="3" seed="7" result="noise">
+            {!kurangiGerak && (
+              <>
+                <animate attributeName="baseFrequency" values="0.035;0.055;0.04;0.06;0.038;0.05;0.035" dur="2.6s" repeatCount="indefinite" />
+                <animate attributeName="seed" values="3;11;7;15;5;9;3" dur="3.1s" repeatCount="indefinite" />
+              </>
+            )}
+          </feTurbulence>
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="7" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
       </defs>
-      {garis(PINTU_LUAR)}
-      {garis(PINTU_DALAM)}
-      {garis(JENDELA_KANAN_ATAS)}
-      {garis(JENDELA_KANAN_BAWAH)}
-      {garis(JENDELA_KIRI_ATAS)}
-      {garis(JENDELA_KIRI_BAWAH)}
-      {/* Garis listrik kecil di sekitar logo. */}
-      {PERCIK.map((p, i) => (
-        <path
-          key={i}
-          d={p.d}
-          className={p.alir ? "percik percik-alir" : "percik"}
-          style={{ animationDelay: p.delay, ...(p.alir ? { strokeDasharray: "5 4" } : {}) }}
-          stroke="#FFF6C0"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ))}
+      {/* Lapisan dasar + arus yang melaju: semuanya lewat filter kasar
+          supaya segmen arus mengikuti retakan yang sama. */}
+      <g filter="url(#listrik-kasar)">
+        {KONTOUR.map((d) => garis(d))}
+        {KONTOUR.map((d, i) => (
+          <g key={i} style={{ opacity: `calc(0.75 + var(--glow, 0) * 0.25)` }}>
+            <path d={d} className="arus-laju" pathLength={1000} stroke="#FF8C00" strokeWidth="6" opacity="0.55" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45}s` }} />
+            <path d={d} className="arus-laju" pathLength={1000} stroke="#FFFDF0" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45}s` }} />
+          </g>
+        ))}
+      </g>
+      {/* Percik listrik kecil bercabang di sekitar logo (di luar filter kasar
+          supaya garis tipisnya tidak robek). */}
+      <g style={{ opacity: "calc(0.6 + var(--glow, 0) * 0.4)" }}>
+        {PERCIK.map((p, i) => (
+          <g key={i} className="percik" style={{ animationDelay: p.delay }}>
+            <path d={p.d} stroke="#FF8C00" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.55" />
+            {p.cabang && <path d={p.cabang} stroke="#FF8C00" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" opacity="0.5" />}
+            <path d={p.d} className={p.alir ? "percik-alir" : undefined} stroke="#FFF3B0" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            {p.cabang && <path d={p.cabang} stroke="#FFF3B0" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />}
+          </g>
+        ))}
+      </g>
     </svg>
   );
 }
@@ -666,9 +695,8 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
       >
         <div ref={logoWrapRef} className="logo-listrik-wrap relative w-[240px] sm:w-[280px] lg:w-[min(72%,440px)]" title="PT Pintu Tiga Raharja">
           <div aria-hidden className="glow-kuat absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-            <div className="listrik-kedip h-80 w-80 rounded-full bg-[#f7941d]/45 blur-3xl lg:h-[32rem] lg:w-[32rem]" />
+            <div className="listrik-kedip h-80 w-80 rounded-full bg-[#ff5a00]/45 blur-3xl lg:h-[32rem] lg:w-[32rem]" />
           </div>
-          <div aria-hidden className="denyut-pelan absolute -inset-5 rounded-[2rem] border-2 border-[#FFD700]/40" />
           <div className="neon-kedip relative">
             <LogoListrik className="logo-listrik h-auto w-full" />
           </div>
