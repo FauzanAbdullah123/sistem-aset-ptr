@@ -1,10 +1,10 @@
-/* Build frontend untuk Netlify.
+/* Build frontend untuk deploy (Vercel & Netlify).
    Membundle client/ yang sama dengan versi Muse, tetapi:
-   - @hatch/space-sdk/client diganti shim lokal (API -> Netlify Function,
-     sesi cookie HttpOnly),
+   - @hatch/space-sdk/client diganti shim lokal (API -> serverless function
+     di /api, sesi cookie HttpOnly),
    - macro actionFields diganti atribut form manual yang setara,
    - tidak ada environment variable / kunci apa pun yang disuntikkan ke
-     bundle client (service_role key hanya ada di Netlify Function). */
+     bundle client (service_role key hanya ada di serverless function). */
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -26,7 +26,7 @@ const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 
 
 /* --- CSS: Tailwind v4 lewat PostCSS --- */
 let cssSource = await readFile(join(clientDir, "src", "theme.css"), "utf8");
-/* Resolusi paket dari deploy/node_modules (di Netlify tidak ada
+/* Resolusi paket dari deploy/node_modules (di Vercel/Netlify tidak ada
    node_modules di root), dan arahkan pemindaian kelas ke client/src. */
 cssSource = cssSource
   .replace(
@@ -47,8 +47,8 @@ const cssName = `app-${hash(cssResult.css)}.css`;
 await writeFile(join(assetsDir, cssName), cssResult.css);
 
 /* --- JS: esbuild --- */
-const netlifyShims = {
-  name: "netlify-shims",
+const deployShims = {
+  name: "deploy-shims",
   setup(build) {
     build.onResolve({ filter: /^@hatch\/space-sdk\/client$/ }, () => ({
       path: join(deployDir, "shims", "space-sdk-client.ts"),
@@ -90,7 +90,7 @@ const jsResult = await esbuild.build({
   assetNames: "[name]-[hash]",
   publicPath: "/assets/",
   define: { "process.env.NODE_ENV": '"production"' },
-  plugins: [netlifyShims],
+  plugins: [deployShims],
   metafile: true,
   logLevel: "info",
 });
@@ -142,4 +142,4 @@ const html = `<!doctype html>
 </html>
 `;
 await writeFile(join(outDir, "index.html"), html);
-console.log(`Build Netlify selesai: dist/index.html, assets/${jsName}, assets/${cssName}`);
+console.log(`Build deploy selesai: dist/index.html, assets/${jsName}, assets/${cssName}`);

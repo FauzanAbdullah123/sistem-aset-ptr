@@ -2578,7 +2578,7 @@ function ScanPublikPage({ id, onBukaDetail, onKeDaftar }: {
     let hidup = true;
     setStatus("memuat");
     /* getAsetPublik belum ada di tipe Actions demo, jadi dipanggil lewat
-       cast — runtime-nya proxy generik ke Netlify Function. */
+       cast — runtime-nya proxy generik ke serverless function. */
     (api as unknown as { getAsetPublik: (args: { id: number }) => Promise<{ asset: Asset | null }> })
       .getAsetPublik({ id })
       .then((res) => {

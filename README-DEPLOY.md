@@ -152,3 +152,68 @@ aplikasi). File hasil berisi hash password: jangan di-commit
   Referrer-Policy, Permissions-Policy, HSTS; HTTPS dari Netlify.
 - Rate limit login/daftar: 10 kegagalan per 15 menit per
   email/IP, lalu ditahan.
+
+## Migrasi ke Vercel (10 Des 2026 — branch `vercel`)
+
+Alasan: kredit deploy Netlify hampir habis (29,1 dari 300; satu deploy
+produksi = 15 kredit). Vercel Hobby gratis tanpa sistem kredit —
+100 deploy/hari. Yang dipindah SEMUANYA (frontend + backend); situs
+Netlify tetap hidup sebagai fallback supaya QR lama
+(`enterprise-ptr.netlify.app/scan/<id>`) tetap jalan.
+
+| Bagian | Lokasi |
+| --- | --- |
+| Konfigurasi Vercel + security headers | `deploy/vercel.json` |
+| API server (Vercel Serverless Function) | `deploy/api/index.js` |
+| API server (Netlify Function, fallback) | `deploy/netlify/functions/api.mjs` |
+
+`deploy/api/index.js` adalah port 1:1 dari Netlify Function — seluruh
+logika, validasi, auth, dan keamanan sama; yang berubah hanya adaptor
+req/res, sumber IP (`x-real-ip`), dan origin check (origin Vercel
+otomatis lolos karena same-origin; `enterprise-ptr.netlify.app` tetap
+diizinkan selama transisi; tambahan via env `ALLOWED_ORIGINS`).
+Client memanggil `/api` di kedua platform — di Netlify, `netlify.toml`
+mem-proxy `/api` ke `/.netlify/functions/api`.
+
+### Import ke Vercel (dashboard)
+
+1. **Add New > Project**, import repo `FauzanAbdullah123/sistem-aset-ptr`,
+   pilih branch `vercel` (jangan `main` dulu — `main` masih Netlify).
+2. Pengaturan (isi manual, jangan biarkan auto-detect menebak):
+   - **Root Directory:** `deploy`
+   - **Framework Preset:** Other (build-nya esbuild via `node build.mjs`,
+     BUKAN Vite — jangan pilih Vite)
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+   - **Install Command:** `npm install` (default)
+   - **Node.js Version:** 22 (atau biarkan default; `engines >= 20`)
+3. **Environment Variables** (isi nilainya dari Supabase + situs Netlify
+   yang sedang live — JANGAN tulis nilai di repo/chat):
+
+   | Nama | Nilai |
+   | --- | --- |
+   | `SUPABASE_URL` | Project URL Supabase (sama seperti di Netlify) |
+   | `SUPABASE_SERVICE_ROLE_KEY` | service_role key (sama seperti di Netlify) |
+   | `ALLOW_REGISTRATION` | `true` (sama seperti Netlify saat ini; tutup lagi setelah admin GA terdaftar) |
+   | `ALLOWED_ORIGINS` | (opsional, kosongkan dulu) |
+
+4. **Deploy.** Vercel memberi subdomain gratis `*.vercel.app` dengan
+   HTTPS otomatis. Cek: login, dashboard, tambah aset, scan `/scan/<id>`,
+   favicon transparan (`/favicon-v2.png`).
+
+### Batasan Vercel yang perlu diketahui
+
+- **Body request maks 4,5 MB** (limit platform Vercel) — lebih kecil dari
+  batas 12,5 MB di kode. Foto aset di-compress client? Belum: foto sampai
+  ~3 MB (base64 ~4 MB) masih aman; foto 8 MB (batas lama) akan ditolak
+  platform sebelum sampai ke function. Kalau admin GA mengeluh foto besar
+  gagal upload, solusinya: kompres foto di client sebelum kirim, atau
+  upload langsung ke Supabase Storage.
+- **Durasi function maks 60 detik** (Hobby). Aksi `createAsset` dengan
+  jumlah besar (maks 100) melakukan ratusan query berurutan ke Supabase
+  Singapore — sudah lambat di Netlify juga; jangan isi jumlah terlalu
+  besar sekaligus.
+- **Hobby hanya untuk proyek personal/non-komersial.** Sistem ini
+  portofolio untuk PT Pintu Tiga Raharja — abu-abu secara lisensi;
+  kalau nanti dipakai operasional perusahaan sungguhan, pertimbangkan
+  Pro ($20/bulan) atau hosting lain.

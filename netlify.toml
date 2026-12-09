@@ -12,6 +12,15 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# API di /api (satu URL client untuk Vercel & Netlify): di Netlify di-proxy
+# ke Netlify Function supaya build yang sama jalan di kedua platform.
+# Harus SEBELUM aturan SPA di bawah (redirect diproses urut, yang pertama
+# cocok yang menang). POST, header, dan cookie diteruskan apa adanya.
+[[redirects]]
+  from = "/api"
+  to = "/.netlify/functions/api"
+  status = 200
+
 # SPA fallback: semua rute halaman dilayani index.html.
 # File statis dan Netlify Functions tetap didahulukan (force = false).
 [[redirects]]

@@ -1,7 +1,9 @@
-/* Pengganti @hatch/space-sdk/client untuk build Netlify.
-   Di Muse, aksi server dijalankan runtime Muse; di Netlify, aksi yang
-   sama dijalankan Netlify Function di /.netlify/functions/api.
-   Sesi login di Netlify memakai cookie HttpOnly yang diterbitkan function,
+/* Pengganti @hatch/space-sdk/client untuk build deploy (Vercel & Netlify).
+   Di Muse, aksi server dijalankan runtime Muse; di deploy, aksi yang sama
+   dijalankan serverless function di /api — di Vercel itu file
+   deploy/api/index.js, di Netlify di-proxy netlify.toml dari /api ke
+   /.netlify/functions/api (jadi satu URL client berlaku di kedua platform).
+   Sesi login memakai cookie HttpOnly yang diterbitkan function,
    jadi token asli tidak pernah disimpan di localStorage / terbaca JS. */
 import { QueryClient } from "@tanstack/react-query";
 
@@ -35,7 +37,7 @@ export function createActionClient(): Record<string, ActionFn> {
         return async (args: Record<string, unknown> = {}) => {
           let res: Response;
           try {
-            res = await fetch("/.netlify/functions/api", {
+            res = await fetch("/api", {
               method: "POST",
               credentials: "same-origin",
               headers: {

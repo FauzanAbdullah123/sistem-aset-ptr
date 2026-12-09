@@ -1,7 +1,8 @@
-/* Atribut input form untuk build Netlify.
+/* Atribut input form untuk build deploy.
    Di Muse nilai ini dihasilkan macro actionFields dari skema server;
    di sini ditulis manual mengikuti batas yang sama persis dengan
-   validasi di Netlify Function (deploy/netlify/functions/api.mjs). */
+   validasi di serverless function (deploy/api/index.js dan
+   deploy/netlify/functions/api.mjs). */
 const teks = (maxLength: number) => ({ maxLength, required: true });
 const teksOpsional = (maxLength: number) => ({ maxLength });
 const angka = (min: number, max: number) => ({ min, max, required: true });
