@@ -149,16 +149,17 @@ function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return 
 
 /* Logo PTR sebagai SVG line-art "listrik" (meniru logo neon NHC dari video
    referensi: outline TEBAL kasar/bergerigi seperti listrik menyala, warna
-   oranye-merah berapi keemasan, glow berdenyut, percikan arc kecil).
-   Geometri DIEKSTRAK dari logo-ptr.jpg secara programatik (marching
-   squares + Douglas-Peucker) — garisnya mengikuti persis bentuk logo
-   asli: kontur luar + dalam pintu, kait bawah, dan 4 jendela.
-   Dua gerakan berjalan bersamaan tanpa henti: (1) arus terang yang melaju
-   terus di sepanjang outline (segmen terang berputar mengikuti path via
-   stroke-dashoffset), (2) retakan/tekstur listrik yang berdenyut (filter
-   turbulence + displacement yang dianimasikan). Dipakai hanya di halaman
-   login (logo header/sidebar dan halaman scan tetap memakai logo gambar
-   seperti semula). */
+   oranye-merah berapi keemasan). Geometri DIEKSTRAK dari logo-ptr.jpg
+   secara programatik (marching squares + Douglas-Peucker) — garisnya
+   mengikuti persis bentuk logo asli: kontur luar + dalam pintu, kait
+   bawah, dan 4 jendela. Dua gerakan berjalan bersamaan tanpa henti, HANYA
+   di dalam garis logo (tanpa blob glow, tanpa halo menyebar, tanpa percik
+   di luar logo): (1) arus terang yang melaju terus di sepanjang outline
+   (segmen terang berputar mengikuti path via stroke-dashoffset), (2)
+   retakan/tekstur listrik yang berdenyut (filter turbulence +
+   displacement yang dianimasikan). Dipakai hanya di halaman login (logo
+   header/sidebar dan halaman scan tetap memakai logo gambar seperti
+   semula). */
 const PINTU_LUAR = "M56.6 38.0 L172.6 38.0 L173.0 205.0 L156.0 205.1 L145.0 202.2 L132.6 194.0 L126.4 186.0 L128.0 183.6 L145.0 190.6 L153.0 191.3 L154.9 190.0 L155.0 119.3 L139.0 118.2 L74.7 119.0 L75.1 204.0 L56.0 204.5 L56.4 39.0 Z";
 const PINTU_DALAM = "M119.2 40.0 L171.3 41.0 L171.6 198.0 L170.0 203.3 L149.0 201.1 L139.0 196.2 L131.7 189.0 L147.0 193.1 L157.1 192.0 L157.6 117.0 L118.0 115.0 L117.0 47.0 L117.2 41.0 L119.0 40.0 Z";
 const JENDELA_KANAN_ATAS = "M130.4 54.0 L159.0 53.2 L159.9 70.0 L131.0 70.9 L130.2 55.0 Z";
@@ -166,20 +167,6 @@ const JENDELA_KANAN_BAWAH = "M132.5 85.0 L159.0 85.1 L159.7 102.0 L131.0 102.5 L
 const JENDELA_KIRI_ATAS = "M74.8 56.0 L99.0 55.6 L99.4 68.0 L75.0 68.6 L74.6 57.0 Z";
 const JENDELA_KIRI_BAWAH = "M75.8 87.0 L99.0 87.4 L99.2 100.0 L75.0 100.0 L75.0 87.2 Z";
 const KONTOUR = [PINTU_LUAR, PINTU_DALAM, JENDELA_KANAN_ATAS, JENDELA_KANAN_BAWAH, JENDELA_KIRI_ATAS, JENDELA_KIRI_BAWAH];
-/* Percikan listrik kecil bercabang (petir mini) di sekitar outline logo;
-   koordinat dalam viewBox 230. `cabang` = ranting pendek dari tengah
-   percik. `alir` = arus mengalir (dashoffset). */
-const PERCIK: Array<{ d: string; cabang?: string; alir: boolean; delay: string }> = [
-  { d: "M52 34 L46 26 L51 18 L45 10 L50 4", cabang: "M48 22 L42 18 L46 12", alir: false, delay: "0s" },
-  { d: "M110 30 L114 22 L108 16 L116 9", alir: false, delay: "0.7s" },
-  { d: "M186 32 L193 23 L188 15 L196 7", cabang: "M190 19 L196 14", alir: true, delay: "0.5s" },
-  { d: "M183 102 L191 110 L185 118 L193 126", alir: false, delay: "1.1s" },
-  { d: "M180 152 L188 160 L182 168", cabang: "M185 156 L191 152", alir: true, delay: "0.9s" },
-  { d: "M148 216 L156 222 L150 227", alir: true, delay: "0.2s" },
-  { d: "M46 216 L40 222 L47 227", alir: false, delay: "1.5s" },
-  { d: "M45 128 L38 136 L44 144", alir: false, delay: "0.8s" },
-  { d: "M168 78 L176 84 L171 90", alir: false, delay: "1.3s" },
-];
 function LogoListrik({ className = "" }: { className?: string }) {
   const kurangiGerak = useMemo(
     () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -232,16 +219,12 @@ function LogoListrik({ className = "" }: { className?: string }) {
             <path d={d} className="arus-laju" pathLength={1000} stroke="#FFFDF0" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45}s` }} />
           </g>
         ))}
-      </g>
-      {/* Percik listrik kecil bercabang di sekitar logo (di luar filter kasar
-          supaya garis tipisnya tidak robek). */}
-      <g style={{ opacity: "calc(0.6 + var(--glow, 0) * 0.4)" }}>
-        {PERCIK.map((p, i) => (
-          <g key={i} className="percik" style={{ animationDelay: p.delay }}>
-            <path d={p.d} stroke="#FF8C00" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.55" />
-            {p.cabang && <path d={p.cabang} stroke="#FF8C00" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" opacity="0.5" />}
-            <path d={p.d} className={p.alir ? "percik-alir" : undefined} stroke="#FFF3B0" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            {p.cabang && <path d={p.cabang} stroke="#FFF3B0" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />}
+        {/* Segmen terang kedua di tiap kontur, hanya muncul saat kursor
+            dekat (--glow > 0): garis terlihat lebih "hidup" saat didekati,
+            tanpa cahaya yang menyebar ke luar. */}
+        {KONTOUR.map((d, i) => (
+          <g key={`dekat-${i}`} style={{ opacity: "var(--glow, 0)" }}>
+            <path d={d} className="arus-laju" pathLength={1000} stroke="#FFFDF0" strokeWidth="3" opacity="0.9" strokeLinecap="round" strokeLinejoin="round" style={{ animationDelay: `${-i * 0.45 - 1.2}s` }} />
           </g>
         ))}
       </g>
@@ -661,13 +644,15 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
     "mt-1 min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5 text-[var(--text)] outline-none focus:border-[var(--accent)]";
   const labelCls = "mt-4 block text-sm font-semibold text-[var(--text)]";
 
-  /* Glow proximity logo login (meniru NHC: didekati kursor langsung lebih
-     nyala): intensitas glow dihitung kontinu dari jarak kursor ke tengah
-     logo dan ditulis ke CSS var --glow di panel brand (0 = jauh, 1 =
-     tepat di logo). Zona proximity selebar panel brand, transisi cepat
-     120ms supaya terasa "langsung" nyala; tanpa re-render React (tulis
-     langsung ke style). Hover tepat di atas logo tetap memberi --glow: 1
-     lewat CSS (.logo-listrik-wrap:hover). */
+  /* Terang garis logo login mengikuti jarak kursor (meniru NHC: didekati
+     kursor langsung lebih nyala): intensitas dihitung kontinu dari jarak
+     kursor ke tengah logo dan ditulis ke CSS var --glow di panel brand
+     (0 = jauh, 1 = tepat di logo). Bedanya HANYA lewat garisnya (terang
+     garis + kecepatan arus), tanpa cahaya yang menyebar. Zona proximity
+     selebar panel brand, transisi cepat 120ms supaya terasa "langsung"
+     nyala; tanpa re-render React (tulis langsung ke style). Hover tepat
+     di atas logo tetap memberi --glow: 1 lewat CSS
+     (.logo-listrik-wrap:hover). */
   const logoWrapRef = useRef<HTMLDivElement | null>(null);
   function logoDekat(e: { currentTarget: HTMLDivElement; clientX: number; clientY: number }) {
     const el = logoWrapRef.current;
@@ -694,9 +679,6 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
         onMouseLeave={logoJauh}
       >
         <div ref={logoWrapRef} className="logo-listrik-wrap relative w-[240px] sm:w-[280px] lg:w-[min(72%,440px)]" title="PT Pintu Tiga Raharja">
-          <div aria-hidden className="glow-kuat absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-            <div className="listrik-kedip h-80 w-80 rounded-full bg-[#ff5a00]/45 blur-3xl lg:h-[32rem] lg:w-[32rem]" />
-          </div>
           <div className="neon-kedip relative">
             <LogoListrik className="logo-listrik h-auto w-full" />
           </div>
