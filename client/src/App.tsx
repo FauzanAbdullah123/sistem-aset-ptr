@@ -157,9 +157,13 @@ function LogoPtr({ className = "h-14 w-14" }: { className?: string }) {  return 
    seed turbulence diacak tiap ~90 ms (garis digambar ulang, layout
    tetap), opasitas inti/petir/glow berfluktuasi acak dengan sesekali
    frame redup (kedip listrik), 8 garis retak tipis muncul-hilang acak.
-   TANPA arus berjalan (dashoffset), tanpa denyut lambat, tanpa pola X,
+   TANPA denyut lambat, tanpa pola X,
    tanpa blob glow/halo, tanpa percik di luar logo, tanpa merah/kuning/
-   biru. Geometri DIEKSTRAK dari logo-ptr.jpg secara programatik
+   biru. TAMBAHAN (Zan, 9 Des 2026, 23:45 WIB: "adain efek alir
+   mengalir"): satu segmen terang BERJALAN TERUS di sepanjang kontur
+   pintu besar (lapis-alir di bawah) — inti putih #ffffff + glow oranye
+   #f59000, dashoffset dianimasikan CSS (alir-mengalir, theme.css),
+   DITAMBAHKAN di atas jitter/flicker, bukan menggantikannya.
    (marching squares + Douglas-Peucker): kontur luar + dalam pintu,
    kait bawah, dan 4 jendela. Dipakai hanya di halaman login. */
 const PINTU_LUAR = "M56.6 38.0 L172.6 38.0 L173.0 205.0 L156.0 205.1 L145.0 202.2 L132.6 194.0 L126.4 186.0 L128.0 183.6 L145.0 190.6 L153.0 191.3 L154.9 190.0 L155.0 119.3 L139.0 118.2 L74.7 119.0 L75.1 204.0 L56.0 204.5 L56.4 39.0 Z";
@@ -315,6 +319,27 @@ function LogoListrik({ className = "" }: { className?: string }) {
               opacity="0"
             />
           ))}
+        </g>
+        {/* Lapisan ALIR MENGALIR (Zan, 9 Des 2026, 23:45 WIB: "adain efek
+            alir mengalir"; batasan 23:46 WIB: "pokonya tetep aga rapih
+            gituloh jangan ramijud"): SATU segmen terang yang bersih dan
+            teratur berjalan terus di sepanjang kontur luar pintu —
+            DITAMBAHKAN di atas jitter/flicker, bukan menggantikannya.
+            Inti putih murni #ffffff (2.5px, sedikit lebih tebal dari
+            inti dasar 1.7px supaya terbaca) + glow oranye #f59000
+            (4.5px, sama seperti lapis glow dasar). pathLength 1000:
+            segmen 170, jeda 830; dashoffset dianimasikan CSS
+            (alir-mengalir, theme.css) 3,2 dtk/putaran, searah jarum
+            jam mengikuti arah path kontur. HANYA satu arus di kontur
+            luar — sengaja tidak di kontur dalam/jendela supaya logo
+            tetap rapi dan pintu tetap terbaca jelas. */}
+        <g id="lapis-alir">
+          <g style={{ filter: "drop-shadow(0 0 4px #f59000) drop-shadow(0 0 10px #b05010)" }}>
+            <path className="alir-mengalir" d={PINTU_LUAR} pathLength={1000} fill="none" stroke="#f59000" strokeWidth="4.5" strokeLinecap="round" strokeDasharray="170 830" />
+          </g>
+          <g>
+            <path className="alir-mengalir" d={PINTU_LUAR} pathLength={1000} fill="none" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="170 830" />
+          </g>
         </g>
       </g>
     </svg>

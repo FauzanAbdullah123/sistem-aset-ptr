@@ -119,6 +119,22 @@ button:active {
 
 /* Logo login listrik gaya NHC: animasinya DIATUR JS (setInterval di
    LogoListrik, App.tsx) — seed turbulence + opasitas lapis + retak
-   diacak tiap 90 ms. Tidak ada CSS animation di sini: arus berjalan
-   (dashoffset) dan efek proximity --glow sudah dihapus bersama treatment
-   lama (desain yang disetujui Zan, 9 Des 2026, 23:37 WIB). */
+   diacak tiap 90 ms. Efek ALIR MENGALIR (Zan, 9 Des 2026, 23:45 WIB)
+   dianimasikan CSS di bawah: satu segmen terang (dash 170 dari
+   pathLength 1000) berjalan terus searah jarum jam di kontur luar
+   pintu, 3,2 dtk/putaran — tenang dan rapi, sesuai batasan Zan
+   23:46 WIB ("pokonya tetep aga rapih gituloh jangan ramijud"):
+   SATU arus saja, lebar segmen wajar, kecepatan tenang. Mati total
+   kalau pengguna minta reduced motion. */
+@keyframes alir-mengalir {
+  from { stroke-dashoffset: 1000; }
+  to { stroke-dashoffset: 0; }
+}
+.alir-mengalir {
+  animation: alir-mengalir 3.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .alir-mengalir {
+    animation: none;
+  }
+}
