@@ -21,7 +21,19 @@ begin
   end if;
 end $$;
 
--- 2) Kategori master_items mengikuti nama baru
+-- 2) Kategori master_items mengikuti nama baru.
+--    WAJIB dulu: CHECK lama (dari migrasi awal) hanya mengizinkan
+--    ('jenis','nama_aset','lokasi','sub_lokasi','ruangan','pengguna') —
+--    nilai baru 'divisi' ditolak (ERROR 23514) kalau constraint tidak diperbarui.
+do $$
+begin
+  if exists (select 1 from pg_constraint where conname = 'master_items_category_check') then
+    alter table public.master_items drop constraint master_items_category_check;
+  end if;
+end $$;
+alter table public.master_items
+  add constraint master_items_category_check
+  check (category in ('jenis','nama_aset','divisi','lokasi','ruangan','pengguna'));
 update public.master_items set category = 'divisi' where category = 'lokasi';
 update public.master_items set category = 'lokasi' where category = 'sub_lokasi';
 
