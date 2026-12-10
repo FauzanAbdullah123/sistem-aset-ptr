@@ -269,6 +269,25 @@ const passwordKuat = z
   .max(100)
   .regex(/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s])/, PESAN_PASSWORD);
 
+/* Validasi servis kendaraan (tabel servis_kendaraan, migrasi
+   202612100002). km/qty boleh desimal; harga/total bilangan bulat. */
+const servisFields = {
+  kendaraanId: z.number().int().positive().nullable().optional(),
+  nomorPolisi: z.string().trim().min(1, "Nomor polisi wajib diisi").max(20),
+  divisi: z.string().trim().max(80).optional(),
+  tanggal: tanggalOpsional,
+  kmAwal: z.number().min(0).max(99999999).nullable().optional(),
+  kmAkhir: z.number().min(0).max(99999999).nullable().optional(),
+  jenisService: z.string().trim().max(120).optional(),
+  item: z.string().trim().max(200).optional(),
+  qty: z.number().min(0).max(999999).nullable().optional(),
+  satuan: z.string().trim().max(20).optional(),
+  hargaSatuan: z.number().int().min(0).max(999999999999).nullable().optional(),
+  total: z.number().int().min(0).max(999999999999).nullable().optional(),
+  pic: z.string().trim().max(80).optional(),
+  remark: z.string().trim().max(500).optional(),
+};
+
 const schemas = {
   register: z.object({
     nama: z.string().trim().min(2, "Nama lengkap wajib diisi").max(80),
@@ -559,25 +578,6 @@ function kendaraanRow(args) {
     catatan: args.catatan || null,
   };
 }
-
-/* Validasi servis kendaraan (tabel servis_kendaraan, migrasi
-   202612100002). km/qty boleh desimal; harga/total bilangan bulat. */
-const servisFields = {
-  kendaraanId: z.number().int().positive().nullable().optional(),
-  nomorPolisi: z.string().trim().min(1, "Nomor polisi wajib diisi").max(20),
-  divisi: z.string().trim().max(80).optional(),
-  tanggal: tanggalOpsional,
-  kmAwal: z.number().min(0).max(99999999).nullable().optional(),
-  kmAkhir: z.number().min(0).max(99999999).nullable().optional(),
-  jenisService: z.string().trim().max(120).optional(),
-  item: z.string().trim().max(200).optional(),
-  qty: z.number().min(0).max(999999).nullable().optional(),
-  satuan: z.string().trim().max(20).optional(),
-  hargaSatuan: z.number().int().min(0).max(999999999999).nullable().optional(),
-  total: z.number().int().min(0).max(999999999999).nullable().optional(),
-  pic: z.string().trim().max(80).optional(),
-  remark: z.string().trim().max(500).optional(),
-};
 
 /* Pemetaan baris servis (snake_case DB -> camelCase client). */
 function mapServis(r) {
