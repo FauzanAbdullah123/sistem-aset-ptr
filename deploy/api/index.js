@@ -212,6 +212,7 @@ const assetFields = {
   grup: z.string().trim().min(1, "Group wajib diisi").max(80),
   jenis: z.string().trim().min(1, "Jenis wajib dipilih").max(80),
   nama: z.string().trim().min(1, "Nama aset wajib dipilih").max(120),
+  spesifikasi: z.string().trim().max(500).optional(),
   lokasi: z.string().trim().min(1, "Lokasi wajib dipilih").max(120),
   subLokasi: z.string().trim().max(80).optional(),
   ruangan: z.string().trim().max(80).optional(),
@@ -219,6 +220,7 @@ const assetFields = {
   hargaBeli: z.number().int().min(0).max(999999999999),
   hargaPasar: z.number().int().min(0).max(999999999999).nullable().optional(),
   tanggalMasuk: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal masuk tidak valid"),
+  tahunPerolehan: z.number().int().min(1950).max(2100).nullable().optional(),
   keterangan: z.string().trim().min(1).max(40),
   status: z.string().trim().min(1).max(40),
   catatan: z.string().trim().max(500).optional(),
@@ -226,6 +228,32 @@ const assetFields = {
 const fotoInput = z
   .object({ dataBase64: z.string().min(1).max(12_000_000), mimeType: z.string().min(1).max(60) })
   .optional();
+
+/* Validasi kendaraan (port dari demo artifact; batas sama dengan kolom
+   tabel kendaraan di migrasi 202612100001). */
+const tanggalOpsional = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal tidak valid")
+  .nullable()
+  .optional();
+const kendaraanFields = {
+  pic: z.string().trim().max(80).optional(),
+  nomorPolisi: z.string().trim().min(1, "Nomor polisi wajib diisi").max(20),
+  merk: z.string().trim().min(1, "Merk wajib diisi").max(80),
+  jenisKendaraan: z.string().trim().min(1, "Jenis kendaraan wajib diisi").max(80),
+  tahun: z.number().int().min(1950).max(2100).nullable().optional(),
+  noRangka: z.string().trim().max(40).optional(),
+  noMesin: z.string().trim().max(40).optional(),
+  noBpkb: z.string().trim().max(40).optional(),
+  tglPerpanjangStnk: tanggalOpsional,
+  tglPajak: tanggalOpsional,
+  noKir: z.string().trim().max(40).optional(),
+  tglKir: tanggalOpsional,
+  kondisi: z.string().trim().min(1, "Kondisi wajib diisi").max(80),
+  tanggalBeli: tanggalOpsional,
+  harga: z.number().int().min(0).max(999999999999).nullable().optional(),
+  catatan: z.string().trim().max(500).optional(),
+};
 /* Token di argumen hanya penanda dari client; sesi asli dari cookie. */
 const tokenField = z.string().max(200).optional();
 
@@ -277,6 +305,13 @@ const schemas = {
     token: tokenField,
     ids: z.array(z.number().int().positive()).min(1, "Pilih minimal satu aset").max(500),
   }),
+  createKendaraan: z.object({ token: tokenField, ...kendaraanFields }),
+  updateKendaraan: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    ...kendaraanFields,
+  }),
+  deleteKendaraan: z.object({ token: tokenField, id: z.number().int().positive() }),
   addMaster: z.object({
     token: tokenField,
     category: categoryEnum,
@@ -440,6 +475,7 @@ async function mapAsset(r) {
     grup: r.grup,
     jenis: r.jenis,
     nama: r.nama,
+    spesifikasi: r.spesifikasi,
     lokasi: r.lokasi,
     subLokasi: r.sub_lokasi,
     ruangan: r.ruangan,
@@ -447,6 +483,7 @@ async function mapAsset(r) {
     hargaBeli: Number(r.harga_beli),
     hargaPasar: r.harga_pasar == null ? null : Number(r.harga_pasar),
     tanggalMasuk: r.tanggal_masuk,
+    tahunPerolehan: r.tahun_perolehan == null ? null : Number(r.tahun_perolehan),
     keterangan: r.keterangan,
     status: r.status,
     catatan: r.catatan,
@@ -458,11 +495,56 @@ async function mapAsset(r) {
   };
 }
 
+/* Pemetaan baris kendaraan (snake_case DB -> camelCase client). */
+function mapKendaraan(r) {
+  return {
+    id: r.id,
+    pic: r.pic,
+    nomorPolisi: r.nomor_polisi,
+    merk: r.merk,
+    jenisKendaraan: r.jenis_kendaraan,
+    tahun: r.tahun == null ? null : Number(r.tahun),
+    noRangka: r.no_rangka,
+    noMesin: r.no_mesin,
+    noBpkb: r.no_bpkb,
+    tglPerpanjangStnk: r.tgl_perpanjang_stnk,
+    tglPajak: r.tgl_pajak,
+    noKir: r.no_kir,
+    tglKir: r.tgl_kir,
+    kondisi: r.kondisi,
+    tanggalBeli: r.tanggal_beli,
+    harga: r.harga == null ? null : Number(r.harga),
+    catatan: r.catatan,
+  };
+}
+
+function kendaraanRow(args) {
+  return {
+    pic: args.pic || null,
+    nomor_polisi: args.nomorPolisi,
+    merk: args.merk,
+    jenis_kendaraan: args.jenisKendaraan,
+    tahun: args.tahun ?? null,
+    no_rangka: args.noRangka || null,
+    no_mesin: args.noMesin || null,
+    no_bpkb: args.noBpkb || null,
+    tgl_perpanjang_stnk: args.tglPerpanjangStnk || null,
+    tgl_pajak: args.tglPajak || null,
+    no_kir: args.noKir || null,
+    tgl_kir: args.tglKir || null,
+    kondisi: args.kondisi,
+    tanggal_beli: args.tanggalBeli || null,
+    harga: args.harga ?? null,
+    catatan: args.catatan || null,
+  };
+}
+
 function assetRow(args, extra = {}) {
   return {
     grup: GRUP_TETAP,
     jenis: args.jenis,
     nama: args.nama,
+    spesifikasi: args.spesifikasi || null,
     lokasi: args.lokasi,
     sub_lokasi: args.subLokasi || null,
     ruangan: args.ruangan || null,
@@ -470,6 +552,8 @@ function assetRow(args, extra = {}) {
     harga_beli: args.hargaBeli,
     harga_pasar: args.hargaPasar ?? null,
     tanggal_masuk: args.tanggalMasuk,
+    /* Kosong = ikut tahun tanggal masuk (semantik demo artifact). */
+    tahun_perolehan: args.tahunPerolehan ?? Number(args.tanggalMasuk.slice(0, 4)),
     keterangan: args.keterangan,
     status: args.status,
     catatan: args.catatan || null,
@@ -560,9 +644,10 @@ const actions = {
     /* Query master dan aset tidak saling tergantung, jadi dijalankan
        paralel (satu round-trip hemat saat Function di US dan
        Supabase di Singapore). Signed URL foto sudah paralel di bawah. */
-    const [masters, rows] = await Promise.all([
+    const [masters, rows, kendaraanRows] = await Promise.all([
       db("master_items?select=*&order=category.asc,name.asc"),
       db("assets?select=*&order=id.desc"),
+      db("kendaraan?select=*&order=nomor_polisi.asc"),
     ]);
     const assets = await Promise.all((rows || []).map(mapAsset));
     const list = rows || [];
@@ -577,6 +662,7 @@ const actions = {
           harga: m.harga == null ? null : Number(m.harga),
         })),
         assets,
+        kendaraan: (kendaraanRows || []).map(mapKendaraan),
         stats: {
           totalUnit: list.length,
           totalHargaBeli: list.reduce((s, r) => s + Number(r.harga_beli), 0),
@@ -588,6 +674,7 @@ const actions = {
           terjual: list.filter((r) => r.status === "TERJUAL").length,
           totalHargaJual: list.reduce((s, r) => s + Number(r.harga_jual ?? 0), 0),
           rusakSiapJual: list.filter((r) => r.keterangan.includes("RUSAK") && r.status !== "TERJUAL").length,
+          jumlahKendaraan: (kendaraanRows || []).length,
         },
       },
     };
@@ -693,6 +780,38 @@ const actions = {
       await Promise.all(existing.map((r) => hapusFotoStorage(r.foto_key)));
     }
     return { result: { dihapus: existing.length } };
+  },
+
+  async createKendaraan(ctx, args) {
+    await requireSession(ctx.event);
+    const dup = await db(`kendaraan?nomor_polisi=eq.${q(args.nomorPolisi)}&select=id&limit=1`);
+    if (dup && dup.length > 0) throw new UserError(`Nomor polisi ${args.nomorPolisi} sudah terdaftar`);
+    const inserted = await db("kendaraan", {
+      method: "POST",
+      body: kendaraanRow(args),
+      headers: { prefer: "return=representation" },
+    });
+    return { result: { id: inserted?.[0]?.id ?? 0 } };
+  },
+
+  async updateKendaraan(ctx, args) {
+    await requireSession(ctx.event);
+    const dup = await db(`kendaraan?nomor_polisi=eq.${q(args.nomorPolisi)}&select=id`);
+    if ((dup || []).some((d) => d.id !== args.id)) {
+      throw new UserError(`Nomor polisi ${args.nomorPolisi} sudah terdaftar`);
+    }
+    await db(`kendaraan?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: { ...kendaraanRow(args), updated_at: new Date().toISOString() },
+      headers: { prefer: "return=minimal" },
+    });
+    return { result: { ok: true } };
+  },
+
+  async deleteKendaraan(ctx, args) {
+    await requireSession(ctx.event);
+    await db(`kendaraan?id=eq.${args.id}`, { method: "DELETE" });
+    return { result: { ok: true } };
   },
 
   async addMaster(ctx, args) {

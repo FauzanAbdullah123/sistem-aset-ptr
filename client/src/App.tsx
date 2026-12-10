@@ -13,6 +13,7 @@ QrCode,
 Boxes,
 Building2,
 Camera,
+Car,
 Database,
 Download,
 FileDown,
@@ -47,9 +48,10 @@ function sesiToken(): string {
 
 type Data = ApiResponse<typeof api, "getData">;
 type Asset = Data["assets"][number];
+type Kendaraan = Data["kendaraan"][number];
 type Master = Data["masters"][number];
 type Category = Master["category"];
-type View = "dashboard" | "aset" | "tambah" | "master";
+type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "tambah" | "master";
 
 const CATEGORY_LABEL: Record<Category, string> = {
   jenis: "Jenis",
@@ -67,12 +69,13 @@ const GRUP_DEFAULT = "General Affair";
 /* Kolom Daftar Aset yang bisa diurutkan (klik header tabel di desktop,
    pilihan urutan di HP — urutan yang sama berlaku untuk kartu HP). */
 type SortKey =
-  | "kode" | "nama" | "jenis" | "lokasi" | "ruangan" | "pengguna"
-  | "hargaBeli" | "hargaPasar" | "tanggalMasuk" | "keterangan" | "status";
+  | "kode" | "nama" | "spesifikasi" | "jenis" | "lokasi" | "ruangan" | "pengguna"
+  | "hargaBeli" | "hargaPasar" | "tanggalMasuk" | "tahunPerolehan" | "keterangan" | "status";
 
 const SORT_COLUMNS: Array<{ key: SortKey; label: string }> = [
   { key: "kode", label: "Kode" },
   { key: "nama", label: "Nama" },
+  { key: "spesifikasi", label: "Spesifikasi" },
   { key: "jenis", label: "Jenis" },
   { key: "lokasi", label: "Lokasi" },
   { key: "ruangan", label: "Ruangan" },
@@ -80,6 +83,7 @@ const SORT_COLUMNS: Array<{ key: SortKey; label: string }> = [
   { key: "hargaBeli", label: "Harga Beli" },
   { key: "hargaPasar", label: "Harga Pasar" },
   { key: "tanggalMasuk", label: "Tanggal Masuk" },
+  { key: "tahunPerolehan", label: "Tahun Perolehan" },
   { key: "keterangan", label: "Keterangan" },
   { key: "status", label: "Status" },
 ];
@@ -88,6 +92,7 @@ function nilaiUrut(a: Asset, key: SortKey): string | number | null {
   switch (key) {
     case "kode": return a.kode;
     case "nama": return a.nama;
+    case "spesifikasi": return a.spesifikasi;
     case "jenis": return a.jenis;
     case "lokasi": return a.lokasi;
     case "ruangan": return a.ruangan;
@@ -95,6 +100,7 @@ function nilaiUrut(a: Asset, key: SortKey): string | number | null {
     case "hargaBeli": return a.hargaBeli;
     case "hargaPasar": return a.hargaPasar;
     case "tanggalMasuk": return a.tanggalMasuk;
+    case "tahunPerolehan": return a.tahunPerolehan;
     case "keterangan": return a.keterangan;
     case "status": return a.status;
   }
@@ -1005,7 +1011,7 @@ function Label58Preview({ asset }: { asset: Asset }) {
 
 /* Ekspor daftar aset ke CSV (tombolnya di Daftar Aset). */
 function eksporCsvAset(assets: Asset[]) {
-  const head = ["Kode Aset", "Group", "Jenis", "Nama Aset", "Lokasi", "Sub Lokasi", "Ruangan", "Pengguna", "Harga Beli", "Harga Pasar", "Tanggal Masuk", "Keterangan", "Status", "Catatan"];
+  const head = ["Kode Aset", "Group", "Jenis", "Nama Aset", "Spesifikasi", "Lokasi", "Sub Lokasi", "Ruangan", "Pengguna", "Harga Beli", "Harga Pasar", "Tanggal Masuk", "Tahun Perolehan", "Keterangan", "Status", "Catatan"];
   /* Cegah formula injection saat CSV dibuka di spreadsheet. */
   const esc = (v: string | number | null) => {
     let teks = String(v ?? "");
@@ -1013,7 +1019,7 @@ function eksporCsvAset(assets: Asset[]) {
     return `"${teks.replace(/"/g, '""')}"`;
   };
   const lines = assets.map((a) =>
-    [a.kode, a.grup, a.jenis, a.nama, a.lokasi, a.subLokasi, a.ruangan, a.pengguna, a.hargaBeli, a.hargaPasar, a.tanggalMasuk, a.keterangan, a.status, a.catatan].map(esc).join(","),
+    [a.kode, a.grup, a.jenis, a.nama, a.spesifikasi, a.lokasi, a.subLokasi, a.ruangan, a.pengguna, a.hargaBeli, a.hargaPasar, a.tanggalMasuk, a.tahunPerolehan, a.keterangan, a.status, a.catatan].map(esc).join(","),
   );
   downloadText("daftar-aset-ptr.csv", [head.map(esc).join(","), ...lines].join("\n"), "text/csv");
 }
@@ -1310,6 +1316,7 @@ interface FormState {
   grup: string;
   jenis: string;
   nama: string;
+  spesifikasi: string;
   lokasi: string;
   subLokasi: string;
   ruangan: string;
@@ -1317,6 +1324,7 @@ interface FormState {
   hargaBeli: string;
   hargaPasar: string;
   tanggalMasuk: string;
+  tahunPerolehan: string;
   keterangan: string;
   status: string;
   catatan: string;
@@ -1342,6 +1350,7 @@ function AssetForm({
           grup: GRUP_DEFAULT,
           jenis: editing.jenis,
           nama: editing.nama,
+          spesifikasi: editing.spesifikasi ?? "",
           lokasi: editing.lokasi,
           subLokasi: editing.subLokasi ?? "",
           ruangan: editing.ruangan ?? "",
@@ -1349,6 +1358,7 @@ function AssetForm({
           hargaBeli: String(editing.hargaBeli),
           hargaPasar: editing.hargaPasar != null ? String(editing.hargaPasar) : "",
           tanggalMasuk: editing.tanggalMasuk,
+          tahunPerolehan: editing.tahunPerolehan != null ? String(editing.tahunPerolehan) : "",
           keterangan: editing.keterangan,
           status: editing.status,
           catatan: editing.catatan ?? "",
@@ -1358,6 +1368,7 @@ function AssetForm({
           grup: GRUP_DEFAULT,
           jenis: "",
           nama: "",
+          spesifikasi: "",
           lokasi: "",
           subLokasi: "",
           ruangan: "",
@@ -1365,6 +1376,7 @@ function AssetForm({
           hargaBeli: "",
           hargaPasar: "",
           tanggalMasuk: new Date().toISOString().slice(0, 10),
+          tahunPerolehan: "",
           keterangan: "BAIK",
           status: "DI LOKASI",
           catatan: "",
@@ -1417,6 +1429,7 @@ function AssetForm({
         grup: GRUP_DEFAULT,
         jenis: form.jenis,
         nama: form.nama,
+        spesifikasi: form.spesifikasi.trim() || undefined,
         lokasi: form.lokasi,
         subLokasi: form.subLokasi || undefined,
         ruangan: form.ruangan || undefined,
@@ -1424,6 +1437,7 @@ function AssetForm({
         hargaBeli: Number(form.hargaBeli || 0),
         hargaPasar: form.hargaPasar === "" ? null : Number(form.hargaPasar),
         tanggalMasuk: form.tanggalMasuk,
+        tahunPerolehan: form.tahunPerolehan === "" ? null : Number(form.tahunPerolehan),
         keterangan: form.keterangan,
         status: form.status,
         catatan: form.catatan || undefined,
@@ -1564,6 +1578,9 @@ function AssetForm({
         <Field label="Nama Aset *">
           {masterSelect("nama_aset", form.nama, pilihNama, "— Pilih nama aset —", namaOptions)}
         </Field>
+        <Field label="Spesifikasi">
+          <input {...FIELDS.createAsset.spesifikasi} aria-label="Spesifikasi" value={form.spesifikasi} onChange={(e) => set("spesifikasi")(e.target.value)} placeholder="Merk / type / no. seri, boleh kosong" className={inputCls} />
+        </Field>
         <Field label="Lokasi *">{masterSelect("lokasi", form.lokasi, set("lokasi"), "— Pilih lokasi —")}</Field>
         <Field label="Sub Lokasi">{masterSelect("sub_lokasi", form.subLokasi, set("subLokasi"), "— Kosongkan bila tidak ada —")}</Field>
         <Field label="Ruangan">{masterSelect("ruangan", form.ruangan, set("ruangan"), "— Kosongkan bila tidak ada —")}</Field>
@@ -1577,6 +1594,9 @@ function AssetForm({
         <Field label="Tanggal Masuk *">
           <input aria-label="Tanggal Masuk" type="date" value={form.tanggalMasuk} onChange={(e) => set("tanggalMasuk")(e.target.value)} className={inputCls} />
         </Field>
+        <Field label="Tahun Perolehan">
+          <input {...FIELDS.createAsset.tahunPerolehan} aria-label="Tahun perolehan" type="number" inputMode="numeric" value={form.tahunPerolehan} onChange={(e) => set("tahunPerolehan")(e.target.value)} placeholder="Kosongkan = ikut tanggal masuk" className={inputCls} />
+        </Field>
         <Field label="Keterangan (Kondisi)">
           <select aria-label="Keterangan kondisi" value={form.keterangan} onChange={(e) => set("keterangan")(e.target.value)} className={inputCls}>
             {KONDISI.map((k) => <option key={k} value={k}>{k}</option>)}
@@ -1588,8 +1608,11 @@ function AssetForm({
           </select>
         </Field>
         {!editing && (
-          <Field label="Jumlah Unit">
-            <input {...FIELDS.createAsset.jumlah} aria-label="Jumlah unit" type="number" inputMode="numeric" value={form.jumlah} onChange={(e) => set("jumlah")(e.target.value)} className={inputCls} />
+          <Field label="Qty (Jumlah Unit)">
+            <input {...FIELDS.createAsset.jumlah} aria-label="Qty jumlah unit" type="number" inputMode="numeric" value={form.jumlah} onChange={(e) => set("jumlah")(e.target.value)} className={inputCls} />
+            <span className="mt-1 block text-xs text-[var(--dim)]">
+              Qty lebih dari 1 dibuat jadi unit terpisah, masing-masing nomor asetnya beda.
+            </span>
           </Field>
         )}
         <Field label="Catatan">
@@ -1736,6 +1759,7 @@ function AssetDetail({
     ["Group", asset.grup],
     ["Jenis", asset.jenis],
     ["Nama Aset", asset.nama],
+    ["Spesifikasi", asset.spesifikasi ?? "—"],
     ["Lokasi", asset.lokasi],
     ["Sub Lokasi", asset.subLokasi ?? "—"],
     ["Ruangan", asset.ruangan ?? "—"],
@@ -1743,6 +1767,7 @@ function AssetDetail({
     ["Harga Beli", rupiah(asset.hargaBeli)],
     ["Harga Pasar", rupiah(asset.hargaPasar)],
     ["Tanggal Masuk", tanggalID(asset.tanggalMasuk)],
+    ["Tahun Perolehan", asset.tahunPerolehan != null ? String(asset.tahunPerolehan) : "—"],
     ["Keterangan", <Badge text={asset.keterangan} />],
     ["Status", <Badge text={asset.status} />],
     ["Catatan", asset.catatan ?? "—"],
@@ -1947,6 +1972,533 @@ function AssetDetail({
 }
 
 /* ---------------- Data Master ---------------- */
+
+/* ---------------- Data Kendaraan ----------------
+   Port dari demo artifact (10 Des 2026). Perbedaan dari artifact:
+   - Tombol "Impor Data FFI HORECA - KOPO" TIDAK ikut: data FFI masuk
+     lewat seed SQL (supabase/seed-ffi-horeca-kopo.sql), bukan impor in-app.
+   - KendaraanView menerima onGo supaya tombol "Dashboard" bisa membuka
+     Dashboard Kendaraan di HP (menu bawah hanya memuat Data Kendaraan). */
+
+interface KendaraanFormState {
+  pic: string;
+  nomorPolisi: string;
+  merk: string;
+  jenisKendaraan: string;
+  tahun: string;
+  noRangka: string;
+  noMesin: string;
+  noBpkb: string;
+  tglPerpanjangStnk: string;
+  tglPajak: string;
+  noKir: string;
+  tglKir: string;
+  kondisi: string;
+  tanggalBeli: string;
+  harga: string;
+  catatan: string;
+}
+
+const KENDARAAN_KOSONG: KendaraanFormState = {
+  pic: "",
+  nomorPolisi: "",
+  merk: "",
+  jenisKendaraan: "",
+  tahun: "",
+  noRangka: "",
+  noMesin: "",
+  noBpkb: "",
+  tglPerpanjangStnk: "",
+  tglPajak: "",
+  noKir: "",
+  tglKir: "",
+  kondisi: "BAIK",
+  tanggalBeli: "",
+  harga: "",
+  catatan: "",
+};
+
+function statusTanggal(iso: string | null): { teks: string; kelas: string } | null {
+  if (!iso) return null;
+  const hariIni = new Date();
+  hariIni.setHours(0, 0, 0, 0);
+  const [y = 1970, m = 1, d = 1] = iso.split("-").map(Number);
+  const selisih = Math.round((new Date(y, m - 1, d).getTime() - hariIni.getTime()) / 86400000);
+  if (selisih < 0)
+    return { teks: `Lewat ${-selisih} hari`, kelas: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300" };
+  if (selisih <= 30)
+    return { teks: selisih === 0 ? "Hari ini" : `${selisih} hari lagi`, kelas: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" };
+  return null;
+}
+
+function KendaraanView({ kendaraan, onGo, notify }: { kendaraan: Kendaraan[]; onGo: (v: View) => void; notify: (m: string) => void }) {
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [form, setForm] = useState<KendaraanFormState | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const [hapusTarget, setHapusTarget] = useState<Kendaraan | null>(null);
+
+  const set = (k: keyof KendaraanFormState) => (v: string) =>
+    setForm((f) => (f ? { ...f, [k]: v } : f));
+
+  const simpan = useMutation({
+    mutationFn: async () => {
+      if (!form) return;
+      const base = {
+        pic: form.pic.trim() || undefined,
+        nomorPolisi: form.nomorPolisi.trim(),
+        merk: form.merk.trim(),
+        jenisKendaraan: form.jenisKendaraan.trim(),
+        tahun: form.tahun === "" ? null : Number(form.tahun),
+        noRangka: form.noRangka.trim() || undefined,
+        noMesin: form.noMesin.trim() || undefined,
+        noBpkb: form.noBpkb.trim() || undefined,
+        tglPerpanjangStnk: form.tglPerpanjangStnk || null,
+        tglPajak: form.tglPajak || null,
+        noKir: form.noKir.trim() || undefined,
+        tglKir: form.tglKir || null,
+        kondisi: form.kondisi.trim(),
+        tanggalBeli: form.tanggalBeli || null,
+        harga: form.harga === "" ? null : Number(form.harga),
+        catatan: form.catatan.trim() || undefined,
+      };
+      if (editingId != null) {
+        await api.updateKendaraan({ token: sesiToken(), id: editingId, ...base });
+      } else {
+        await api.createKendaraan({ token: sesiToken(), ...base });
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+      notify(editingId != null ? "Data kendaraan berhasil diubah" : "Kendaraan berhasil ditambahkan");
+      setForm(null);
+      setEditingId(null);
+      setError("");
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : "Gagal menyimpan kendaraan"),
+  });
+
+  const hapus = useMutation({
+    mutationFn: (id: number) => api.deleteKendaraan({ token: sesiToken(), id }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+      notify(`Kendaraan ${hapusTarget?.nomorPolisi ?? ""} dihapus`);
+      setHapusTarget(null);
+    },
+    onError: (e) => notify(e instanceof Error ? e.message : "Gagal menghapus kendaraan"),
+  });
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!form) return;
+    setError("");
+    if (!form.nomorPolisi.trim()) return setError("Nomor polisi wajib diisi");
+    if (!form.merk.trim()) return setError("Merk wajib diisi");
+    if (!form.jenisKendaraan.trim()) return setError("Jenis kendaraan wajib diisi");
+    if (!form.kondisi.trim()) return setError("Kondisi wajib diisi");
+    simpan.mutate();
+  }
+
+  function bukaEdit(k: Kendaraan) {
+    setEditingId(k.id);
+    setError("");
+    setForm({
+      pic: k.pic ?? "",
+      nomorPolisi: k.nomorPolisi,
+      merk: k.merk,
+      jenisKendaraan: k.jenisKendaraan,
+      tahun: k.tahun != null ? String(k.tahun) : "",
+      noRangka: k.noRangka ?? "",
+      noMesin: k.noMesin ?? "",
+      noBpkb: k.noBpkb ?? "",
+      tglPerpanjangStnk: k.tglPerpanjangStnk ?? "",
+      tglPajak: k.tglPajak ?? "",
+      noKir: k.noKir ?? "",
+      tglKir: k.tglKir ?? "",
+      kondisi: k.kondisi,
+      tanggalBeli: k.tanggalBeli ?? "",
+      harga: k.harga != null ? String(k.harga) : "",
+      catatan: k.catatan ?? "",
+    });
+  }
+
+  const q = search.trim().toLowerCase();
+  const tampil = kendaraan.filter(
+    (k) =>
+      !q ||
+      [k.nomorPolisi, k.merk, k.jenisKendaraan, k.pic ?? "", k.noRangka ?? "", k.noMesin ?? ""]
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+  );
+  const perluPerhatian = kendaraan.filter((k) =>
+    [k.tglPerpanjangStnk, k.tglPajak, k.tglKir].some((t) => statusTanggal(t) != null),
+  ).length;
+
+  const barisTanggal = (label: string, iso: string | null, tampilStatus = true) => {
+    const st = tampilStatus ? statusTanggal(iso) : null;
+    return (
+      <div className="flex items-center justify-between gap-2 py-1">
+        <span className="text-xs font-semibold text-[var(--dim)]">{label}</span>
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
+          {iso ? tanggalID(iso) : "—"}
+          {st && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${st.kelas}`}>{st.teks}</span>}
+        </span>
+      </div>
+    );
+  };
+  const barisTeks = (label: string, nilai: string | null) => (
+    <div className="flex items-center justify-between gap-2 py-1">
+      <span className="shrink-0 text-xs font-semibold text-[var(--dim)]">{label}</span>
+      <span className="break-all text-right text-sm font-semibold text-[var(--text)]">{nilai ?? "—"}</span>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+          <div className="text-[var(--accent)]"><Car size={20} /></div>
+          <p className="mt-2 text-xl font-extrabold text-[var(--text)]">{kendaraan.length}</p>
+          <p className="text-xs font-semibold text-[var(--dim)]">Total Kendaraan</p>
+        </div>
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+          <div className="text-[var(--accent)]"><AlertTriangle size={20} /></div>
+          <p className="mt-2 text-xl font-extrabold text-[var(--text)]">{perluPerhatian}</p>
+          <p className="text-xs font-semibold text-[var(--dim)]">STNK / Pajak / KIR Lewat atau ≤ 30 Hari</p>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-extrabold text-[var(--text)]">
+            Data Kendaraan <span className="text-sm font-semibold text-[var(--dim)]">({tampil.length} dari {kendaraan.length} unit)</span>
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => onGo("dashboard-kendaraan")}
+              className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] ${btnOutline}`}
+            >
+              <LayoutDashboard size={16} /> Dashboard
+            </button>
+            <button
+              type="button"
+              onClick={() => { setEditingId(null); setError(""); setForm({ ...KENDARAAN_KOSONG }); }}
+              className={`flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}
+            >
+              <Plus size={16} /> Tambah Kendaraan
+            </button>
+          </div>
+        </div>
+
+        <div className="relative mt-4">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
+          <input
+            aria-label="Cari kendaraan"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari nomor polisi, merk, rangka, mesin…"
+            className={`${inputCls} pl-9`}
+          />
+        </div>
+
+        {form && (
+          <form onSubmit={submit} className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
+            <h3 className="font-extrabold text-[var(--text)]">
+              {editingId != null ? `Edit Kendaraan ${form.nomorPolisi}` : "Tambah Kendaraan Baru"}
+            </h3>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Nomor Polisi *">
+                <input {...FIELDS.createKendaraan.nomorPolisi} aria-label="Nomor polisi" value={form.nomorPolisi} onChange={(e) => set("nomorPolisi")(e.target.value)} placeholder="B 1234 ABC" className={inputCls} />
+              </Field>
+              <Field label="Merk *">
+                <input {...FIELDS.createKendaraan.merk} aria-label="Merk kendaraan" value={form.merk} onChange={(e) => set("merk")(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="Jenis Kendaraan *">
+                <input {...FIELDS.createKendaraan.jenisKendaraan} aria-label="Jenis kendaraan" value={form.jenisKendaraan} onChange={(e) => set("jenisKendaraan")(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="PIC">
+                <input {...FIELDS.createKendaraan.pic} aria-label="PIC kendaraan" value={form.pic} onChange={(e) => set("pic")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+              </Field>
+              <Field label="Tahun">
+                <input {...FIELDS.createKendaraan.tahun} aria-label="Tahun kendaraan" type="number" inputMode="numeric" value={form.tahun} onChange={(e) => set("tahun")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+              </Field>
+              <Field label="Kondisi *">
+                <input {...FIELDS.createKendaraan.kondisi} aria-label="Kondisi kendaraan" value={form.kondisi} onChange={(e) => set("kondisi")(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="No Rangka">
+                <input {...FIELDS.createKendaraan.noRangka} aria-label="Nomor rangka" value={form.noRangka} onChange={(e) => set("noRangka")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+              </Field>
+              <Field label="No Mesin">
+                <input {...FIELDS.createKendaraan.noMesin} aria-label="Nomor mesin" value={form.noMesin} onChange={(e) => set("noMesin")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+              </Field>
+              <Field label="No BPKB">
+                <input {...FIELDS.createKendaraan.noBpkb} aria-label="Nomor BPKB" value={form.noBpkb} onChange={(e) => set("noBpkb")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+              </Field>
+              <Field label="Tanggal Perpanjang STNK">
+                <input aria-label="Tanggal perpanjang STNK" type="date" value={form.tglPerpanjangStnk} onChange={(e) => set("tglPerpanjangStnk")(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="Tanggal Pajak Kendaraan">
+                <input aria-label="Tanggal pajak kendaraan" type="date" value={form.tglPajak} onChange={(e) => set("tglPajak")(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="No KIR">
+                <input {...FIELDS.createKendaraan.noKir} aria-label="Nomor KIR" value={form.noKir} onChange={(e) => set("noKir")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+              </Field>
+              <Field label="Tgl KIR">
+                <input aria-label="Tanggal KIR" type="date" value={form.tglKir} onChange={(e) => set("tglKir")(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="Tanggal Beli">
+                <input aria-label="Tanggal beli kendaraan" type="date" value={form.tanggalBeli} onChange={(e) => set("tanggalBeli")(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="Harga (Rp)">
+                <input {...FIELDS.createKendaraan.harga} aria-label="Harga kendaraan" type="number" inputMode="numeric" value={form.harga} onChange={(e) => set("harga")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+              </Field>
+              <Field label="Catatan">
+                <input {...FIELDS.createKendaraan.catatan} aria-label="Catatan kendaraan" value={form.catatan} onChange={(e) => set("catatan")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+              </Field>
+            </div>
+            {error && (
+              <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
+                {error}
+              </p>
+            )}
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button type="submit" disabled={simpan.isPending} className={`rounded-lg bg-[var(--accent)] px-6 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
+                {simpan.isPending ? "Menyimpan…" : editingId != null ? "Simpan Perubahan" : "Simpan Kendaraan"}
+              </button>
+              <button type="button" onClick={() => { setForm(null); setEditingId(null); }} className={`rounded-lg border border-[var(--border)] px-6 py-3 font-semibold text-[var(--text)] ${btnOutline}`}>
+                Batal
+              </button>
+            </div>
+          </form>
+        )}
+
+        {tampil.length === 0 ? (
+          <div className="py-14 text-center">
+            <Car size={36} className="mx-auto text-[var(--dim)]" />
+            <p className="mt-3 font-bold text-[var(--text)]">
+              {kendaraan.length === 0 ? "Belum ada data kendaraan" : "Tidak ada kendaraan yang cocok"}
+            </p>
+            <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--dim)]">
+              {kendaraan.length === 0
+                ? "Tambah kendaraan pertama."
+                : "Coba ubah kata kunci pencarian di atas."}
+            </p>
+          </div>
+        ) : (
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {tampil.map((k) => (
+              <li key={k.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-mono text-lg font-extrabold tracking-wide text-[var(--text)]">{k.nomorPolisi}</p>
+                    <p className="truncate text-sm font-semibold text-[var(--dim)]">
+                      {k.merk} {k.jenisKendaraan}{k.tahun != null ? ` · ${k.tahun}` : ""}
+                    </p>
+                  </div>
+                  <Badge text={k.kondisi} />
+                </div>
+                <div className="mt-3 divide-y divide-[var(--border)]">
+                  {barisTeks("PIC", k.pic)}
+                  {barisTeks("No Rangka", k.noRangka)}
+                  {barisTeks("No Mesin", k.noMesin)}
+                  {barisTeks("No BPKB", k.noBpkb)}
+                  {barisTanggal("Perpanjang STNK", k.tglPerpanjangStnk)}
+                  {barisTanggal("Pajak Kendaraan", k.tglPajak)}
+                  {barisTeks("No KIR", k.noKir)}
+                  {barisTanggal("Tgl KIR", k.tglKir)}
+                  {barisTanggal("Tanggal Beli", k.tanggalBeli, false)}
+                  {barisTeks("Harga", k.harga != null ? rupiah(k.harga) : null)}
+                  {k.catatan && barisTeks("Catatan", k.catatan)}
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-1.5">
+                  <button type="button" aria-label={`Edit kendaraan ${k.nomorPolisi}`} onClick={() => bukaEdit(k)} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-[var(--accent)] ${btnOutline}`}>
+                    <Pencil size={14} /> Edit
+                  </button>
+                  <button type="button" aria-label={`Hapus kendaraan ${k.nomorPolisi}`} onClick={() => setHapusTarget(k)} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-red-600 ${btnOutline}`}>
+                    <Trash2 size={14} /> Hapus
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {hapusTarget && (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus kendaraan ${hapusTarget.nomorPolisi}`}>
+          <div className="w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
+            <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
+              <Trash2 size={19} className="text-red-600" /> Hapus Kendaraan?
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
+              <strong className="text-[var(--text)]">{hapusTarget.nomorPolisi}</strong> ({hapusTarget.merk} {hapusTarget.jenisKendaraan}) akan dihapus permanen dari data kendaraan.
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button type="button" disabled={hapus.isPending} onClick={() => hapus.mutate(hapusTarget.id)} className={`flex-1 rounded-xl bg-red-600 px-4 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
+                {hapus.isPending ? "Menghapus…" : "Ya, Hapus"}
+              </button>
+              <button type="button" onClick={() => setHapusTarget(null)} className={`flex-1 rounded-xl border border-[var(--border)] px-4 py-3 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DashboardKendaraanView({
+  kendaraan,
+  onGo,
+  notify,
+}: {
+  kendaraan: Kendaraan[];
+  onGo: (v: View) => void;
+  notify: (m: string) => void;
+}) {
+  const baik = kendaraan.filter((k) => k.kondisi.toUpperCase() === "BAIK").length;
+  const totalHarga = kendaraan.reduce((s, k) => s + (k.harga ?? 0), 0);
+  const perhatian = kendaraan
+    .flatMap((k) =>
+      (
+        [
+          ["Perpanjang STNK", k.tglPerpanjangStnk],
+          ["Pajak Kendaraan", k.tglPajak],
+          ["Tgl KIR", k.tglKir],
+        ] as Array<[string, string | null]>
+      )
+        .filter(([, t]) => statusTanggal(t) != null)
+        .map(([label, t]) => ({ kendaraan: k, label, tanggal: t as string, status: statusTanggal(t) })),
+    )
+    .sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+  const perKondisi = [...kendaraan.reduce((map, k) => {
+    map.set(k.kondisi, (map.get(k.kondisi) ?? 0) + 1);
+    return map;
+  }, new Map<string, number>())]
+    .map(([name, value]) => ({ name, value }))
+    .sort((x, y) => y.value - x.value);
+
+  return (
+    <div className="space-y-4">
+      <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-[var(--navy)] via-[var(--navy2)] to-[#1d4e79] p-5 text-white shadow-lg sm:p-6">
+        <p className="text-xs font-semibold uppercase tracking-wider text-orange-300">Dashboard Kendaraan</p>
+        <h2 className="mt-1 text-2xl font-extrabold leading-tight sm:text-3xl">
+          {kendaraan.length} unit kendaraan terdaftar
+        </h2>
+        <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate-200">
+          {baik} unit kondisi baik
+          {perhatian.length > 0
+            ? `, ${perhatian.length} dokumen STNK/pajak/KIR lewat atau jatuh tempo ≤ 30 hari.`
+            : ", tidak ada dokumen STNK/pajak/KIR yang lewat atau jatuh tempo ≤ 30 hari."}
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button onClick={() => onGo("kendaraan")} className={`flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
+            <Car size={17} /> Data Kendaraan
+          </button>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { icon: <Car size={20} />, label: "Total Kendaraan", value: String(kendaraan.length) },
+          { icon: <CheckCircle2 size={20} />, label: "Kondisi Baik", value: String(baik) },
+          { icon: <AlertTriangle size={20} />, label: "Dokumen Perlu Perhatian", value: String(perhatian.length) },
+          { icon: <Wallet size={20} />, label: "Total Harga Tercatat", value: rupiah(totalHarga) },
+        ].map((c) => (
+          <div key={c.label} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+            <div className="text-[var(--accent)]">{c.icon}</div>
+            <p className="mt-2 truncate text-xl font-extrabold text-[var(--text)]">{c.value}</p>
+            <p className="text-xs font-semibold text-[var(--dim)]">{c.label}</p>
+          </div>
+        ))}
+      </div>
+
+      {kendaraan.length === 0 ? (
+        <section className="rounded-3xl border border-dashed border-[var(--border)] bg-[var(--surface)] p-8 text-center">
+          <Car size={40} className="mx-auto text-[var(--accent)]" />
+          <h3 className="mt-3 text-lg font-extrabold text-[var(--text)]">Belum ada data kendaraan</h3>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--dim)]">
+            Tambah kendaraan manual di menu Data Kendaraan.
+          </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button onClick={() => onGo("kendaraan")} className={`rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
+              Ke Data Kendaraan
+            </button>
+          </div>
+        </section>
+      ) : (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5" aria-label="Dokumen kendaraan perlu perhatian">
+            <h3 className="font-extrabold text-[var(--text)]">STNK / Pajak / KIR Perlu Perhatian</h3>
+            {perhatian.length === 0 ? (
+              <p className="mt-2 text-sm text-[var(--dim)]">
+                Tidak ada yang lewat atau jatuh tempo dalam 30 hari ke depan.
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {perhatian.map((p, i) => (
+                  <li key={`${p.kendaraan.id}-${p.label}-${i}`} className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface2)] px-3 py-2.5 ring-1 ring-[var(--border)]">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-[var(--text)]">
+                        {p.label} · {p.kendaraan.nomorPolisi}
+                      </p>
+                      <p className="text-xs text-[var(--dim)]">{tanggalID(p.tanggal)}</p>
+                    </div>
+                    {p.status && (
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${p.status.kelas}`}>
+                        {p.status.teks}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <h3 className="mt-5 font-extrabold text-[var(--text)]">Kondisi Kendaraan</h3>
+            <ul className="mt-2 space-y-1.5">
+              {perKondisi.map((k) => (
+                <li key={k.name} className="flex items-center justify-between text-sm">
+                  <Badge text={k.name} />
+                  <span className="font-bold text-[var(--text)]">{k.value} unit</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5" aria-label="Daftar kendaraan">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-extrabold text-[var(--text)]">Daftar Kendaraan</h3>
+              <button onClick={() => onGo("kendaraan")} className={`flex items-center gap-1 text-sm font-bold text-[var(--accent)] ${btnTeks}`}>
+                Lihat semua <ArrowRight size={15} />
+              </button>
+            </div>
+            <ul className="mt-3 space-y-2">
+              {kendaraan.map((k) => (
+                <li key={k.id}>
+                  <button
+                    type="button"
+                    onClick={() => onGo("kendaraan")}
+                    aria-label={`Lihat data kendaraan ${k.nomorPolisi}`}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl bg-[var(--surface2)] px-3 py-2.5 text-left ring-1 ring-[var(--border)] ${btnTeks}`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block font-mono text-sm font-extrabold text-[var(--text)]">{k.nomorPolisi}</span>
+                      <span className="block truncate text-xs text-[var(--dim)]">
+                        {k.merk} {k.jenisKendaraan}{k.tahun != null ? ` · ${k.tahun}` : ""}{k.pic ? ` · PIC ${k.pic}` : ""}
+                      </span>
+                    </span>
+                    <Badge text={k.kondisi} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
@@ -2518,6 +3070,15 @@ function HasilScanView({ hasil, onDetail, onKeDaftar, sectionRef }: {
               {hasil.nama}
             </h3>
 
+            {hasil.spesifikasi && (
+              <>
+                <p className="mt-5">
+                  <LabelScan>SPESIFIKASI</LabelScan>
+                </p>
+                <p className="mt-1 break-words text-lg font-semibold leading-snug">{hasil.spesifikasi}</p>
+              </>
+            )}
+
             <p className="mt-5">
               <LabelScan>KODE</LabelScan>
             </p>
@@ -2560,6 +3121,13 @@ function HasilScanView({ hasil, onDetail, onKeDaftar, sectionRef }: {
             <LabelScan>KETERANGAN</LabelScan>
             <PillScan text={hasil.keterangan} />
           </div>
+
+          {hasil.tahunPerolehan != null && (
+            <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-6 py-5">
+              <LabelScan>TAHUN PEROLEHAN</LabelScan>
+              <p className="text-lg font-semibold leading-snug">{hasil.tahunPerolehan}</p>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 divide-x divide-slate-200 border-t border-slate-200">
             <div className="min-w-0 px-6 py-5">
@@ -2732,8 +3300,10 @@ export function App() {
     if (detail) { document.title = `${detail.nama} | ${BRAND}`; return; }
     if (editing) { document.title = `Edit Aset | ${BRAND}`; return; }
     const judul: Record<View, string> = {
-      dashboard: "Dashboard",
+      dashboard: "Dashboard Aset",
       aset: "Aset",
+      "dashboard-kendaraan": "Dashboard Kendaraan",
+      kendaraan: "Data Kendaraan",
       tambah: "Tambah Aset",
       master: "Master Data",
     };
@@ -2769,7 +3339,7 @@ export function App() {
     const q = search.trim().toLowerCase();
     const matchQ =
       !q ||
-      [a.kode, a.nama, a.jenis, a.lokasi, a.ruangan ?? "", a.pengguna ?? ""]
+      [a.kode, a.nama, a.spesifikasi ?? "", a.jenis, a.lokasi, a.ruangan ?? "", a.pengguna ?? ""]
         .join(" ")
         .toLowerCase()
         .includes(q);
@@ -2888,11 +3458,19 @@ export function App() {
     );
   }
 
-  const nav: Array<{ view: View; label: string; short: string; icon: ReactNode }> = [
-    { view: "dashboard", label: "Dashboard", short: "Dash", icon: <LayoutDashboard size={18} /> },
-    { view: "aset", label: "Daftar Aset", short: "Aset", icon: <ClipboardList size={18} /> },
-    { view: "tambah", label: "Tambah Aset", short: "Tambah", icon: <Plus size={18} /> },
-    { view: "master", label: "Data Master", short: "Master", icon: <Database size={18} /> },
+  /* Sub menu: grup Aset dan grup Kendaraan, masing-masing punya
+     dashboard dan daftarnya sendiri. Nav bawah HP menampilkan
+     subsetnya (Dashboard Kendaraan dibuka dari sidebar desktop atau
+     tombol di Data Kendaraan). Menu Scan QR TIDAK ditambahkan kembali
+     (dihapus atas permintaan Zan, 9 Des 2026; halaman publik /scan/<id>
+     tetap bisa dibuka dari QR label). */
+  const nav: Array<{ view: View; label: string; short: string; icon: ReactNode; grup: string; bawah?: boolean }> = [
+    { view: "dashboard", label: "Dashboard Aset", short: "Dash", icon: <LayoutDashboard size={18} />, grup: "Aset", bawah: true },
+    { view: "aset", label: "Daftar Aset", short: "Aset", icon: <ClipboardList size={18} />, grup: "Aset", bawah: true },
+    { view: "tambah", label: "Tambah Aset", short: "Tambah", icon: <Plus size={18} />, grup: "Aset", bawah: true },
+    { view: "dashboard-kendaraan", label: "Dashboard Kendaraan", short: "Dash Kend.", icon: <LayoutDashboard size={18} />, grup: "Kendaraan" },
+    { view: "kendaraan", label: "Data Kendaraan", short: "Kendaraan", icon: <Car size={18} />, grup: "Kendaraan", bawah: true },
+    { view: "master", label: "Data Master", short: "Master", icon: <Database size={18} />, grup: "Lainnya", bawah: true },
   ];
 
   function keluar() {
@@ -2922,18 +3500,24 @@ export function App() {
             <p className="text-xs text-slate-300">PT Pintu Tiga Raharja</p>
           </div>
         </div>
-        <nav className="flex-1 space-y-1 px-3" aria-label="Menu utama">
-          {nav.map((n) => (
-            <button
-              key={n.view}
-              onClick={() => go(n.view)}
-              aria-current={view === n.view ? "page" : undefined}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold ${
-                view === n.view ? "bg-[var(--accent)] text-white" : "text-slate-200 hover:bg-[var(--navy2)]"
-              } ${btnAksi}`}
-            >
-              {n.icon} {n.label}
-            </button>
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu utama">
+          {nav.map((n, i) => (
+            <div key={n.view}>
+              {(i === 0 || nav[i - 1]?.grup !== n.grup) && (
+                <p className="px-3 pb-1 pt-3 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                  {n.grup}
+                </p>
+              )}
+              <button
+                onClick={() => go(n.view)}
+                aria-current={view === n.view ? "page" : undefined}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold ${
+                  view === n.view ? "bg-[var(--accent)] text-white" : "text-slate-200 hover:bg-[var(--navy2)]"
+                } ${btnAksi}`}
+              >
+                {n.icon} {n.label}
+              </button>
+            </div>
           ))}
         </nav>
         <div className="border-t border-white/10 px-6 py-4">
@@ -3044,7 +3628,7 @@ export function App() {
                       aria-label="Cari aset"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Cari kode, nama, ruangan…"
+                      placeholder="Cari kode, nama, spesifikasi, ruangan…"
                       className={`${inputCls} pl-9`}
                     />
                   </div>
@@ -3192,7 +3776,7 @@ export function App() {
                   <>
                     {/* Tabel desktop — klik header kolom untuk mengurutkan */}
                     <div className="mt-4 hidden overflow-x-auto md:block">
-                      <table className="w-full min-w-[960px] text-left text-[13px]">
+                      <table className="w-full min-w-[1120px] text-left text-[13px]">
                         <thead>
                           <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
                             <th className="w-10 py-2 pr-2">
@@ -3247,6 +3831,7 @@ export function App() {
                               </td>
                               <td className="whitespace-nowrap py-2.5 pr-2 font-mono text-xs font-bold text-[var(--accent)]">{a.kode}</td>
                               <td className="py-2.5 pr-2 font-semibold text-[var(--text)]">{a.nama}</td>
+                              <td className="max-w-44 py-2.5 pr-2 text-[var(--dim)]">{a.spesifikasi ?? "—"}</td>
                               <td className="py-2.5 pr-2 text-[var(--text)]">{a.jenis}</td>
                               <td className="py-2.5 pr-2 text-[var(--text)]">
                                 {a.lokasi}
@@ -3257,6 +3842,7 @@ export function App() {
                               <td className="whitespace-nowrap py-2.5 pr-2 font-medium text-[var(--text)]">{rupiah(a.hargaBeli)}</td>
                               <td className="whitespace-nowrap py-2.5 pr-2 font-medium text-[var(--text)]">{rupiah(a.hargaPasar)}</td>
                               <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{tanggalID(a.tanggalMasuk)}</td>
+                              <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{a.tahunPerolehan ?? "—"}</td>
                               <td className="whitespace-nowrap py-2.5 pr-2"><Badge text={a.keterangan} /></td>
                               <td className="whitespace-nowrap py-2.5 pr-2"><Badge text={a.status} /></td>
                               <td className="py-2.5">
@@ -3298,6 +3884,9 @@ export function App() {
                             <span className="min-w-0 flex-1">
                               <span className="block truncate font-bold text-[var(--text)]">{a.nama}</span>
                               <span className="block font-mono text-xs font-bold text-[var(--accent)]">{a.kode}</span>
+                              {a.spesifikasi && (
+                                <span className="block truncate text-xs text-[var(--dim)]">{a.spesifikasi}</span>
+                              )}
                               <span className="block truncate text-xs text-[var(--dim)]">
                                 {a.lokasi}{a.ruangan ? ` · ${a.ruangan}` : ""} · {rupiah(a.hargaBeli)}
                               </span>
@@ -3374,6 +3963,12 @@ export function App() {
               onCancel={() => { setEditing(null); setView("aset"); }}
             />
           )}
+          {data.data && view === "dashboard-kendaraan" && (
+            <DashboardKendaraanView kendaraan={data.data.kendaraan} onGo={go} notify={setNotice} />
+          )}
+          {data.data && view === "kendaraan" && (
+            <KendaraanView kendaraan={data.data.kendaraan} onGo={go} notify={setNotice} />
+          )}
           {data.data && view === "master" && <MasterView masters={masters} notify={setNotice} />}
         </main>
 
@@ -3382,21 +3977,22 @@ export function App() {
           aria-label="Menu utama"
           className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface)] pb-safe lg:hidden"
         >
-          {/* grid-cols-4: 4 menu × sel sama lebar. Sebelumnya grid-cols-5
-              (sisa dari 5 menu saat menu Scan QR masih ada) sehingga kolom
-              ke-5 kosong dan keempat item condong ke kiri. */}
-          <div className="grid grid-cols-4">
-            {nav.map((n) => (
+          {/* grid-cols-5: 5 menu × sel sama lebar — jumlah kolom harus
+              sama dengan jumlah tombol supaya tetap center (pelajaran
+              dari menu Scan QR yang dihapus dulu: grid-cols-5 dengan
+              4 tombol membuat kolom ke-5 kosong dan menu condong kiri). */}
+          <div className="grid grid-cols-5">
+            {nav.filter((n) => n.bawah).map((n) => (
               <button
                 key={n.view}
                 onClick={() => go(n.view)}
                 aria-current={view === n.view ? "page" : undefined}
-                className={`flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-bold ${
+                className={`flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2.5 text-[10px] font-bold ${
                   view === n.view ? "text-[var(--accent)]" : "text-[var(--dim)]"
                 } ${btnTeks}`}
               >
                 {n.icon}
-                {n.short}
+                <span className="w-full truncate text-center">{n.short}</span>
               </button>
             ))}
           </div>

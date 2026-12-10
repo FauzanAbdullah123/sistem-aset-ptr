@@ -217,3 +217,45 @@ mem-proxy `/api` ke `/.netlify/functions/api`.
   portofolio untuk PT Pintu Tiga Raharja — abu-abu secara lisensi;
   kalau nanti dipakai operasional perusahaan sungguhan, pertimbangkan
   Pro ($20/bulan) atau hosting lain.
+
+## Update 10 Des 2026 — Spesifikasi, Tahun Perolehan, Data Kendaraan, Seed FFI HORECA
+
+Port dari demo artifact side chat (Spesifikasi, Qty, migrasi Excel FFI
+HORECA + menu Kendaraan) ke repo deploy ini, supaya live di
+ga-ptr.vercel.app. Yang berubah:
+
+- Aset punya kolom **Spesifikasi** (teks, maks 500 karakter, boleh kosong)
+  dan **Tahun Perolehan** (1950–2100; kosong = ikut tahun Tanggal Masuk).
+  Tampil di form tambah/edit, kolom tabel Daftar Aset (bisa diurutkan),
+  pencarian, detail aset, hasil scan, dan ekspor CSV.
+- Label jumlah di form jadi **"Qty (Jumlah Unit)"** — qty 5 membuat 5 unit
+  terpisah dengan 5 kode unik (perilaku lama, sudah ada di API).
+- Menu baru **Kendaraan** (tanpa kode aset PTR): Dashboard Kendaraan
+  (ringkasan + peringatan STNK/pajak/KIR lewat atau ≤ 30 hari) dan Data
+  Kendaraan (tambah/edit/hapus; PIC, nomor polisi, merk, jenis, tahun,
+  rangka, mesin, BPKB, STNK, pajak, KIR, kondisi, tanggal beli, harga).
+  Sidebar berkelompok: Aset (Dashboard Aset, Daftar Aset, Tambah Aset),
+  Kendaraan (Dashboard Kendaraan, Data Kendaraan), Lainnya (Data Master).
+  Nav bawah HP: Dash / Aset / Tambah / Kendaraan / Master (grid-cols-5).
+  Menu Scan QR TIDAK ditambahkan kembali (dihapus atas permintaan Zan,
+  9 Des 2026; halaman publik /scan/<id> tetap ada).
+
+### Urutan menjalankan SQL di Supabase (wajib, sebelum kode baru dipakai)
+
+Jalankan di **Supabase Dashboard > SQL Editor** (project sistem-aset-ptr),
+berurutan:
+
+1. `supabase/migrations/202612100001_spesifikasi_tahun_perolehan_kendaraan.sql`
+   — menambah kolom `spesifikasi` + `tahun_perolehan` di `assets` dan tabel
+   `kendaraan` (RLS terkunci + GRANT ke service_role). Aman dijalankan ulang.
+2. `supabase/seed-ffi-horeca-kopo.sql` — 283 unit equipment (kode
+   PTRFFI10000001–PTRFFI10000283) + 3 kendaraan FFI HORECA - KOPO dari file
+   `DATA_ASSET_DAN_KENDARAAN_FFI_HORECA-KOPO.xlsx`. Idempoten (aman
+   dijalankan 2x; `ON CONFLICT DO NOTHING`). Kode di seed memakai urutan
+   deterministik PTRFFI10000001.. karena impor artifact memakai 8 digit
+   acak — formatnya sama (PTR + kode lokasi FFI + 8 digit), datanya sama
+   persis dengan impor artifact.
+
+Setelah SQL jalan, push kode ke `main` — Vercel auto-deploy ke
+ga-ptr.vercel.app. Kalau SQL belum dijalankan, menu Kendaraan akan gagal
+memuat (tabel belum ada) dan kolom baru aset akan error saat disimpan.
