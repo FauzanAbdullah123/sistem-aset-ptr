@@ -75,6 +75,18 @@ async function supabaseFetch(path, { method = "GET", body, headers = {}, raw = f
 const db = (path, options) => supabaseFetch(`/rest/v1/${path}`, options);
 const q = (value) => encodeURIComponent(String(value));
 
+/* Query yang toleran gagal (dipakai tabel Stok): tabel baru dibuat lewat
+   migrasi yang dijalankan SETELAH deploy — sebelum migrasi jalan, query
+   gagal (tabel belum ada) dan getData harus tetap mengembalikan data lama,
+   bukan 500. */
+async function dbAman(path) {
+  try {
+    return (await db(path)) || [];
+  } catch {
+    return [];
+  }
+}
+
 /* ---------------- Kripto: password & sesi ---------------- */
 
 const toHex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -278,6 +290,75 @@ const servisFields = {
   remark: z.string().trim().max(500).optional(),
 };
 
+/* ---------------- Manajemen Stok: validasi input (zod) ----------------
+   Divisi modul Stok (dari file Excel admin GA): UFS, KINO GT, KINO MT,
+   FFI, Head Office, Unilever — BUKAN divisi kendaraan (mis. "Kino GT
+   HPC"). Pengadaan memakai divisi bebas (form Excel memakai HRGA). */
+const tanggalWajib = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal tidak valid");
+const stokGudangFields = {
+  kode: z.string().trim().min(1, "Kode gudang wajib diisi").max(20),
+  nama: z.string().trim().min(1, "Nama gudang wajib diisi").max(120),
+  lokasi: z.string().trim().max(120).optional(),
+  penanggungJawab: z.string().trim().max(120).optional(),
+  keterangan: z.string().trim().max(500).optional(),
+};
+const stokBarangFields = {
+  kodeBarang: z.string().trim().min(1, "Kode barang wajib diisi").max(20),
+  namaBarang: z.string().trim().min(1, "Nama barang wajib diisi").max(200),
+  satuan: z.string().trim().max(20).optional(),
+  hargaSatuan: z.number().int().min(0).max(999999999999).nullable().optional(),
+  stokAwal: z.number().min(0).max(999999999).optional(),
+  stokMinimum: z.number().min(0).max(999999999).optional(),
+  keterangan: z.string().trim().max(500).optional(),
+};
+const stokTransaksiFields = {
+  tanggal: tanggalWajib,
+  jenis: z.enum(["MASUK", "KELUAR"]),
+  barangId: z.number().int().positive().nullable().optional(),
+  namaBarang: z.string().trim().min(1, "Nama barang wajib diisi").max(200),
+  noNota: z.string().trim().max(40).optional(),
+  jumlah: z.number().min(0.0001).max(999999999),
+  satuan: z.string().trim().max(20).optional(),
+  hargaSatuan: z.number().int().min(0).max(999999999999).nullable().optional(),
+  total: z.number().int().min(0).max(999999999999).nullable().optional(),
+  supplier: z.string().trim().max(120).optional(),
+  gudangId: z.number().int().positive().nullable().optional(),
+  divisi: z.string().trim().max(80).optional(),
+  dicatatOleh: z.string().trim().max(120).optional(),
+  keterangan: z.string().trim().max(500).optional(),
+};
+const permintaanFields = {
+  tanggal: tanggalWajib,
+  divisi: z.string().trim().min(1, "Divisi wajib diisi").max(80),
+  pemohon: z.string().trim().max(120).optional(),
+  barangId: z.number().int().positive().nullable().optional(),
+  namaBarang: z.string().trim().min(1, "Nama barang wajib diisi").max(200),
+  spesifikasi: z.string().trim().max(500).optional(),
+  jumlah: z.number().min(0).max(999999999).nullable().optional(),
+  satuan: z.string().trim().max(20).optional(),
+  hargaSatuan: z.number().int().min(0).max(999999999999).nullable().optional(),
+  total: z.number().int().min(0).max(999999999999).nullable().optional(),
+  status: z.enum(["DIAJUKAN", "DISETUJUI", "DITOLAK"]).optional(),
+};
+const pengadaanItemFields = z.object({
+  namaBarang: z.string().trim().min(1, "Nama barang wajib diisi").max(200),
+  merkSpesifikasi: z.string().trim().max(200).optional(),
+  satuan: z.string().trim().max(20).optional(),
+  qty: z.number().min(0.0001).max(999999999),
+  hargaSatuan: z.number().int().min(0).max(999999999999).nullable().optional(),
+  keterangan: z.string().trim().max(300).optional(),
+});
+const pengadaanFields = {
+  tanggalPengajuan: tanggalWajib,
+  periodeKebutuhan: z.string().trim().min(1, "Periode kebutuhan wajib diisi").max(80),
+  divisi: z.string().trim().min(1, "Divisi wajib diisi").max(80),
+  pemohon: z.string().trim().min(1, "Nama pemohon wajib diisi").max(120),
+  ppnPersen: z.number().min(0).max(100).optional(),
+  status: z.enum(["DIAJUKAN", "DIPERIKSA", "DISETUJUI", "DITOLAK"]).optional(),
+  keterangan: z.string().trim().max(500).optional(),
+  items: z.array(pengadaanItemFields).min(1, "Minimal satu item").max(100),
+};
+
 const schemas = {
   register: z.object({
     nama: z.string().trim().min(2, "Nama lengkap wajib diisi").max(80),
@@ -338,6 +419,46 @@ const schemas = {
     ...servisFields,
   }),
   deleteServis: z.object({ token: tokenField, id: z.number().int().positive() }),
+  createStokGudang: z.object({ token: tokenField, ...stokGudangFields }),
+  updateStokGudang: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    ...stokGudangFields,
+  }),
+  deleteStokGudang: z.object({ token: tokenField, id: z.number().int().positive() }),
+  createStokBarang: z.object({ token: tokenField, ...stokBarangFields }),
+  updateStokBarang: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    ...stokBarangFields,
+  }),
+  deleteStokBarang: z.object({ token: tokenField, id: z.number().int().positive() }),
+  createStokTransaksi: z.object({ token: tokenField, ...stokTransaksiFields }),
+  updateStokTransaksi: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    ...stokTransaksiFields,
+  }),
+  deleteStokTransaksi: z.object({ token: tokenField, id: z.number().int().positive() }),
+  createPermintaan: z.object({ token: tokenField, ...permintaanFields }),
+  updatePermintaan: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    ...permintaanFields,
+  }),
+  deletePermintaan: z.object({ token: tokenField, id: z.number().int().positive() }),
+  createPengadaan: z.object({ token: tokenField, ...pengadaanFields }),
+  updatePengadaan: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    ...pengadaanFields,
+  }),
+  updateStatusPengadaan: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    status: z.enum(["DIAJUKAN", "DIPERIKSA", "DISETUJUI", "DITOLAK"]),
+  }),
+  deletePengadaan: z.object({ token: tokenField, id: z.number().int().positive() }),
   addMaster: z.object({
     token: tokenField,
     category: categoryEnum,
@@ -610,6 +731,212 @@ function servisRow(args) {
   };
 }
 
+/* ---------------- Manajemen Stok: pemetaan DB <-> client ---------------- */
+
+function mapStokGudang(r) {
+  return {
+    id: r.id,
+    kode: r.kode,
+    nama: r.nama,
+    lokasi: r.lokasi,
+    penanggungJawab: r.penanggung_jawab,
+    keterangan: r.keterangan,
+  };
+}
+
+function stokGudangRow(args) {
+  return {
+    kode: args.kode,
+    nama: args.nama,
+    lokasi: args.lokasi || null,
+    penanggung_jawab: args.penanggungJawab || null,
+    keterangan: args.keterangan || null,
+  };
+}
+
+function mapStokBarang(r) {
+  return {
+    id: r.id,
+    kodeBarang: r.kode_barang,
+    namaBarang: r.nama_barang,
+    satuan: r.satuan,
+    hargaSatuan: r.harga_satuan == null ? null : Number(r.harga_satuan),
+    stokAwal: Number(r.stok_awal ?? 0),
+    stokMinimum: Number(r.stok_minimum ?? 0),
+    keterangan: r.keterangan,
+  };
+}
+
+function stokBarangRow(args) {
+  return {
+    kode_barang: args.kodeBarang,
+    nama_barang: args.namaBarang,
+    satuan: args.satuan || null,
+    harga_satuan: args.hargaSatuan ?? null,
+    stok_awal: args.stokAwal ?? 0,
+    stok_minimum: args.stokMinimum ?? 0,
+    keterangan: args.keterangan || null,
+  };
+}
+
+function mapStokTransaksi(r) {
+  return {
+    id: r.id,
+    tanggal: r.tanggal,
+    jenis: r.jenis,
+    barangId: r.barang_id,
+    namaBarang: r.nama_barang,
+    noNota: r.no_nota,
+    jumlah: Number(r.jumlah ?? 0),
+    satuan: r.satuan,
+    hargaSatuan: r.harga_satuan == null ? null : Number(r.harga_satuan),
+    total: r.total == null ? null : Number(r.total),
+    supplier: r.supplier,
+    gudangId: r.gudang_id,
+    divisi: r.divisi,
+    dicatatOleh: r.dicatat_oleh,
+    permintaanId: r.permintaan_id,
+    keterangan: r.keterangan,
+  };
+}
+
+function stokTransaksiRow(args) {
+  return {
+    tanggal: args.tanggal,
+    jenis: args.jenis,
+    barang_id: args.barangId ?? null,
+    nama_barang: args.namaBarang,
+    no_nota: args.noNota || null,
+    jumlah: args.jumlah,
+    satuan: args.satuan || null,
+    harga_satuan: args.hargaSatuan ?? null,
+    total: args.total ?? null,
+    supplier: args.supplier || null,
+    gudang_id: args.gudangId ?? null,
+    divisi: args.divisi || null,
+    dicatat_oleh: args.dicatatOleh || null,
+    keterangan: args.keterangan || null,
+  };
+}
+
+function mapPermintaan(r) {
+  return {
+    id: r.id,
+    tanggal: r.tanggal,
+    divisi: r.divisi,
+    pemohon: r.pemohon,
+    barangId: r.barang_id,
+    namaBarang: r.nama_barang,
+    spesifikasi: r.spesifikasi,
+    jumlah: r.jumlah == null ? null : Number(r.jumlah),
+    satuan: r.satuan,
+    hargaSatuan: r.harga_satuan == null ? null : Number(r.harga_satuan),
+    total: r.total == null ? null : Number(r.total),
+    status: r.status,
+  };
+}
+
+function permintaanRow(args) {
+  return {
+    tanggal: args.tanggal,
+    divisi: args.divisi,
+    pemohon: args.pemohon || null,
+    barang_id: args.barangId ?? null,
+    nama_barang: args.namaBarang,
+    spesifikasi: args.spesifikasi || null,
+    jumlah: args.jumlah ?? null,
+    satuan: args.satuan || null,
+    harga_satuan: args.hargaSatuan ?? null,
+    total: args.total ?? null,
+    status: args.status || "DIAJUKAN",
+  };
+}
+
+function mapPengadaan(r, items) {
+  const daftar = (items || []).map((it) => ({
+    id: it.id,
+    namaBarang: it.nama_barang,
+    merkSpesifikasi: it.merk_spesifikasi,
+    satuan: it.satuan,
+    qty: Number(it.qty ?? 0),
+    hargaSatuan: it.harga_satuan == null ? null : Number(it.harga_satuan),
+    keterangan: it.keterangan,
+  }));
+  const subtotal = daftar.reduce((s, it) => s + (it.qty || 0) * (it.hargaSatuan || 0), 0);
+  const ppn = Math.round((subtotal * Number(r.ppn_persen ?? 0)) / 100);
+  return {
+    id: r.id,
+    tanggalPengajuan: r.tanggal_pengajuan,
+    periodeKebutuhan: r.periode_kebutuhan,
+    divisi: r.divisi,
+    pemohon: r.pemohon,
+    ppnPersen: Number(r.ppn_persen ?? 0),
+    status: r.status,
+    keterangan: r.keterangan,
+    items: daftar,
+    subtotal,
+    ppn,
+    grandTotal: subtotal + ppn,
+  };
+}
+
+function pengadaanRow(args) {
+  return {
+    tanggal_pengajuan: args.tanggalPengajuan,
+    periode_kebutuhan: args.periodeKebutuhan,
+    divisi: args.divisi,
+    pemohon: args.pemohon,
+    ppn_persen: args.ppnPersen ?? 0,
+    status: args.status || "DIAJUKAN",
+    keterangan: args.keterangan || null,
+  };
+}
+
+function pengadaanItemRow(pengadaanId, it) {
+  return {
+    pengadaan_id: pengadaanId,
+    nama_barang: it.namaBarang,
+    merk_spesifikasi: it.merkSpesifikasi || null,
+    satuan: it.satuan || null,
+    qty: it.qty,
+    harga_satuan: it.hargaSatuan ?? null,
+    keterangan: it.keterangan || null,
+  };
+}
+
+/* Sinkronisasi baris KELUAR untuk satu permintaan: permintaan DISETUJUI ->
+   tepat satu baris KELUAR (permintaan_id = id permintaan); status lain ->
+   baris KELUAR dihapus. Dipanggil create/update permintaan supaya Total
+   Keluar di Stok Gudang selalu sama dengan jumlah permintaan yang
+   disetujui (rumus file Excel). Permintaan tanpa jumlah tidak mengurangi
+   stok (baris KELUAR dilewati). */
+async function sinkronKeluarPermintaan(p) {
+  await db(`stok_transaksi?permintaan_id=eq.${p.id}`, { method: "DELETE" });
+  if (p.status === "DISETUJUI" && p.jumlah != null && Number(p.jumlah) > 0) {
+    const gudang = await db("stok_gudang?select=id&order=id.asc&limit=1");
+    await db("stok_transaksi", {
+      method: "POST",
+      body: {
+        tanggal: p.tanggal,
+        jenis: "KELUAR",
+        barang_id: p.barang_id ?? null,
+        nama_barang: p.nama_barang,
+        no_nota: null,
+        jumlah: p.jumlah,
+        satuan: p.satuan || null,
+        harga_satuan: p.harga_satuan ?? null,
+        total: p.total ?? null,
+        supplier: null,
+        gudang_id: gudang?.[0]?.id ?? null,
+        divisi: p.divisi,
+        dicatat_oleh: null,
+        permintaan_id: p.id,
+        keterangan: `Disetujui: ${p.pemohon || "-"} — ${p.divisi}`,
+      },
+    });
+  }
+}
+
 function assetRow(args, extra = {}) {
   return {
     grup: GRUP_TETAP,
@@ -723,14 +1050,26 @@ const actions = {
     /* Query master dan aset tidak saling tergantung, jadi dijalankan
        paralel (satu round-trip hemat saat Function di US dan
        Supabase di Singapore). Signed URL foto sudah paralel di bawah. */
-    const [masters, rows, kendaraanRows, servisRows] = await Promise.all([
+    const [masters, rows, kendaraanRows, servisRows, gudangRows, barangRows, transaksiRows, permintaanRows, pengadaanRows, pengadaanItemRows] = await Promise.all([
       db("master_items?select=*&order=category.asc,name.asc"),
       db("assets?select=*&order=id.desc"),
       db("kendaraan?select=*&order=nomor_polisi.asc"),
       db("servis_kendaraan?select=*&order=tanggal.desc,id.desc"),
+      /* dbAman: tabel Stok baru ada setelah migrasi 202612100003 jalan. */
+      dbAman("stok_gudang?select=*&order=nama.asc"),
+      dbAman("stok_barang?select=*&order=nama_barang.asc"),
+      dbAman("stok_transaksi?select=*&order=tanggal.desc,id.desc"),
+      dbAman("permintaan_barang?select=*&order=tanggal.desc,id.desc"),
+      dbAman("pengadaan?select=*&order=tanggal_pengajuan.desc,id.desc"),
+      dbAman("pengadaan_item?select=*&order=id.asc"),
     ]);
     const assets = await Promise.all((rows || []).map(mapAsset));
     const list = rows || [];
+    const itemRowsByPengadaan = new Map();
+    for (const it of pengadaanItemRows || []) {
+      if (!itemRowsByPengadaan.has(it.pengadaan_id)) itemRowsByPengadaan.set(it.pengadaan_id, []);
+      itemRowsByPengadaan.get(it.pengadaan_id).push(it);
+    }
     return {
       result: {
         masters: (masters || []).map((m) => ({
@@ -744,6 +1083,11 @@ const actions = {
         assets,
         kendaraan: (kendaraanRows || []).map(mapKendaraan),
         servis: (servisRows || []).map(mapServis),
+        gudang: (gudangRows || []).map(mapStokGudang),
+        stokBarang: (barangRows || []).map(mapStokBarang),
+        stokTransaksi: (transaksiRows || []).map(mapStokTransaksi),
+        permintaan: (permintaanRows || []).map(mapPermintaan),
+        pengadaan: (pengadaanRows || []).map((p) => mapPengadaan(p, itemRowsByPengadaan.get(p.id) || [])),
         stats: {
           totalUnit: list.length,
           totalHargaBeli: list.reduce((s, r) => s + Number(r.harga_beli), 0),
@@ -978,6 +1322,178 @@ const actions = {
   async deleteMaster(ctx, args) {
     await requireSession(ctx.event);
     await db(`master_items?id=eq.${args.id}`, { method: "DELETE" });
+    return { result: { ok: true } };
+  },
+
+  /* ---------------- Manajemen Stok (Zan, 10 Des 2026) ---------------- */
+
+  async createStokGudang(ctx, args) {
+    await requireSession(ctx.event);
+    const dup = await db(`stok_gudang?kode=eq.${q(args.kode)}&select=id&limit=1`);
+    if (dup && dup.length > 0) throw new UserError(`Kode gudang ${args.kode} sudah terdaftar`);
+    const inserted = await db("stok_gudang", {
+      method: "POST",
+      body: stokGudangRow(args),
+      headers: { prefer: "return=representation" },
+    });
+    return { result: { id: inserted?.[0]?.id ?? 0 } };
+  },
+
+  async updateStokGudang(ctx, args) {
+    await requireSession(ctx.event);
+    const dup = await db(`stok_gudang?kode=eq.${q(args.kode)}&select=id`);
+    if ((dup || []).some((d) => d.id !== args.id)) {
+      throw new UserError(`Kode gudang ${args.kode} sudah terdaftar`);
+    }
+    await db(`stok_gudang?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: stokGudangRow(args),
+      headers: { prefer: "return=minimal" },
+    });
+    return { result: { ok: true } };
+  },
+
+  async deleteStokGudang(ctx, args) {
+    await requireSession(ctx.event);
+    await db(`stok_gudang?id=eq.${args.id}`, { method: "DELETE" });
+    return { result: { ok: true } };
+  },
+
+  async createStokBarang(ctx, args) {
+    await requireSession(ctx.event);
+    const dup = await db(`stok_barang?kode_barang=eq.${q(args.kodeBarang)}&select=id&limit=1`);
+    if (dup && dup.length > 0) throw new UserError(`Kode barang ${args.kodeBarang} sudah terdaftar`);
+    const inserted = await db("stok_barang", {
+      method: "POST",
+      body: stokBarangRow(args),
+      headers: { prefer: "return=representation" },
+    });
+    return { result: { id: inserted?.[0]?.id ?? 0 } };
+  },
+
+  async updateStokBarang(ctx, args) {
+    await requireSession(ctx.event);
+    const dup = await db(`stok_barang?kode_barang=eq.${q(args.kodeBarang)}&select=id`);
+    if ((dup || []).some((d) => d.id !== args.id)) {
+      throw new UserError(`Kode barang ${args.kodeBarang} sudah terdaftar`);
+    }
+    await db(`stok_barang?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: stokBarangRow(args),
+      headers: { prefer: "return=minimal" },
+    });
+    return { result: { ok: true } };
+  },
+
+  async deleteStokBarang(ctx, args) {
+    await requireSession(ctx.event);
+    await db(`stok_barang?id=eq.${args.id}`, { method: "DELETE" });
+    return { result: { ok: true } };
+  },
+
+  async createStokTransaksi(ctx, args) {
+    await requireSession(ctx.event);
+    const inserted = await db("stok_transaksi", {
+      method: "POST",
+      body: stokTransaksiRow(args),
+      headers: { prefer: "return=representation" },
+    });
+    return { result: { id: inserted?.[0]?.id ?? 0 } };
+  },
+
+  async updateStokTransaksi(ctx, args) {
+    await requireSession(ctx.event);
+    await db(`stok_transaksi?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: stokTransaksiRow(args),
+      headers: { prefer: "return=minimal" },
+    });
+    return { result: { ok: true } };
+  },
+
+  async deleteStokTransaksi(ctx, args) {
+    await requireSession(ctx.event);
+    await db(`stok_transaksi?id=eq.${args.id}`, { method: "DELETE" });
+    return { result: { ok: true } };
+  },
+
+  async createPermintaan(ctx, args) {
+    await requireSession(ctx.event);
+    const inserted = await db("permintaan_barang", {
+      method: "POST",
+      body: permintaanRow(args),
+      headers: { prefer: "return=representation" },
+    });
+    const id = inserted?.[0]?.id ?? 0;
+    if (id) await sinkronKeluarPermintaan({ ...permintaanRow(args), id });
+    return { result: { id } };
+  },
+
+  async updatePermintaan(ctx, args) {
+    await requireSession(ctx.event);
+    await db(`permintaan_barang?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: permintaanRow(args),
+      headers: { prefer: "return=minimal" },
+    });
+    await sinkronKeluarPermintaan({ ...permintaanRow(args), id: args.id });
+    return { result: { ok: true } };
+  },
+
+  async deletePermintaan(ctx, args) {
+    await requireSession(ctx.event);
+    await db(`stok_transaksi?permintaan_id=eq.${args.id}`, { method: "DELETE" });
+    await db(`permintaan_barang?id=eq.${args.id}`, { method: "DELETE" });
+    return { result: { ok: true } };
+  },
+
+  async createPengadaan(ctx, args) {
+    await requireSession(ctx.event);
+    const inserted = await db("pengadaan", {
+      method: "POST",
+      body: pengadaanRow(args),
+      headers: { prefer: "return=representation" },
+    });
+    const id = inserted?.[0]?.id ?? 0;
+    if (id && args.items.length > 0) {
+      await db("pengadaan_item", {
+        method: "POST",
+        body: args.items.map((it) => pengadaanItemRow(id, it)),
+      });
+    }
+    return { result: { id } };
+  },
+
+  async updatePengadaan(ctx, args) {
+    await requireSession(ctx.event);
+    await db(`pengadaan?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: pengadaanRow(args),
+      headers: { prefer: "return=minimal" },
+    });
+    await db(`pengadaan_item?pengadaan_id=eq.${args.id}`, { method: "DELETE" });
+    if (args.items.length > 0) {
+      await db("pengadaan_item", {
+        method: "POST",
+        body: args.items.map((it) => pengadaanItemRow(args.id, it)),
+      });
+    }
+    return { result: { ok: true } };
+  },
+
+  async updateStatusPengadaan(ctx, args) {
+    await requireSession(ctx.event);
+    await db(`pengadaan?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: { status: args.status },
+      headers: { prefer: "return=minimal" },
+    });
+    return { result: { ok: true } };
+  },
+
+  async deletePengadaan(ctx, args) {
+    await requireSession(ctx.event);
+    await db(`pengadaan?id=eq.${args.id}`, { method: "DELETE" });
     return { result: { ok: true } };
   },
 

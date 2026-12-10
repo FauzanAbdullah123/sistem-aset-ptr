@@ -129,3 +129,13 @@ button:active {
    dengan garis dasar), diganti serabut benang sutra (lapis-sutra,
    App.tsx). Mati total kalau pengguna minta reduced motion
    (guard di JS). */
+
+/* Cetak Form Pengajuan ATK (menu Pengadaan, Zan 10 Des 2026): saat
+   window.print() dipanggil, yang tercetak HANYA formnya (area-cetak),
+   bukan sidebar/menu aplikasi. Kertas A4. */
+@media print {
+  body * { visibility: hidden !important; }
+  .area-cetak, .area-cetak * { visibility: visible !important; }
+  .area-cetak { position: absolute; inset: 0; width: 100%; }
+  @page { size: A4; margin: 12mm; }
+}
