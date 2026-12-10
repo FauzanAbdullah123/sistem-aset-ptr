@@ -16,7 +16,7 @@
 -- Baris yang platnya belum ada di tabel kendaraan tetap disimpan (kendaraan_id NULL).
 -- Idempoten: unique index servis_kendaraan_dedupe_idx + ON CONFLICT DO NOTHING.
 insert into public.servis_kendaraan (kendaraan_id, nomor_polisi, divisi, tanggal, km_awal, km_akhir, jenis_service, item, qty, satuan, harga_satuan, total, pic, remark) values
-  ((select id from public.kendaraan where nomor_polisi = 'B 9857 BXI'), 'B 9857 BXI', 'Unilever', '2026-11-21', NULL, NULL, 'Ganti oli Mesin', 'Prima XP', 4, 'Liter', 56500, 226000, NULL, 'Belum diganti'),
+  ((select id from public.kendaraan where nomor_polisi = 'B 9857 SCM'), 'B 9857 SCM', 'Unilever', '2026-11-21', NULL, NULL, 'Ganti oli Mesin', 'Prima XP', 4, 'Liter', 56500, 226000, NULL, 'Belum diganti'),
   ((select id from public.kendaraan where nomor_polisi = 'D 1138 ABL'), 'D 1138 ABL', 'KINO GT', '2026-11-27', NULL, NULL, 'Service AC', 'Magnet Clutch Toyota All New Avanza Original', 1, 'pcs', 925000, 925000, NULL, 'Herry Autocool'),
   ((select id from public.kendaraan where nomor_polisi = 'D 1138 ABL'), 'D 1138 ABL', 'KINO GT', '2026-11-27', NULL, NULL, 'Service AC', 'Rilley AC', 1, 'pcs', 50000, 50000, NULL, NULL),
   ((select id from public.kendaraan where nomor_polisi = 'D 1138 ABL'), 'D 1138 ABL', 'KINO GT', '2026-11-27', NULL, NULL, 'Service AC', 'Filter Udara Original Toyota Avanza New', 1, 'pcs', 85000, 85000, NULL, NULL),
