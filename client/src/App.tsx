@@ -3093,6 +3093,70 @@ function MonitoringServiceView({
     { icon: <CheckCircle2 size={20} />, label: "Unit Baik", value: `${unitBaik} dari ${totalArmada}` },
   ];
 
+  /* Ringkasan per Divisi + per Periode (Zan, 10 Des 2026): dihitung dari
+     baris yang SAMA dengan kartu ringkasan (barisTampil) supaya angkanya
+     selalu cocok dengan kartu pada kondisi filter yang sama.
+     - Per divisi: unit dikelompokkan menurut divisiUnit (sama seperti
+       filter Divisi); urutan total biaya terbesar dulu.
+     - Per periode: baris dikelompokkan YYYY-MM dari tanggal; baris tanpa
+       tanggal masuk "Tanpa tanggal" (paling bawah); bulan terbaru dulu. */
+  const NAMA_BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+  const ringkasanDivisi = (() => {
+    const map = new Map<string, { armada: number; baris: number; total: number }>();
+    for (const u of unit) {
+      const d = divisiUnit(u) ?? "Tanpa Divisi";
+      const m = map.get(d) ?? { armada: 0, baris: 0, total: 0 };
+      if (u.ken) m.armada += 1;
+      m.baris += u.rows.length;
+      m.total += u.rows.reduce((s, r) => s + (r.total ?? 0), 0);
+      map.set(d, m);
+    }
+    return [...map.entries()]
+      .map(([divisi, v]) => ({ divisi, ...v, rataRata: v.armada ? Math.round(v.total / v.armada) : 0 }))
+      .sort((a, b) => b.total - a.total || a.divisi.localeCompare(b.divisi));
+  })();
+  const ringkasanPeriode = (() => {
+    const map = new Map<string, { baris: number; total: number; plat: Set<string> }>();
+    for (const u of unit) {
+      for (const r of u.rows) {
+        const kunci = r.tanggal ? r.tanggal.slice(0, 7) : "";
+        const m = map.get(kunci) ?? { baris: 0, total: 0, plat: new Set<string>() };
+        m.baris += 1;
+        m.total += r.total ?? 0;
+        m.plat.add(u.plat);
+        map.set(kunci, m);
+      }
+    }
+    return [...map.entries()]
+      .map(([kunci, v]) => ({
+        kunci,
+        label: kunci === "" ? "Tanpa tanggal" : `${NAMA_BULAN[Number(kunci.slice(5, 7)) - 1]} ${kunci.slice(0, 4)}`,
+        baris: v.baris,
+        unit: v.plat.size,
+        total: v.total,
+      }))
+      .sort((a, b) => (a.kunci === "" ? 1 : b.kunci === "" ? -1 : b.kunci.localeCompare(a.kunci)));
+  })();
+  const unitTampilUnik = new Set(barisTampil.map((r) => r.nomorPolisi)).size;
+  /* Batas tanggal satu bulan (YYYY-MM) untuk klik-memfilter periode. */
+  function batasBulan(kunci: string): [string, string] {
+    const akhir = new Date(Number(kunci.slice(0, 4)), Number(kunci.slice(5, 7)), 0).getDate();
+    return [`${kunci}-01`, `${kunci}-${String(akhir).padStart(2, "0")}`];
+  }
+  /* Klik baris ringkasan = memfilter (toggle): baris bulan mengatur rentang
+     tanggal ke bulan itu (klik lagi untuk melepas). */
+  function aturFilterBulan(kunci: string) {
+    if (kunci === "") return;
+    const [dari, sampai] = batasBulan(kunci);
+    if (filterTglDari === dari && filterTglSampai === sampai) {
+      setFilterTglDari("");
+      setFilterTglSampai("");
+    } else {
+      setFilterTglDari(dari);
+      setFilterTglSampai(sampai);
+    }
+  }
+
   /* Jumlah filter aktif di panel (untuk badge tombol filter). */
   const jumlahFilterAktif = [
     filterDivisi, filterKondisi, filterMerk, filterJenisKendaraan, filterTglDari, filterTglSampai,
@@ -3128,6 +3192,118 @@ function MonitoringServiceView({
           </div>
         ))}
       </div>
+
+      {unit.length > 0 && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {/* Ringkasan per Divisi */}
+          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" aria-label="Ringkasan service per divisi">
+            <div className="flex items-center gap-2">
+              <span className="text-[var(--accent)]"><Building2 size={18} /></span>
+              <h2 className="text-lg font-extrabold text-[var(--text)]">Ringkasan per Divisi</h2>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
+              Total biaya service tiap divisi pada filter yang aktif. Klik baris untuk memfilter divisi itu.
+            </p>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[480px] text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                    <th className="py-2 pr-2">Divisi</th>
+                    <th className="py-2 pr-2 text-right">Armada</th>
+                    <th className="py-2 pr-2 text-right">Baris Service</th>
+                    <th className="py-2 pr-2 text-right">Total Biaya Service</th>
+                    <th className="py-2 text-right">Rata-rata / Unit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {ringkasanDivisi.map((r) => {
+                    const bisaFilter = r.divisi !== "Tanpa Divisi";
+                    const aktif = filterDivisi === r.divisi;
+                    return (
+                      <tr
+                        key={r.divisi}
+                        onClick={bisaFilter ? () => setFilterDivisi(aktif ? "" : r.divisi) : undefined}
+                        title={bisaFilter ? "Klik untuk memfilter divisi ini" : undefined}
+                        className={`${bisaFilter ? "cursor-pointer hover:bg-[var(--surface2)]" : ""} ${aktif ? "bg-[var(--surface2)]" : ""}`}
+                      >
+                        <td className="py-2.5 pr-2 font-bold text-[var(--text)]">{r.divisi}</td>
+                        <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.armada}</td>
+                        <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.baris}</td>
+                        <td className="whitespace-nowrap py-2.5 pr-2 text-right font-bold text-[var(--text)]">{rupiah(r.total)}</td>
+                        <td className="whitespace-nowrap py-2.5 text-right text-[var(--text)]">{r.armada ? rupiah(r.rataRata) : "—"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-[var(--border)] font-bold text-[var(--text)]">
+                    <td className="py-2.5 pr-2">Total</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-right">{totalArmada}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-right">{barisTampil.length}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-right">{rupiah(totalPengeluaran)}</td>
+                    <td className="whitespace-nowrap py-2.5 text-right">{rupiah(totalArmada ? Math.round(totalPengeluaran / totalArmada) : 0)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+
+          {/* Ringkasan per Periode */}
+          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" aria-label="Ringkasan service per periode">
+            <div className="flex items-center gap-2">
+              <span className="text-[var(--accent)]"><ClipboardList size={18} /></span>
+              <h2 className="text-lg font-extrabold text-[var(--text)]">Ringkasan per Periode</h2>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
+              Total biaya service per bulan pada filter yang aktif. Klik baris untuk memfilter bulan itu.
+            </p>
+            {ringkasanPeriode.length === 0 ? (
+              <p className="mt-3 text-sm text-[var(--dim)]">Belum ada baris service pada filter ini.</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[420px] text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                      <th className="py-2 pr-2">Periode</th>
+                      <th className="py-2 pr-2 text-right">Baris Service</th>
+                      <th className="py-2 pr-2 text-right">Unit Diservis</th>
+                      <th className="py-2 text-right">Total Biaya</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border)]">
+                    {ringkasanPeriode.map((r) => {
+                      const bisaFilter = r.kunci !== "";
+                      const [dari, sampai] = bisaFilter ? batasBulan(r.kunci) : ["", ""];
+                      const aktif = bisaFilter && filterTglDari === dari && filterTglSampai === sampai;
+                      return (
+                        <tr
+                          key={r.kunci === "" ? "tanpa-tanggal" : r.kunci}
+                          onClick={bisaFilter ? () => aturFilterBulan(r.kunci) : undefined}
+                          title={bisaFilter ? "Klik untuk memfilter bulan ini" : undefined}
+                          className={`${bisaFilter ? "cursor-pointer hover:bg-[var(--surface2)]" : ""} ${aktif ? "bg-[var(--surface2)]" : ""}`}
+                        >
+                          <td className="py-2.5 pr-2 font-bold text-[var(--text)]">{r.label}</td>
+                          <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.baris}</td>
+                          <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.unit}</td>
+                          <td className="whitespace-nowrap py-2.5 text-right font-bold text-[var(--text)]">{rupiah(r.total)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-[var(--border)] font-bold text-[var(--text)]">
+                      <td className="py-2.5 pr-2">Total</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-right">{barisTampil.length}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-right">{unitTampilUnik}</td>
+                      <td className="whitespace-nowrap py-2.5 text-right">{rupiah(totalPengeluaran)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
