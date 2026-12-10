@@ -258,5 +258,40 @@ console.log("== 11. Import modul Vercel (module-import test) ==");
   cek("default export handler berupa function", typeof mod.default === "function");
 }
 
+console.log("== 12. updatePengadaan (edit) harus MEMPERTAHANKAN status ==");
+{
+  const handler = await muatApi(true, "kunci12");
+  const argsEdit = (id, extra = {}) => ({
+    token: "token-tes", id,
+    tanggalPengajuan: "2026-12-01", periodeKebutuhan: "Desember",
+    divisi: "HRGA", pemohon: "Rifa Alya Yunizar", ppnPersen: 11,
+    keterangan: "keterangan diubah lewat edit",
+    items: [{ namaBarang: "Pulpen", qty: 2, hargaSatuan: 1500 }],
+    ...extra,
+  });
+  for (const statusAwal of ["DISETUJUI", "DIAJUKAN", "DIPERIKSA"]) {
+    cannedPengadaan = { id: 1, status: statusAwal, foto_ttd_key: statusAwal === "DISETUJUI" ? "ttd-1.png" : null };
+    patchCalls.length = 0;
+    const r = await panggil(handler, "updatePengadaan", argsEdit(1));
+    cek(`edit ${statusAwal}: status 200`, r.status === 200, JSON.stringify(r.body));
+    cek(`edit ${statusAwal}: status TETAP ${statusAwal}`, patchCalls[0]?.body?.status === statusAwal, JSON.stringify(patchCalls[0]?.body));
+    cek(`edit ${statusAwal}: field lain ikut berubah`, patchCalls[0]?.body?.keterangan === "keterangan diubah lewat edit");
+    cek(`edit ${statusAwal}: foto_ttd_key tidak disentuh`, patchCalls[0]?.body?.foto_ttd_key === undefined);
+  }
+  /* Client nakal/stale yang mengirim status lain tetap tidak bisa
+     mengubah status lewat edit — status hanya lewat jalur resmi. */
+  cannedPengadaan = { id: 1, status: "DISETUJUI", foto_ttd_key: "ttd-1.png" };
+  patchCalls.length = 0;
+  const rNakal = await panggil(handler, "updatePengadaan", argsEdit(1, { status: "DITOLAK" }));
+  cek("edit kirim status DITOLAK: tetap DISETUJUI", rNakal.status === 200 && patchCalls[0]?.body?.status === "DISETUJUI", JSON.stringify(patchCalls[0]?.body));
+  /* Pengajuan tidak ada -> 404, tidak ada PATCH. */
+  cannedPengadaan = null;
+  patchCalls.length = 0;
+  const r404 = await panggil(handler, "updatePengadaan", argsEdit(99));
+  cek("edit id tidak ada -> 404", r404.status === 404, JSON.stringify(r404.body));
+  cek("edit id tidak ada -> tidak ada PATCH", patchCalls.length === 0);
+  cannedPengadaan = { id: 1, status: "DIPERIKSA", foto_ttd_key: null };
+}
+
 console.log(`\nRINGKASAN: ${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal === 0 ? 0 : 1);

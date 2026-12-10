@@ -1602,9 +1602,17 @@ const actions = {
 
   async updatePengadaan(ctx, args) {
     await requireSession(ctx.event);
+    /* Edit TIDAK boleh mengubah status: pengajuan yang sudah DISETUJUI
+       (atau status apa pun) harus tetap berstatus sama setelah diedit
+       (Zan, 11 Des 2026). Status hanya berubah lewat updateStatusPengadaan
+       (DIPERIKSA/DITOLAK manual) atau validasi foto form (DISETUJUI).
+       Form edit client memang tidak mengirim status, jadi tanpa ini
+       pengadaanRow() selalu memaksa status kembali ke "DIAJUKAN". */
+    const lama = await ambilPengadaan(args.id);
+    if (!lama) throw new UserError("Pengajuan tidak ditemukan", 404);
     await db(`pengadaan?id=eq.${args.id}`, {
       method: "PATCH",
-      body: pengadaanRow(args),
+      body: { ...pengadaanRow(args), status: lama.status },
       headers: { prefer: "return=minimal" },
     });
     await db(`pengadaan_item?pengadaan_id=eq.${args.id}`, { method: "DELETE" });
