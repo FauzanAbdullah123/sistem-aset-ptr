@@ -60,11 +60,10 @@ alter table public.servis_kendaraan enable row level security;
 grant select, insert, update, delete on public.servis_kendaraan to service_role;
 grant usage, select on sequence public.servis_kendaraan_id_seq to service_role;
 -- Index dedupe (plat, tanggal, jenis, item, total); NULLS NOT DISTINCT
--- (Postgres 15+) supaya baris ber-jenis NULL tetap ter-dedupe saat seed ulang.
+-- (Postgres 15+, ditaruh di level index — BUKAN per kolom — supaya sintaks diterima).
 create unique index if not exists servis_kendaraan_dedupe_idx
   on public.servis_kendaraan
-  (nomor_polisi, tanggal, jenis_service nulls not distinct,
-   item nulls not distinct, total nulls not distinct);
+  (nomor_polisi, tanggal, jenis_service, item, total) nulls not distinct;
 create index if not exists servis_kendaraan_plat_idx
   on public.servis_kendaraan (nomor_polisi);
 create index if not exists servis_kendaraan_divisi_idx
