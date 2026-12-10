@@ -4898,12 +4898,12 @@ export function App() {
        clip (bukan hidden) supaya sticky header tetap jalan. */
     <div className="min-h-dvh overflow-x-clip bg-[var(--bg)] lg:flex">
       {/* Sidebar desktop */}
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-[var(--navy)] text-white lg:flex">
-        <div className="flex items-center gap-3 px-6 py-5">
-          <LogoPtr className="h-11 w-11" />
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[var(--navy)] text-white lg:flex">
+        <div className="flex items-center gap-2.5 px-5 py-5">
+          <LogoPtr className="h-10 w-10" />
           <div>
-            <p className="text-sm font-extrabold leading-tight">Sistem Manajemen GA</p>
-            <p className="text-xs text-slate-300">PT Pintu Tiga Raharja</p>
+            <p className="whitespace-nowrap text-sm font-extrabold leading-tight">Sistem Manajemen GA</p>
+            <p className="whitespace-nowrap text-xs text-slate-300">PT Pintu Tiga Raharja</p>
           </div>
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu utama">
@@ -4944,7 +4944,7 @@ export function App() {
               <div className="flex items-center gap-2.5">
                 <LogoPtr className="h-10 w-10" />
                 <div>
-                  <p className="text-sm font-extrabold leading-tight">Sistem Manajemen GA</p>
+                  <p className="whitespace-nowrap text-sm font-extrabold leading-tight">Sistem Manajemen GA</p>
                   <p className="text-[11px] text-slate-300">PT Pintu Tiga Raharja · {user}</p>
                 </div>
               </div>
@@ -5604,7 +5604,7 @@ export function App() {
               <div className="flex min-w-0 items-center gap-3">
                 <LogoPtr className="h-10 w-10 shrink-0" />
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-extrabold leading-tight">Sistem Manajemen GA</p>
+                  <p className="whitespace-nowrap text-sm font-extrabold leading-tight">Sistem Manajemen GA</p>
                   <p className="truncate text-xs text-slate-300">PT Pintu Tiga Raharja</p>
                 </div>
               </div>
