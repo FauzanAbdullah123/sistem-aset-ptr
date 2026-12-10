@@ -22,20 +22,29 @@ begin
 end $$;
 
 -- 2) Kategori master_items mengikuti nama baru.
---    WAJIB dulu: CHECK lama (dari migrasi awal) hanya mengizinkan
---    ('jenis','nama_aset','lokasi','sub_lokasi','ruangan','pengguna') —
---    nilai baru 'divisi' ditolak (ERROR 23514) kalau constraint tidak diperbarui.
+--    URUTAN PENTING: DROP constraint lama dulu, UPDATE nilai, BARU ADD
+--    constraint baru. ADD sebelum UPDATE gagal (ERROR 23514) karena baris
+--    lama masih berisi 'sub_lokasi' yang tidak ada di daftar baru.
+--    Guard 'sub_lokasi' membuat langkah ini idempoten (aman dijalankan ulang:
+--    bila rename sudah terjadi, tidak ada lagi baris 'sub_lokasi' sehingga
+--    kedua UPDATE dilewati dan tidak ada baris 'lokasi' baru yang salah
+--    ikut berubah jadi 'divisi').
 do $$
 begin
   if exists (select 1 from pg_constraint where conname = 'master_items_category_check') then
     alter table public.master_items drop constraint master_items_category_check;
   end if;
 end $$;
+do $$
+begin
+  if exists (select 1 from public.master_items where category = 'sub_lokasi') then
+    update public.master_items set category = 'divisi' where category = 'lokasi';
+    update public.master_items set category = 'lokasi' where category = 'sub_lokasi';
+  end if;
+end $$;
 alter table public.master_items
   add constraint master_items_category_check
   check (category in ('jenis','nama_aset','divisi','lokasi','ruangan','pengguna'));
-update public.master_items set category = 'divisi' where category = 'lokasi';
-update public.master_items set category = 'lokasi' where category = 'sub_lokasi';
 
 -- 3) Kendaraan: kategori + divisi
 alter table public.kendaraan
