@@ -64,7 +64,7 @@ type Kendaraan = Data["kendaraan"][number];
 type Servis = Data["servis"][number];
 type Master = Data["masters"][number];
 type Category = Master["category"];
-type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monitoring-service" | "kartu-service" | "tambah" | "master" | "stok-barang" | "stok-transaksi" | "stok-permintaan" | "stok-summary-bulanan" | "stok-summary-mingguan" | "stok-pengadaan" | "stok-gudang";
+type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monitoring-service" | "kartu-service" | "tambah" | "master" | "stok-barang" | "stok-transaksi" | "stok-permintaan" | "stok-summary-bulanan" | "stok-summary-mingguan" | "stok-pengadaan";
 
 /* ---------------- Manajemen Stok: tipe data ----------------
    Divisi modul Stok (file Excel admin GA): UFS, KINO GT, KINO MT, FFI,
@@ -75,7 +75,7 @@ type StokBarang = { id: number; kodeBarang: string; namaBarang: string; satuan: 
 type StokTransaksi = { id: number; tanggal: string; jenis: "MASUK" | "KELUAR"; barangId: number | null; namaBarang: string; noNota: string | null; jumlah: number; satuan: string | null; hargaSatuan: number | null; total: number | null; supplier: string | null; gudangId: number | null; divisi: string | null; dicatatOleh: string | null; permintaanId: number | null; keterangan: string | null };
 type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string | null; barangId: number | null; namaBarang: string; spesifikasi: string | null; jumlah: number | null; satuan: string | null; hargaSatuan: number | null; total: number | null; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" };
 type PengadaanItem = { id: number; namaBarang: string; merkSpesifikasi: string | null; satuan: string | null; qty: number; hargaSatuan: number | null; keterangan: string | null };
-type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; ppnPersen: number; status: "DIAJUKAN" | "DIPERIKSA" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; ppn: number; grandTotal: number };
+type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; ppnPersen: number; status: "DIAJUKAN" | "DIPERIKSA" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; ppn: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
 const DIVISI_STOK = ["UFS", "KINO GT", "KINO MT", "FFI", "Head Office", "Unilever"];
 const SATUAN_STOK = ["Pcs", "Box", "Rim", "Pak", "Botol", "Buku", "Lembar", "Sachet", "Strip", "Roll", "Lusin", "Pouch", "Set", "Dus", "Slong"];
 
@@ -4116,9 +4116,11 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
   );
 }
 
-function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string) => void }) {
+/* Data Gudang pindah ke sini (Zan, 11 Des 2026): master gudang hidup di
+   Data Master sebagai tab "Gudang", bukan lagi sub-menu grup Stok. */
+function MasterView({ masters, gudang, notify }: { masters: Master[]; gudang: StokGudang[]; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Category>("nama_aset");
+  const [tab, setTab] = useState<Category | "gudang">("nama_aset");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [extra, setExtra] = useState("");
@@ -4180,7 +4182,7 @@ function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">
       <h2 className="text-lg font-extrabold text-[var(--text)]">Data Master</h2>
       <p className="mt-0.5 text-sm text-[var(--dim)]">
-        Pilihan pada form aset diambil dari sini. Nama aset bisa punya harga beli bawaan yang terisi otomatis.
+        Pilihan pada form aset diambil dari sini. Nama aset bisa punya harga beli bawaan yang terisi otomatis. Tab Gudang berisi master gudang tempat barang ATK disimpan.
       </p>
       <div className="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Kategori data master">
         {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => (
@@ -4196,8 +4198,23 @@ function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string
             {CATEGORY_LABEL[c]} ({masters.filter((m) => m.category === c).length})
           </button>
         ))}
+        <button
+          key="gudang"
+          role="tab"
+          aria-selected={tab === "gudang"}
+          onClick={() => { setTab("gudang"); setEditing(null); setName(""); setError(""); }}
+          className={`rounded-full px-3.5 py-2 text-sm font-bold ${
+            tab === "gudang" ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)]"
+          } ${btnAksi}`}
+        >
+          Gudang ({gudang.length})
+        </button>
       </div>
 
+      {tab === "gudang" ? (
+        <div className="mt-4"><StokGudangView gudang={gudang} notify={notify} atas="Data Master" /></div>
+      ) : (
+      <>
       <form
         className="mt-4 grid gap-3 rounded-xl bg-[var(--surface2)] p-3 sm:grid-cols-[1fr_auto] sm:items-end"
         onSubmit={(e) => {
@@ -4268,6 +4285,8 @@ function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string
           </li>
         ))}
       </ul>
+      </>
+      )}
     </div>
   );
 }
@@ -4879,7 +4898,6 @@ const GRUP_VIEW: Record<View, string> = {
   "stok-summary-bulanan": "Stok",
   "stok-summary-mingguan": "Stok",
   "stok-pengadaan": "Stok",
-  "stok-gudang": "Stok",
 };
 
 /* Menu grup collapsible — dipakai sidebar desktop DAN drawer mobile.
@@ -5459,7 +5477,7 @@ interface StokGudangFormState {
   keterangan: string;
 }
 
-function StokGudangView({ gudang, notify }: { gudang: StokGudang[]; notify: (m: string) => void }) {
+function StokGudangView({ gudang, notify, atas = "Manajemen Stok" }: { gudang: StokGudang[]; notify: (m: string) => void; atas?: string }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [urut, setUrut] = useState<Urutan>({ kunci: "nama", arah: "naik" });
@@ -5544,7 +5562,7 @@ function StokGudangView({ gudang, notify }: { gudang: StokGudang[]; notify: (m: 
   return (
     <div className="space-y-4">
       <HeaderStok
-        atas="Manajemen Stok"
+        atas={atas}
         judul={`Data Gudang — ${gudang.length} gudang`}
         deskripsi="Master gudang tempat barang ATK disimpan. Setiap transaksi keluar/masuk menunjuk ke salah satu gudang ini."
         aksi={
@@ -7035,6 +7053,34 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
   );
 }
 
+/* Foto form dari kamera HP bisa 3–8 MB: kecilkan dulu ke sisi terpanjang
+   1600 px (JPEG 0.85) sebelum diunggah — cukup terbaca untuk form, jauh
+   lebih murah/cepat saat dikirim ke vision model untuk validasi. */
+async function kompresFotoForm(file: File): Promise<{ dataBase64: string; mimeType: string }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error("File foto tidak bisa dibaca"));
+      im.src = url;
+    });
+    const skala = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.width * skala));
+    canvas.height = Math.max(1, Math.round(img.height * skala));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Gagal memproses foto");
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    const dataBase64 = dataUrl.split(",")[1] ?? "";
+    if (!dataBase64) throw new Error("Gagal memproses foto");
+    return { dataBase64, mimeType: "image/jpeg" };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; barang: StokBarang[]; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -7050,6 +7096,9 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
   const [hapusTarget, setHapusTarget] = useState<Pengadaan | null>(null);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [cetak, setCetak] = useState<Pengadaan | null>(null);
+  const [unggahFoto, setUnggahFoto] = useState(false);
+  const [errorFoto, setErrorFoto] = useState("");
+  const [confirmHapusFotoTtd, setConfirmHapusFotoTtd] = useState(false);
 
   /* Cetak: setelah form cetak ter-render, buka dialog print browser.
      afterprint menutup kembali form cetak. */
@@ -7137,15 +7186,53 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
     onError: (e) => setError(e instanceof Error ? e.message : "Gagal menyimpan pengadaan"),
   });
 
+  /* DISETUJUI tidak bisa diubah manual: hanya foto form bertanda tangan
+     yang lolos validasi server yang menyetujui (Zan, 11 Des 2026). */
   const ubahStatus = useMutation({
-    mutationFn: ({ id, status }: { id: number; status: "DIAJUKAN" | "DIPERIKSA" | "DISETUJUI" | "DITOLAK" }) =>
+    mutationFn: ({ id, status }: { id: number; status: "DIAJUKAN" | "DIPERIKSA" | "DITOLAK" }) =>
       api.updateStatusPengadaan({ token: sesiToken(), id, status }),
     onSuccess: (_d, v) => {
       queryClient.invalidateQueries({ queryKey: ["data"] });
-      notify(v.status === "DIPERIKSA" ? "Pengadaan ditandai sudah diperiksa GA" : v.status === "DISETUJUI" ? "Pengadaan disetujui Manager/Finance" : "Pengadaan ditolak");
+      notify(v.status === "DIPERIKSA" ? "Pengadaan ditandai sudah diperiksa GA" : "Pengadaan ditolak");
     },
     onError: (e) => notify(e instanceof Error ? e.message : "Gagal mengubah status"),
   });
+
+  const uploadFotoTtd = useMutation({
+    mutationFn: (args: { id: number; foto: { dataBase64: string; mimeType: string } }) =>
+      api.uploadFotoTtdPengadaan({ token: sesiToken(), ...args }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+      if (res.verifikasiFoto === "VALID") notify("Foto terverifikasi — pengajuan disetujui Manager/Finance");
+      else if (res.verifikasiFoto === "TIDAK_VALID") notify(res.alasanVerifikasi || "Foto tidak valid");
+      else notify("Foto tersimpan — menunggu verifikasi");
+    },
+    onError: (e) => setErrorFoto(e instanceof Error ? e.message : "Gagal mengunggah foto"),
+    onSettled: () => setUnggahFoto(false),
+  });
+
+  const hapusFotoTtd = useMutation({
+    mutationFn: (id: number) => api.hapusFotoTtdPengadaan({ token: sesiToken(), id }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+      setConfirmHapusFotoTtd(false);
+      notify("Foto form dihapus — status pengajuan tidak berubah");
+    },
+    onError: (e) => setErrorFoto(e instanceof Error ? e.message : "Gagal menghapus foto"),
+  });
+
+  async function pilihFotoTtd(file: File | undefined) {
+    if (!file || !detail) return;
+    setErrorFoto("");
+    setUnggahFoto(true);
+    try {
+      const foto = await kompresFotoForm(file);
+      uploadFotoTtd.mutate({ id: detail.id, foto });
+    } catch (e) {
+      setUnggahFoto(false);
+      setErrorFoto(e instanceof Error ? e.message : "Gagal mengunggah foto");
+    }
+  }
 
   const hapus = useMutation({
     mutationFn: (id: number) => api.deletePengadaan({ token: sesiToken(), id }),
@@ -7283,6 +7370,75 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
             </table>
           </div>
           {detail.keterangan && <p className="mt-3 text-sm text-[var(--dim)]">Catatan: {detail.keterangan}</p>}
+
+          {/* Foto form bertanda tangan (Zan, 11 Des 2026): diunggah di sini,
+             divalidasi server (benar form + ada tanda tangan Finance),
+             kalau lolos status otomatis DISETUJUI. */}
+          <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
+            <h3 className="font-extrabold text-[var(--text)]">Foto Form Bertanda Tangan</h3>
+            <p className="mt-0.5 text-sm text-[var(--dim)]">
+              Unggah foto form yang sudah ditandatangani Finance. Sistem memeriksa otomatis: foto harus form pengajuan dan ada tanda tangan di kotak "Disetujui oleh (Manager/Finance)". Kalau lolos, status langsung berubah menjadi Disetujui.
+            </p>
+            {detail.fotoTtdUrl && (
+              <a href={detail.fotoTtdUrl} target="_blank" rel="noreferrer" title="Klik untuk memperbesar" className="mt-3 block w-fit">
+                <img src={detail.fotoTtdUrl} alt="Foto form pengajuan bertanda tangan" className="max-h-72 w-auto max-w-full rounded-xl border border-[var(--border)] object-contain" />
+                <span className="mt-1 block text-xs font-semibold text-[var(--dim)]">Klik foto untuk memperbesar</span>
+              </a>
+            )}
+            {detail.verifikasiFoto === "VALID" && (
+              <p role="status" className="mt-3 rounded-lg bg-green-50 px-3 py-2 text-sm font-semibold text-green-800 dark:bg-green-950 dark:text-green-200">
+                ✓ Terverifikasi — {detail.alasanVerifikasi ?? "tanda tangan Manager/Finance ada."}
+              </p>
+            )}
+            {detail.verifikasiFoto === "TIDAK_VALID" && (
+              <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">
+                Foto tidak valid: {detail.alasanVerifikasi ?? "periksa kembali fotonya."} Foto ulang form yang sudah ditandatangani Finance, lalu unggah lagi.
+              </p>
+            )}
+            {detail.verifikasiFoto === "MENUNGGU" && (
+              <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                Menunggu Verifikasi — {detail.alasanVerifikasi ?? "foto belum tervalidasi."} Status pengajuan belum berubah.
+              </p>
+            )}
+            {detail.status !== "DITOLAK" && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <label className={`flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white ${unggahFoto ? "pointer-events-none opacity-60" : ""} ${btnAksi}`}>
+                  <Camera size={16} />
+                  {unggahFoto ? "Mengunggah & memvalidasi…" : detail.fotoTtdUrl ? "Ganti foto form" : "Foto Form (sudah ditandatangani Finance)"}
+                  <input
+                    aria-label="Foto form bertanda tangan"
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={unggahFoto}
+                    onChange={(e) => { void pilihFotoTtd(e.target.files?.[0]); e.target.value = ""; }}
+                  />
+                </label>
+                {detail.fotoTtdUrl && !confirmHapusFotoTtd && (
+                  <button type="button" onClick={() => setConfirmHapusFotoTtd(true)} className={`flex items-center gap-1.5 rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
+                    <Trash2 size={15} /> Hapus foto
+                  </button>
+                )}
+              </div>
+            )}
+            {confirmHapusFotoTtd && (
+              <div className="mt-3 rounded-xl bg-red-50 p-3 dark:bg-red-950">
+                <p className="text-sm font-semibold text-red-800 dark:text-red-200">
+                  Hapus foto form ini? Status pengajuan TIDAK berubah.
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <button type="button" disabled={hapusFotoTtd.isPending} onClick={() => hapusFotoTtd.mutate(detail.id)} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">
+                    {hapusFotoTtd.isPending ? "Menghapus…" : "Ya, hapus foto"}
+                  </button>
+                  <button type="button" onClick={() => setConfirmHapusFotoTtd(false)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
+            {errorFoto && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{errorFoto}</p>}
+          </div>
+
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" onClick={() => setCetak(detail)} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
               <Printer size={16} /> Cetak Form Pengajuan
@@ -7294,10 +7450,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
               </>
             )}
             {detail.status === "DIPERIKSA" && (
-              <>
-                <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ id: detail.id, status: "DISETUJUI" })} className="rounded-xl bg-green-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">Setujui (Manager/Finance)</button>
-                <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ id: detail.id, status: "DITOLAK" })} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">Tolak</button>
-              </>
+              <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ id: detail.id, status: "DITOLAK" })} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">Tolak</button>
             )}
             <button type="button" onClick={() => { setEditingId(detail.id); setError(""); setForm({ tanggalPengajuan: detail.tanggalPengajuan, periodeKebutuhan: detail.periodeKebutuhan, divisi: detail.divisi, pemohon: detail.pemohon, ppnPersen: String(detail.ppnPersen), keterangan: detail.keterangan ?? "", items: detail.items.map((it) => ({ namaBarang: it.namaBarang, merkSpesifikasi: it.merkSpesifikasi ?? "", satuan: it.satuan ?? "", qty: String(it.qty), hargaSatuan: it.hargaSatuan == null ? "" : String(it.hargaSatuan), keterangan: it.keterangan ?? "" })) }); }} className={`rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
               Edit Pengajuan
@@ -7340,7 +7493,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
       <HeaderStok
         atas="Manajemen Stok"
         judul={`Pengadaan Barang — ${pengadaan.length} pengajuan`}
-        deskripsi="Pengajuan belanja ATK dengan alur persetujuan: Diajukan (Staff) → Diperiksa (Admin/GA) → Disetujui (Manager/Finance). Form pengajuan bisa dicetak A4 dari halaman detail."
+        deskripsi="Pengajuan belanja ATK dengan alur persetujuan: Diajukan (Staff) → Diperiksa (Admin/GA) → Disetujui (Manager/Finance). Persetujuan terjadi saat foto form yang sudah ditandatangani Finance diunggah di detail dan lolos validasi otomatis. Form pengajuan bisa dicetak A4 dari halaman detail."
         aksi={
           <>
             <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
@@ -7444,7 +7597,10 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
                       <p className="font-bold text-[var(--text)]">{g.divisi} — {g.periodeKebutuhan}</p>
                       <p className="text-xs text-[var(--dim)]">{tanggalID(g.tanggalPengajuan)} · {g.pemohon} · {g.items.length} item</p>
                     </div>
-                    <PillStatus status={g.status} />
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {g.fotoTtdUrl && <span title="Ada foto form bertanda tangan" className="text-[var(--dim)]"><Camera size={15} /></span>}
+                      <PillStatus status={g.status} />
+                    </div>
                   </div>
                   <p className="mt-2 text-right text-sm font-bold text-[var(--text)]">Grand total: {rupiah(g.grandTotal)}</p>
                   <div className="mt-3 flex flex-wrap justify-end gap-2">
@@ -7483,7 +7639,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
                       <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.items.length}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{rupiah(g.subtotal)}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-right font-bold text-[var(--text)]">{rupiah(g.grandTotal)}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-2"><PillStatus status={g.status} /></td>
+                      <td className="whitespace-nowrap py-2.5 pr-2"><span className="flex items-center gap-1.5"><PillStatus status={g.status} />{g.fotoTtdUrl && <span title="Ada foto form bertanda tangan" className="text-[var(--dim)]"><Camera size={14} /></span>}</span></td>
                       <td className="whitespace-nowrap py-2.5">
                         <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
                           <button type="button" onClick={() => setDetailId(g.id)} aria-label={`Detail ${g.divisi}`} title="Detail" className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] ${btnOutline}`}>
@@ -7974,7 +8130,6 @@ export function App() {
     { view: "stok-summary-bulanan", label: "Summary Bulanan", short: "Summary Bln", icon: <CalendarDays size={18} />, grup: "Stok" },
     { view: "stok-summary-mingguan", label: "Summary Mingguan", short: "Summary Mgg", icon: <CalendarRange size={18} />, grup: "Stok" },
     { view: "stok-pengadaan", label: "Pengadaan Barang", short: "Pengadaan", icon: <ShoppingCart size={18} />, grup: "Stok" },
-    { view: "stok-gudang", label: "Data Gudang", short: "Gudang", icon: <Warehouse size={18} />, grup: "Stok" },
     { view: "dashboard", label: "Dashboard Aset", short: "Dash", icon: <LayoutDashboard size={18} />, grup: "Aset", bawah: true },
     { view: "aset", label: "Daftar Aset", short: "Aset", icon: <ClipboardList size={18} />, grup: "Aset", bawah: true },
     { view: "tambah", label: "Tambah Aset", short: "Tambah", icon: <Plus size={18} />, grup: "Aset", bawah: true },
@@ -8686,9 +8841,6 @@ export function App() {
           {data.data && view === "stok-barang" && (
             <StokBarangView barang={data.data.stokBarang ?? []} transaksi={data.data.stokTransaksi ?? []} notify={setNotice} />
           )}
-          {data.data && view === "stok-gudang" && (
-            <StokGudangView gudang={data.data.gudang ?? []} notify={setNotice} />
-          )}
           {data.data && view === "stok-transaksi" && (
             <StokTransaksiView transaksi={data.data.stokTransaksi ?? []} barang={data.data.stokBarang ?? []} gudang={data.data.gudang ?? []} notify={setNotice} />
           )}
@@ -8707,7 +8859,7 @@ export function App() {
           {data.data && view === "kartu-service" && kartuPlat && (
             <KartuServiceView plat={kartuPlat} kendaraan={data.data.kendaraan} servis={data.data.servis} onKembali={() => go("monitoring-service")} notify={setNotice} />
           )}
-          {data.data && view === "master" && <MasterView masters={masters} notify={setNotice} />}
+          {data.data && view === "master" && <MasterView masters={masters} gudang={data.data?.gudang ?? []} notify={setNotice} />}
         </main>
 
         {/* Nav bawah mobile */}

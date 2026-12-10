@@ -259,3 +259,60 @@ berurutan:
 Setelah SQL jalan, push kode ke `main` — Vercel auto-deploy ke
 ga-ptr.vercel.app. Kalau SQL belum dijalankan, menu Kendaraan akan gagal
 memuat (tabel belum ada) dan kolom baru aset akan error saat disimpan.
+
+## Validasi foto form pengadaan (Gemini Vision) — 11 Des 2026
+
+Alur (permintaan Zan): admin GA memfoto form pengajuan yang sudah
+ditandatangani Finance, lalu mengunggahnya di halaman detail Pengadaan
+Barang. Server menyimpan foto di bucket privat `foto-aset`, lalu
+memvalidasinya dengan vision model Google Gemini SEBELUM status berubah:
+foto harus benar form pengajuan (Form Belanja ATK) DAN ada tanda tangan
+di kotak "Disetujui oleh (Manager/Finance)". Hanya kalau kedua cek lolos,
+status otomatis menjadi DISETUJUI. Kalau tidak valid, status TIDAK berubah
+dan alasan tampil di detail (mis. "Foto bukan form pengajuan" atau
+"Belum ada tanda tangan di kolom Manager/Finance") supaya admin bisa foto
+ulang. Hasil validasi (VALID / TIDAK_VALID / MENUNGGU + alasan) tersimpan
+di pengajuan dan terlihat di detail.
+
+Persetujuan manual lewat tombol sudah DIHAPUS — DISETUJUI hanya bisa
+terjadi lewat foto yang lolos validasi server. Kalau foto yang sudah
+diunggah dihapus/diganti setelah DISETUJUI, status TETAP DISETUJUI.
+
+### Environment variable (wajib diisi supaya validasi aktif)
+
+| Nama | Nilai |
+| --- | --- |
+| `GEMINI_API_KEY` | API key Google Gemini (gratis dari Google AI Studio) |
+| `GEMINI_VISION_MODEL` | (opsional) nama model, default `gemini-2.0-flash` |
+
+Cara mendapatkan key (gratis): buka https://aistudio.google.com/
+(login akun Google) → **Get API key** → **Create API key**. Key ini
+JANGAN pernah ditulis di repo/chat — isi hanya di **Vercel Dashboard >
+Project > Settings > Environment Variables** (dan Netlify bila dipakai),
+lalu **Redeploy** supaya function membaca key yang baru.
+
+### Biaya (perkiraan, cek harga terbaru di Google)
+
+- Gemini 2.0 Flash punya free tier (sekitar 15 request/menit, 1.500
+  request/hari — cukup untuk volume pengajuan ATK yang hanya beberapa
+  foto per hari).
+- Di luar free tier, satu foto (dikompres client ke sisi terpanjang
+  1600 px, JPEG 0.85) hanya ratusan token gambar — biayanya di bawah
+  Rp20 per foto (kurang dari $0,001). Praktisnya: gratis untuk pemakaian
+  sistem ini.
+
+### Fallback aman (tanpa key)
+
+Kalau `GEMINI_API_KEY` belum diisi, atau layanan Gemini gagal dihubungi /
+jawabannya tidak bisa dibaca, foto TETAP tersimpan tapi pengajuan hanya
+ditandai **MENUNGGU** dan status TIDAK berubah — foto yang belum
+tervalidasi tidak boleh lolos. Setelah key diisi + redeploy, unggah ulang
+foto yang masih MENUNGGU untuk memvalidasinya.
+
+### Migrasi (wajib dijalankan di Supabase SQL Editor)
+
+`supabase/migrations/202612100004_foto_ttd_pengadaan.sql` — menambah kolom
+`foto_ttd_key`, `verifikasi_foto`, `alasan_verifikasi` di tabel `pengadaan`
+(aman dijalankan ulang; tidak butuh GRANT baru). Sebelum migrasi jalan,
+aplikasi tetap jalan normal (foto belum bisa diunggah — server menolak
+karena kolom belum ada) dan Data Gudang tetap tampil di tab Data Master.

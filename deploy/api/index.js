@@ -25,6 +25,13 @@ const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const ALLOW_REGISTRATION = process.env.ALLOW_REGISTRATION === "true";
 const BUCKET_FOTO = "foto-aset";
+/* Validasi foto form pengadaan (Zan, 11 Des 2026): vision model Google Gemini.
+   Key dari env GEMINI_API_KEY (gratis dari Google AI Studio) — JANGAN pernah
+   hardcode key di repo/kode. Tanpa key, foto TIDAK BOLEH menyetujui apa pun:
+   pengajuan hanya ditandai MENUNGGU (fallback aman). Model bisa diganti
+   lewat GEMINI_VISION_MODEL. */
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+const GEMINI_VISION_MODEL = process.env.GEMINI_VISION_MODEL || "gemini-2.0-flash";
 const COOKIE_SESI = "ptr_session";
 
 class UserError extends Error {
@@ -240,6 +247,11 @@ const assetFields = {
 const fotoInput = z
   .object({ dataBase64: z.string().min(1).max(12_000_000), mimeType: z.string().min(1).max(60) })
   .optional();
+/* Versi wajib (untuk upload foto TTD): fotoInput di atas opsional. */
+const fotoWajib = z.object({
+  dataBase64: z.string().min(1).max(12_000_000),
+  mimeType: z.string().min(1).max(60),
+});
 
 /* Validasi kendaraan (port dari demo artifact; batas sama dengan kolom
    tabel kendaraan di migrasi 202612100001). */
@@ -463,12 +475,21 @@ const schemas = {
     id: z.number().int().positive(),
     ...pengadaanFields,
   }),
+  /* DISETUJUI sengaja TIDAK ada di sini: status itu hanya boleh diatur
+     server lewat uploadFotoTtdPengadaan setelah foto lolos validasi vision
+     (Zan, 11 Des 2026). */
   updateStatusPengadaan: z.object({
     token: tokenField,
     id: z.number().int().positive(),
-    status: z.enum(["DIAJUKAN", "DIPERIKSA", "DISETUJUI", "DITOLAK"]),
+    status: z.enum(["DIAJUKAN", "DIPERIKSA", "DITOLAK"]),
   }),
   deletePengadaan: z.object({ token: tokenField, id: z.number().int().positive() }),
+  uploadFotoTtdPengadaan: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    foto: fotoWajib,
+  }),
+  hapusFotoTtdPengadaan: z.object({ token: tokenField, id: z.number().int().positive() }),
   addMaster: z.object({
     token: tokenField,
     category: categoryEnum,
@@ -621,6 +642,113 @@ async function fotoSignedUrl(key) {
   } catch {
     return null;
   }
+}
+
+/* ---------------- Validasi foto form bertanda tangan (Gemini Vision) ---------------- */
+
+/* Prompt mengacu pada layout form cetak aplikasi (FormCetakPengadaan):
+   kop "FORMULIR PENGAJUAN & BELANJA ATK", tabel item, lalu tiga kotak
+   tanda tangan di bawah: "Diajukan oleh (Staff/Pemohon)", "Diperiksa oleh
+   (Admin/GA)", "Disetujui oleh (Manager/Finance)" di kanan bawah. */
+const PROMPT_VALIDASI_TTD = `Kamu memeriksa foto sebuah formulir pengajuan belanja ATK.
+
+Formulir yang benar berjudul "FORMULIR PENGAJUAN & BELANJA ATK", dengan kop berisi Tanggal Pengajuan, Periode Kebutuhan, Divisi / Departemen, dan Nama Pemohon, lalu tabel item barang (No, Nama Barang, Merk/Spesifikasi, Satuan, Qty, Harga Satuan, Total Harga), lalu di bagian bawah ada tiga kotak tanda tangan: "Diajukan oleh (Staff/Pemohon)", "Diperiksa oleh (Admin/GA)", dan "Disetujui oleh (Manager/Finance)" di kanan bawah.
+
+Periksa dua hal:
+1. isForm: apakah foto ini menampilkan formulir pengajuan belanja ATK tersebut? Foto barang, foto orang, atau gambar lain BUKAN form.
+2. hasFinanceSignature: kalau memang form, apakah di dalam kotak "Disetujui oleh (Manager/Finance)" ada tanda tangan tangan (coretan tinta tulisan tangan)? Nama yang tercetak atau kotak yang kosong berarti TIDAK ada tanda tangan.
+
+Jawab HANYA dengan JSON persis seperti contoh ini, tanpa teks lain:
+{"isForm": true, "hasFinanceSignature": false, "alasan": "penjelasan singkat dalam Bahasa Indonesia"}`;
+
+/* Ambil objek JSON pertama dari teks jawaban model (toleran terhadap
+   pagar kode markdown atau teks pengiring). */
+function ekstrakJsonValidasi(teks) {
+  if (!teks) return null;
+  const mulai = teks.indexOf("{");
+  const akhir = teks.lastIndexOf("}");
+  if (mulai < 0 || akhir <= mulai) return null;
+  try {
+    return JSON.parse(teks.slice(mulai, akhir + 1));
+  } catch {
+    return null;
+  }
+}
+
+/* Validasi satu foto form. Kembalikan { keputusan, alasan }:
+   - VALID: benar form + ada tanda tangan Finance -> status DISETUJUI.
+   - TIDAK_VALID: bukan form, atau form tanpa tanda tangan Finance.
+   - MENUNGGU: vision belum dikonfigurasi / layanan gagal dihubungi /
+     jawaban tidak bisa dibaca — status TIDAK berubah (fallback aman). */
+async function validasiFotoTtd(dataBase64, mimeType) {
+  if (!GEMINI_API_KEY) {
+    return {
+      keputusan: "MENUNGGU",
+      alasan: "Layanan validasi foto belum dikonfigurasi — foto menunggu verifikasi.",
+    };
+  }
+  let data;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25_000);
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_VISION_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { text: PROMPT_VALIDASI_TTD },
+                  { inlineData: { mimeType, data: dataBase64 } },
+                ],
+              },
+            ],
+            generationConfig: { temperature: 0, responseMimeType: "application/json" },
+          }),
+        },
+      );
+      if (!res.ok) {
+        console.error("Gemini validasi foto gagal:", res.status);
+        return {
+          keputusan: "MENUNGGU",
+          alasan: "Validasi otomatis tidak dapat dihubungi — coba unggah ulang fotonya.",
+        };
+      }
+      data = await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (e) {
+    console.error("Gemini validasi foto error:", e?.message || e);
+    return {
+      keputusan: "MENUNGGU",
+      alasan: "Validasi otomatis tidak dapat dihubungi — coba unggah ulang fotonya.",
+    };
+  }
+  const teks =
+    data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+  const hasil = ekstrakJsonValidasi(teks);
+  if (!hasil || typeof hasil.isForm !== "boolean" || typeof hasil.hasFinanceSignature !== "boolean") {
+    return {
+      keputusan: "MENUNGGU",
+      alasan: "Hasil validasi tidak dapat dibaca — coba unggah ulang fotonya.",
+    };
+  }
+  const tambahan =
+    typeof hasil.alasan === "string" && hasil.alasan.trim()
+      ? ` (${hasil.alasan.trim().slice(0, 200)})`
+      : "";
+  if (!hasil.isForm) {
+    return { keputusan: "TIDAK_VALID", alasan: `Foto bukan form pengajuan${tambahan}` };
+  }
+  if (!hasil.hasFinanceSignature) {
+    return { keputusan: "TIDAK_VALID", alasan: `Belum ada tanda tangan di kolom Manager/Finance${tambahan}` };
+  }
+  return { keputusan: "VALID", alasan: "Form terverifikasi — tanda tangan Manager/Finance ada." };
 }
 
 /* ---------------- Pemetaan baris aset ---------------- */
@@ -862,7 +990,7 @@ function permintaanRow(args) {
   };
 }
 
-function mapPengadaan(r, items) {
+async function mapPengadaan(r, items) {
   const daftar = (items || []).map((it) => ({
     id: it.id,
     namaBarang: it.nama_barang,
@@ -883,6 +1011,9 @@ function mapPengadaan(r, items) {
     ppnPersen: Number(r.ppn_persen ?? 0),
     status: r.status,
     keterangan: r.keterangan,
+    fotoTtdUrl: await fotoSignedUrl(r.foto_ttd_key),
+    verifikasiFoto: r.verifikasi_foto ?? null,
+    alasanVerifikasi: r.alasan_verifikasi ?? null,
     items: daftar,
     subtotal,
     ppn,
@@ -979,6 +1110,11 @@ async function kendaraanIdDariPlat(plat) {
 
 async function ambilAset(id) {
   const rows = await db(`assets?id=eq.${id}&select=*&limit=1`);
+  return rows?.[0] ?? null;
+}
+
+async function ambilPengadaan(id) {
+  const rows = await db(`pengadaan?id=eq.${id}&select=id,status,foto_ttd_key&limit=1`);
   return rows?.[0] ?? null;
 }
 
@@ -1097,7 +1233,7 @@ const actions = {
         stokBarang: (barangRows || []).map(mapStokBarang),
         stokTransaksi: (transaksiRows || []).map(mapStokTransaksi),
         permintaan: (permintaanRows || []).map(mapPermintaan),
-        pengadaan: (pengadaanRows || []).map((p) => mapPengadaan(p, itemRowsByPengadaan.get(p.id) || [])),
+        pengadaan: await Promise.all((pengadaanRows || []).map((p) => mapPengadaan(p, itemRowsByPengadaan.get(p.id) || []))),
         stats: {
           totalUnit: list.length,
           totalHargaBeli: list.reduce((s, r) => s + Number(r.harga_beli), 0),
@@ -1501,9 +1637,77 @@ const actions = {
     return { result: { ok: true } };
   },
 
+  /* Upload foto form bertanda tangan (Zan, 11 Des 2026): foto dianalisa
+     server dengan Gemini Vision SEBELUM status berubah. Hanya foto yang
+     lolos (benar form + ada tanda tangan Manager/Finance) yang mengubah
+     status menjadi DISETUJUI — semua keputusan diambil di sini, bukan
+     di client. Tanpa key Gemini, foto tersimpan sebagai MENUNGGU dan
+     status TIDAK berubah (fallback aman). */
+  async uploadFotoTtdPengadaan(ctx, args) {
+    await requireSession(ctx.event);
+    const lama = await ambilPengadaan(args.id);
+    if (!lama) throw new UserError("Pengajuan tidak ditemukan", 404);
+    if (lama.status === "DITOLAK") {
+      throw new UserError("Pengajuan yang ditolak tidak bisa diunggah foto");
+    }
+    const fotoKey = await saveFoto(args.foto);
+    try {
+      const hasil = await validasiFotoTtd(args.foto.dataBase64, args.foto.mimeType);
+      const patch = {
+        foto_ttd_key: fotoKey,
+        verifikasi_foto: hasil.keputusan,
+        alasan_verifikasi: hasil.alasan,
+      };
+      let statusBaru = lama.status;
+      if (hasil.keputusan === "VALID") {
+        patch.status = "DISETUJUI";
+        statusBaru = "DISETUJUI";
+      }
+      await db(`pengadaan?id=eq.${args.id}`, {
+        method: "PATCH",
+        body: patch,
+        headers: { prefer: "return=minimal" },
+      });
+      if (lama.foto_ttd_key && lama.foto_ttd_key !== fotoKey) {
+        await hapusFotoStorage(lama.foto_ttd_key);
+      }
+      return {
+        result: {
+          ok: true,
+          status: statusBaru,
+          verifikasiFoto: hasil.keputusan,
+          alasanVerifikasi: hasil.alasan,
+          fotoTtdUrl: await fotoSignedUrl(fotoKey),
+        },
+      };
+    } catch (e) {
+      /* PATCH gagal: hapus file yang baru diunggah supaya tidak yatim. */
+      await hapusFotoStorage(fotoKey);
+      throw e;
+    }
+  },
+
+  /* Hapus foto form bertanda tangan. Status TIDAK diubah: foto yang
+     dihapus setelah DISETUJUI tidak membatalkan persetujuan (keputusan
+     Zan, 11 Des 2026). */
+  async hapusFotoTtdPengadaan(ctx, args) {
+    await requireSession(ctx.event);
+    const lama = await ambilPengadaan(args.id);
+    if (!lama) throw new UserError("Pengajuan tidak ditemukan", 404);
+    await db(`pengadaan?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: { foto_ttd_key: null, verifikasi_foto: null, alasan_verifikasi: null },
+      headers: { prefer: "return=minimal" },
+    });
+    if (lama.foto_ttd_key) await hapusFotoStorage(lama.foto_ttd_key);
+    return { result: { ok: true, status: lama.status } };
+  },
+
   async deletePengadaan(ctx, args) {
     await requireSession(ctx.event);
+    const lama = await ambilPengadaan(args.id);
     await db(`pengadaan?id=eq.${args.id}`, { method: "DELETE" });
+    if (lama?.foto_ttd_key) await hapusFotoStorage(lama.foto_ttd_key);
     return { result: { ok: true } };
   },
 
