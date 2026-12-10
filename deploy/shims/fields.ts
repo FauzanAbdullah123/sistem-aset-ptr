@@ -37,6 +37,7 @@ export const FIELDS = {
     nomorPolisi: teks(20),
     merk: teks(80),
     jenisKendaraan: teks(80),
+    divisi: teksOpsional(80),
     tahun: angkaOpsional(1950, 2100),
     noRangka: teksOpsional(40),
     noMesin: teksOpsional(40),
@@ -45,6 +46,15 @@ export const FIELDS = {
     kondisi: teks(80),
     harga: angkaOpsional(0, 999999999999),
     catatan: teksOpsional(500),
+  },
+  createServis: {
+    nomorPolisi: teks(20),
+    divisi: teksOpsional(80),
+    jenisService: teksOpsional(120),
+    item: teksOpsional(200),
+    satuan: teksOpsional(20),
+    pic: teksOpsional(80),
+    remark: teksOpsional(500),
   },
   jualAsset: {
     hargaJual: angka(1, 999999999999),

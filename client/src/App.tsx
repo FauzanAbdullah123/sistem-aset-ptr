@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fileToBase64 } from "@hatch/space-sdk/client";
 import QRCode from "qrcode";
@@ -9,6 +9,8 @@ import {
 ArrowDown,
 ArrowUp,
 ArrowUpDown,
+ChevronDown,
+Menu,
 QrCode,
 Boxes,
 Building2,
@@ -17,6 +19,7 @@ Car,
 Database,
 Download,
 FileDown,
+Filter,
 LayoutDashboard,
 LogOut,
 MapPin,
@@ -49,15 +52,16 @@ function sesiToken(): string {
 type Data = ApiResponse<typeof api, "getData">;
 type Asset = Data["assets"][number];
 type Kendaraan = Data["kendaraan"][number];
+type Servis = Data["servis"][number];
 type Master = Data["masters"][number];
 type Category = Master["category"];
-type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "tambah" | "master";
+type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monitoring-service" | "kartu-service" | "tambah" | "master";
 
 const CATEGORY_LABEL: Record<Category, string> = {
   jenis: "Jenis",
   nama_aset: "Nama Aset",
+  divisi: "Divisi",
   lokasi: "Lokasi",
-  sub_lokasi: "Sub Lokasi",
   ruangan: "Ruangan",
   pengguna: "Pengguna",
 };
@@ -69,7 +73,7 @@ const GRUP_DEFAULT = "General Affair";
 /* Kolom Daftar Aset yang bisa diurutkan (klik header tabel di desktop,
    pilihan urutan di HP — urutan yang sama berlaku untuk kartu HP). */
 type SortKey =
-  | "kode" | "nama" | "spesifikasi" | "jenis" | "lokasi" | "ruangan" | "pengguna"
+  | "kode" | "nama" | "spesifikasi" | "jenis" | "divisi" | "ruangan" | "pengguna"
   | "hargaBeli" | "hargaPasar" | "tanggalMasuk" | "tahunPerolehan" | "keterangan" | "status";
 
 const SORT_COLUMNS: Array<{ key: SortKey; label: string }> = [
@@ -77,7 +81,7 @@ const SORT_COLUMNS: Array<{ key: SortKey; label: string }> = [
   { key: "nama", label: "Nama" },
   { key: "spesifikasi", label: "Spesifikasi" },
   { key: "jenis", label: "Jenis" },
-  { key: "lokasi", label: "Lokasi" },
+  { key: "divisi", label: "Divisi" },
   { key: "ruangan", label: "Ruangan" },
   { key: "pengguna", label: "Pengguna" },
   { key: "hargaBeli", label: "Harga Beli" },
@@ -94,7 +98,7 @@ function nilaiUrut(a: Asset, key: SortKey): string | number | null {
     case "nama": return a.nama;
     case "spesifikasi": return a.spesifikasi;
     case "jenis": return a.jenis;
-    case "lokasi": return a.lokasi;
+    case "divisi": return a.divisi;
     case "ruangan": return a.ruangan;
     case "pengguna": return a.pengguna;
     case "hargaBeli": return a.hargaBeli;
@@ -124,8 +128,157 @@ function urutkanAset(daftar: Asset[], key: SortKey | null, arah: "asc" | "desc")
   });
 }
 
-/* Pagination Daftar Aset: maksimal 10 aset per halaman. */
+/* Pengelompokan Daftar Aset per item (Zan, 10 Des 2026): unit-unit yang
+   identik tampil sebagai SATU baris grup dengan QTY-nya; klik grup →
+   daftar unit-unitnya (tiap unit tetap berkode sendiri). Kunci: nama +
+   jenis + spesifikasi + harga beli + harga pasar + divisi + lokasi +
+   ruangan. Sengaja TIDAK masuk kunci: pengguna & tanggal masuk (unit
+   dari batch/pengguna berbeda tetap segrup — terlihat di daftar unit),
+   keterangan & status (diringkas di baris grup). Baris grup menampilkan
+   HARGA TOTAL (satuan × QTY); tiap unit menampilkan harga satuannya. */
+function kunciGrup(a: Asset): string {
+  return JSON.stringify([
+    a.nama,
+    a.jenis,
+    a.spesifikasi ?? "",
+    a.hargaBeli,
+    a.hargaPasar ?? null,
+    a.divisi,
+    a.lokasi ?? "",
+    a.ruangan ?? "",
+  ]);
+}
+
+interface GrupAset {
+  kunci: string;
+  units: Asset[];
+}
+
+function kelompokkanAset(daftar: Asset[]): GrupAset[] {
+  const map = new Map<string, Asset[]>();
+  for (const a of daftar) {
+    const k = kunciGrup(a);
+    const arr = map.get(k);
+    if (arr) arr.push(a);
+    else map.set(k, [a]);
+  }
+  return [...map.values()].map((units) => ({ kunci: kunciGrup(units[0]), units }));
+}
+
+/* Ringkasan nilai di baris grup: bila seragam, tampilkan nilai itu
+   (dipakai Badge); bila campur, tampilkan hitungan per nilai,
+   mis. "249 Baik · 1 Rusak". */
+function ringkasanNilai(units: Asset[], ambil: (a: Asset) => string): { seragam: string | null; teks: string } {
+  const hitung = new Map<string, number>();
+  for (const u of units) hitung.set(ambil(u), (hitung.get(ambil(u)) ?? 0) + 1);
+  if (hitung.size === 1) return { seragam: units[0] ? ambil(units[0]) : null, teks: "" };
+  const judul = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
+  return { seragam: null, teks: [...hitung.entries()].map(([k, v]) => `${v} ${judul(k)}`).join(" · ") };
+}
+
+/* Pagination Daftar Aset: default 10 grup per halaman (bisa diubah
+   10/25/50/100 lewat pemilih di bar pagination, Zan 10 Des 2026). */
 const PER_HALAMAN = 10;
+
+/* Opsi dropdown filter yang saling menyesuaikan (cascading, Zan 10 Des
+   2026): nilai unik sebuah dimensi di antara baris yang cocok dengan
+   pencarian + semua filter AKTIF KECUALI dimensi itu sendiri — jadi opsi
+   yang tampil hanya yang masih ada datanya, bukan semua pilihan. */
+function opsiFilter<T>(baris: T[], ambil: (r: T) => string | number | null | undefined): string[] {
+  const set = new Set<string>();
+  for (const r of baris) {
+    const v = ambil(r);
+    if (v == null || v === "") continue;
+    set.add(String(v));
+  }
+  return [...set].sort((a, b) => a.localeCompare(b, "id", { numeric: true }));
+}
+
+/* Jumlah baris per halaman (Zan, 10 Des 2026): semua tabel data bisa
+   menampilkan sampai 100 baris per halaman, default tetap 10. */
+const OPSI_BARIS_PER_HALAMAN = [10, 25, 50, 100] as const;
+
+/* Bar pagination + pemilih jumlah baris — dipakai semua tabel data
+   (Daftar Aset, Data Kendaraan, Monitoring Service, Kartu Service).
+   Mengubah jumlah baris kembali ke halaman 1 (ditangani pemanggil
+   lewat onPerHalaman). */
+function BarPaginasi({
+  ringkasan,
+  label,
+  halamanAktif,
+  totalHalaman,
+  perHalaman,
+  onHalaman,
+  onPerHalaman,
+}: {
+  ringkasan: ReactNode;
+  label: string;
+  halamanAktif: number;
+  totalHalaman: number;
+  perHalaman: number;
+  onHalaman: (n: number) => void;
+  onPerHalaman: (n: number) => void;
+}) {
+  return (
+    <div className="mt-4 flex flex-col gap-3 border-t border-[var(--border)] pt-4 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-sm font-semibold text-[var(--dim)]" role="status">
+        {ringkasan}
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-sm font-bold text-[var(--text)]">
+          Tampilkan
+          <select
+            aria-label={`Jumlah ${label} per halaman`}
+            value={perHalaman}
+            onChange={(e) => onPerHalaman(Number(e.target.value))}
+            className={`${inputCls} mt-0 w-auto py-2`}
+          >
+            {OPSI_BARIS_PER_HALAMAN.map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+          baris
+        </label>
+        <nav aria-label={`Pagination ${label}`} className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onHalaman(Math.max(1, halamanAktif - 1))}
+            disabled={halamanAktif <= 1}
+            aria-label="Halaman sebelumnya"
+            className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}
+          >
+            ‹ Sebelumnya
+          </button>
+          {nomorHalaman(halamanAktif, totalHalaman).map((n, i) =>
+            n === "…" ? (
+              <span key={`elipsis-${i}`} className="px-1 text-sm font-bold text-[var(--dim)]">…</span>
+            ) : (
+              <button
+                key={n}
+                type="button"
+                onClick={() => onHalaman(n)}
+                aria-label={`Halaman ${n}`}
+                aria-current={halamanAktif === n ? "page" : undefined}
+                className={`min-w-9 rounded-lg px-3 py-2 text-sm font-bold ${halamanAktif === n ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"} ${btnAksi}`}
+              >
+                {n}
+              </button>
+            ),
+          )}
+          <button
+            type="button"
+            onClick={() => onHalaman(Math.min(totalHalaman, halamanAktif + 1))}
+            disabled={halamanAktif >= totalHalaman}
+            aria-label="Halaman berikutnya"
+            className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}
+          >
+            Berikutnya ›
+          </button>
+        </nav>
+      </div>
+    </div>
+  );
+}
 
 /* Nomor halaman untuk bar pagination: ≤7 halaman tampil semua; kalau
    banyak, tampilkan 1 … jendela sekitar halaman aktif … terakhir. */
@@ -890,7 +1043,7 @@ async function buatCanvasLabel(asset: Asset): Promise<HTMLCanvasElement | null> 
   ctx.fillStyle = "#475569";
   ctx.font = "21px sans-serif";
   ctx.fillText(
-    `${asset.lokasi}${asset.ruangan ? " · " + asset.ruangan : ""}`,
+    `${asset.divisi}${asset.ruangan ? " · " + asset.ruangan : ""}`,
     x,
     H - 28,
   );
@@ -1001,7 +1154,7 @@ function Label58Preview({ asset }: { asset: Asset }) {
           <p className="mt-1.5 text-[8px] font-bold tracking-widest text-slate-500">KODE ASET</p>
           <p className="break-all font-mono text-[13px] font-bold leading-tight text-slate-900">{asset.kode}</p>
           <p className="mt-1 truncate text-[10px] text-slate-600">
-            {asset.lokasi}{asset.ruangan ? ` · ${asset.ruangan}` : ""}
+            {asset.divisi}{asset.ruangan ? ` · ${asset.ruangan}` : ""}
           </p>
         </div>
       </div>
@@ -1011,7 +1164,7 @@ function Label58Preview({ asset }: { asset: Asset }) {
 
 /* Ekspor daftar aset ke CSV (tombolnya di Daftar Aset). */
 function eksporCsvAset(assets: Asset[]) {
-  const head = ["Kode Aset", "Group", "Jenis", "Nama Aset", "Spesifikasi", "Lokasi", "Sub Lokasi", "Ruangan", "Pengguna", "Harga Beli", "Harga Pasar", "Tanggal Masuk", "Tahun Perolehan", "Keterangan", "Status", "Catatan"];
+  const head = ["Kode Aset", "Group", "Jenis", "Nama Aset", "Spesifikasi", "Divisi", "Lokasi", "Ruangan", "Pengguna", "Harga Beli", "Harga Pasar", "Tanggal Masuk", "Tahun Perolehan", "Keterangan", "Status", "Catatan"];
   /* Cegah formula injection saat CSV dibuka di spreadsheet. */
   const esc = (v: string | number | null) => {
     let teks = String(v ?? "");
@@ -1019,7 +1172,7 @@ function eksporCsvAset(assets: Asset[]) {
     return `"${teks.replace(/"/g, '""')}"`;
   };
   const lines = assets.map((a) =>
-    [a.kode, a.grup, a.jenis, a.nama, a.spesifikasi, a.lokasi, a.subLokasi, a.ruangan, a.pengguna, a.hargaBeli, a.hargaPasar, a.tanggalMasuk, a.tahunPerolehan, a.keterangan, a.status, a.catatan].map(esc).join(","),
+    [a.kode, a.grup, a.jenis, a.nama, a.spesifikasi, a.divisi, a.lokasi, a.ruangan, a.pengguna, a.hargaBeli, a.hargaPasar, a.tanggalMasuk, a.tahunPerolehan, a.keterangan, a.status, a.catatan].map(esc).join(","),
   );
   downloadText("daftar-aset-ptr.csv", [head.map(esc).join(","), ...lines].join("\n"), "text/csv");
 }
@@ -1100,7 +1253,10 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
         <div className="relative w-[240px] sm:w-[280px] lg:w-[min(72%,440px)]" title="PT Pintu Tiga Raharja">
           <LogoListrik className="h-auto w-full" />
         </div>
-        <div className="mt-7 text-[15px] uppercase tracking-[0.14em] text-[#504d53]">
+        <p className="mt-7 text-center text-2xl font-extrabold tracking-tight text-white">
+          Sistem Manajemen GA
+        </p>
+        <div className="mt-1.5 text-[15px] uppercase tracking-[0.14em] text-[#504d53]">
           PT Pintu Tiga Raharja
         </div>
       </div>
@@ -1317,8 +1473,8 @@ interface FormState {
   jenis: string;
   nama: string;
   spesifikasi: string;
+  divisi: string;
   lokasi: string;
-  subLokasi: string;
   ruangan: string;
   pengguna: string;
   hargaBeli: string;
@@ -1351,8 +1507,8 @@ function AssetForm({
           jenis: editing.jenis,
           nama: editing.nama,
           spesifikasi: editing.spesifikasi ?? "",
-          lokasi: editing.lokasi,
-          subLokasi: editing.subLokasi ?? "",
+          divisi: editing.divisi,
+          lokasi: editing.lokasi ?? "",
           ruangan: editing.ruangan ?? "",
           pengguna: editing.pengguna ?? "",
           hargaBeli: String(editing.hargaBeli),
@@ -1369,8 +1525,8 @@ function AssetForm({
           jenis: "",
           nama: "",
           spesifikasi: "",
+          divisi: "",
           lokasi: "",
-          subLokasi: "",
           ruangan: "",
           pengguna: "",
           hargaBeli: "",
@@ -1413,8 +1569,8 @@ function AssetForm({
       queryClient.invalidateQueries({ queryKey: ["data"] });
       if (args.category === "jenis") set("jenis")(args.name);
       if (args.category === "nama_aset") set("nama")(args.name);
+      if (args.category === "divisi") set("divisi")(args.name);
       if (args.category === "lokasi") set("lokasi")(args.name);
-      if (args.category === "sub_lokasi") set("subLokasi")(args.name);
       if (args.category === "ruangan") set("ruangan")(args.name);
       if (args.category === "pengguna") set("pengguna")(args.name);
       setQuickAdd(null);
@@ -1430,8 +1586,8 @@ function AssetForm({
         jenis: form.jenis,
         nama: form.nama,
         spesifikasi: form.spesifikasi.trim() || undefined,
-        lokasi: form.lokasi,
-        subLokasi: form.subLokasi || undefined,
+        divisi: form.divisi,
+        lokasi: form.lokasi || undefined,
         ruangan: form.ruangan || undefined,
         pengguna: form.pengguna || undefined,
         hargaBeli: Number(form.hargaBeli || 0),
@@ -1466,7 +1622,7 @@ function AssetForm({
     setError("");
     if (!form.jenis) return setError("Jenis wajib dipilih");
     if (!form.nama) return setError("Nama aset wajib dipilih");
-    if (!form.lokasi) return setError("Lokasi wajib dipilih");
+    if (!form.divisi) return setError("Divisi wajib dipilih");
     if (!form.tanggalMasuk) return setError("Tanggal masuk wajib diisi");
     save.mutate();
   }
@@ -1581,8 +1737,8 @@ function AssetForm({
         <Field label="Spesifikasi">
           <input {...FIELDS.createAsset.spesifikasi} aria-label="Spesifikasi" value={form.spesifikasi} onChange={(e) => set("spesifikasi")(e.target.value)} placeholder="Merk / type / no. seri, boleh kosong" className={inputCls} />
         </Field>
-        <Field label="Lokasi *">{masterSelect("lokasi", form.lokasi, set("lokasi"), "— Pilih lokasi —")}</Field>
-        <Field label="Sub Lokasi">{masterSelect("sub_lokasi", form.subLokasi, set("subLokasi"), "— Kosongkan bila tidak ada —")}</Field>
+        <Field label="Divisi *">{masterSelect("divisi", form.divisi, set("divisi"), "— Pilih divisi —")}</Field>
+        <Field label="Lokasi">{masterSelect("lokasi", form.lokasi, set("lokasi"), "— Kosongkan bila tidak ada —")}</Field>
         <Field label="Ruangan">{masterSelect("ruangan", form.ruangan, set("ruangan"), "— Kosongkan bila tidak ada —")}</Field>
         <Field label="Pengguna">{masterSelect("pengguna", form.pengguna, set("pengguna"), "— Kosongkan bila tidak ada —")}</Field>
         <Field label="Harga Beli (Rp)">
@@ -1760,8 +1916,8 @@ function AssetDetail({
     ["Jenis", asset.jenis],
     ["Nama Aset", asset.nama],
     ["Spesifikasi", asset.spesifikasi ?? "—"],
-    ["Lokasi", asset.lokasi],
-    ["Sub Lokasi", asset.subLokasi ?? "—"],
+    ["Divisi", asset.divisi],
+    ["Lokasi", asset.lokasi ?? "—"],
     ["Ruangan", asset.ruangan ?? "—"],
     ["Pengguna", asset.pengguna ?? "—"],
     ["Harga Beli", rupiah(asset.hargaBeli)],
@@ -1985,6 +2141,8 @@ interface KendaraanFormState {
   nomorPolisi: string;
   merk: string;
   jenisKendaraan: string;
+  kategori: string;
+  divisi: string;
   tahun: string;
   noRangka: string;
   noMesin: string;
@@ -2004,6 +2162,8 @@ const KENDARAAN_KOSONG: KendaraanFormState = {
   nomorPolisi: "",
   merk: "",
   jenisKendaraan: "",
+  kategori: "Pengiriman",
+  divisi: "",
   tahun: "",
   noRangka: "",
   noMesin: "",
@@ -2031,9 +2191,27 @@ function statusTanggal(iso: string | null): { teks: string; kelas: string } | nu
   return null;
 }
 
-function KendaraanView({ kendaraan, onGo, notify }: { kendaraan: Kendaraan[]; onGo: (v: View) => void; notify: (m: string) => void }) {
+function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { kendaraan: Kendaraan[]; servis: Servis[]; onGo: (v: View) => void; onKartuService: (plat: string) => void; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
+  const [filterKategori, setFilterKategori] = useState("");
+  const [filterDivisi, setFilterDivisi] = useState("");
+  const [filterMerk, setFilterMerk] = useState("");
+  const [filterJenisKendaraan, setFilterJenisKendaraan] = useState("");
+  const [filterKondisi, setFilterKondisi] = useState("");
+  const [filterTahun, setFilterTahun] = useState("");
+  /* Rentang harga + tanggal beli (panel filter NHC, Zan 10 Des 2026). */
+  const [filterHargaDari, setFilterHargaDari] = useState("");
+  const [filterHargaSampai, setFilterHargaSampai] = useState("");
+  const [filterTglBeliDari, setFilterTglBeliDari] = useState("");
+  const [filterTglBeliSampai, setFilterTglBeliSampai] = useState("");
+  /* Panel filter collapsible (default tertutup, gaya NHC). */
+  const [panelFilterTerbuka, setPanelFilterTerbuka] = useState(false);
+  /* Paginasi + jumlah baris per halaman (Zan, 10 Des 2026): 10/25/50/100. */
+  const [halaman, setHalaman] = useState(1);
+  const [perHalaman, setPerHalaman] = useState(10);
+  /* Pencarian/filter berubah → kembali ke halaman 1. */
+  useEffect(() => { setHalaman(1); }, [search, filterKategori, filterDivisi, filterMerk, filterJenisKendaraan, filterKondisi, filterTahun, filterHargaDari, filterHargaSampai, filterTglBeliDari, filterTglBeliSampai]);
   const [form, setForm] = useState<KendaraanFormState | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -2050,6 +2228,8 @@ function KendaraanView({ kendaraan, onGo, notify }: { kendaraan: Kendaraan[]; on
         nomorPolisi: form.nomorPolisi.trim(),
         merk: form.merk.trim(),
         jenisKendaraan: form.jenisKendaraan.trim(),
+        kategori: form.kategori || undefined,
+        divisi: form.divisi.trim() || undefined,
         tahun: form.tahun === "" ? null : Number(form.tahun),
         noRangka: form.noRangka.trim() || undefined,
         noMesin: form.noMesin.trim() || undefined,
@@ -2108,6 +2288,8 @@ function KendaraanView({ kendaraan, onGo, notify }: { kendaraan: Kendaraan[]; on
       nomorPolisi: k.nomorPolisi,
       merk: k.merk,
       jenisKendaraan: k.jenisKendaraan,
+      kategori: k.kategori ?? "Pengiriman",
+      divisi: k.divisi ?? "",
       tahun: k.tahun != null ? String(k.tahun) : "",
       noRangka: k.noRangka ?? "",
       noMesin: k.noMesin ?? "",
@@ -2124,17 +2306,94 @@ function KendaraanView({ kendaraan, onGo, notify }: { kendaraan: Kendaraan[]; on
   }
 
   const q = search.trim().toLowerCase();
-  const tampil = kendaraan.filter(
-    (k) =>
-      !q ||
-      [k.nomorPolisi, k.merk, k.jenisKendaraan, k.pic ?? "", k.noRangka ?? "", k.noMesin ?? ""]
-        .join(" ")
-        .toLowerCase()
-        .includes(q),
+  /* Filter cascading (Zan, 10 Des 2026): opsi tiap dropdown dihitung dari
+     kendaraan yang cocok dengan pencarian + filter lain yang aktif. */
+  const cocokCariKendaraan = (k: Kendaraan) =>
+    !q ||
+    [k.nomorPolisi, k.merk, k.jenisKendaraan, k.kategori ?? "", k.divisi ?? "", k.pic ?? "", k.noRangka ?? "", k.noMesin ?? ""]
+      .join(" ")
+      .toLowerCase()
+      .includes(q);
+  function cocokFilterKendaraan(
+    k: Kendaraan,
+    kecuali?: "kategori" | "divisi" | "merk" | "jenis" | "kondisi" | "tahun",
+  ) {
+    if (kecuali !== "kategori" && filterKategori && k.kategori !== filterKategori) return false;
+    if (kecuali !== "divisi" && filterDivisi && k.divisi !== filterDivisi) return false;
+    if (kecuali !== "merk" && filterMerk && k.merk !== filterMerk) return false;
+    if (kecuali !== "jenis" && filterJenisKendaraan && k.jenisKendaraan !== filterJenisKendaraan) return false;
+    if (kecuali !== "kondisi" && filterKondisi && k.kondisi !== filterKondisi) return false;
+    if (kecuali !== "tahun" && filterTahun && String(k.tahun ?? "") !== filterTahun) return false;
+    /* Rentang harga + tanggal beli (bukan dropdown — selalu ikut
+       menyempitkan opsi dropdown lain, tapi tidak punya opsi sendiri).
+       Harga/tanggal kosong tidak memenuhi rentang yang sedang aktif. */
+    const dari = filterHargaDari === "" ? null : Number(filterHargaDari);
+    const sampai = filterHargaSampai === "" ? null : Number(filterHargaSampai);
+    if (dari != null && (k.harga == null || k.harga < dari)) return false;
+    if (sampai != null && (k.harga == null || k.harga > sampai)) return false;
+    if (filterTglBeliDari && (k.tanggalBeli == null || k.tanggalBeli < filterTglBeliDari)) return false;
+    if (filterTglBeliSampai && (k.tanggalBeli == null || k.tanggalBeli > filterTglBeliSampai)) return false;
+    return true;
+  }
+  const dasarCariKendaraan = kendaraan.filter(cocokCariKendaraan);
+  const tampil = dasarCariKendaraan.filter((k) => cocokFilterKendaraan(k));
+  const opsiKategori = opsiFilter(dasarCariKendaraan.filter((k) => cocokFilterKendaraan(k, "kategori")), (k) => k.kategori);
+  const opsiDivisiKendaraan = opsiFilter(dasarCariKendaraan.filter((k) => cocokFilterKendaraan(k, "divisi")), (k) => k.divisi);
+  const opsiMerk = opsiFilter(dasarCariKendaraan.filter((k) => cocokFilterKendaraan(k, "merk")), (k) => k.merk);
+  const opsiJenisKendaraan = opsiFilter(dasarCariKendaraan.filter((k) => cocokFilterKendaraan(k, "jenis")), (k) => k.jenisKendaraan);
+  const opsiKondisiKendaraan = opsiFilter(dasarCariKendaraan.filter((k) => cocokFilterKendaraan(k, "kondisi")), (k) => k.kondisi);
+  const opsiTahun = opsiFilter(dasarCariKendaraan.filter((k) => cocokFilterKendaraan(k, "tahun")), (k) => k.tahun);
+
+  /* Pilihan filter yang jadi tidak valid karena filter lain berubah
+     dibersihkan otomatis — jangan biarkan keadaan buntu 0 baris. */
+  useEffect(() => {
+    if (filterKategori && !opsiKategori.includes(filterKategori)) setFilterKategori("");
+    if (filterDivisi && !opsiDivisiKendaraan.includes(filterDivisi)) setFilterDivisi("");
+    if (filterMerk && !opsiMerk.includes(filterMerk)) setFilterMerk("");
+    if (filterJenisKendaraan && !opsiJenisKendaraan.includes(filterJenisKendaraan)) setFilterJenisKendaraan("");
+    if (filterKondisi && !opsiKondisiKendaraan.includes(filterKondisi)) setFilterKondisi("");
+    if (filterTahun && !opsiTahun.includes(filterTahun)) setFilterTahun("");
+  }, [search, filterKategori, filterDivisi, filterMerk, filterJenisKendaraan, filterKondisi, filterTahun, filterHargaDari, filterHargaSampai, filterTglBeliDari, filterTglBeliSampai]);
+
+  /* Jumlah filter aktif di panel (untuk badge tombol filter). */
+  const jumlahFilterAktif = [
+    filterKategori, filterDivisi, filterMerk, filterJenisKendaraan, filterKondisi,
+    filterTahun, filterHargaDari, filterHargaSampai, filterTglBeliDari, filterTglBeliSampai,
+  ].filter(Boolean).length;
+  function resetFilterKendaraan() {
+    setFilterKategori("");
+    setFilterDivisi("");
+    setFilterMerk("");
+    setFilterJenisKendaraan("");
+    setFilterKondisi("");
+    setFilterTahun("");
+    setFilterHargaDari("");
+    setFilterHargaSampai("");
+    setFilterTglBeliDari("");
+    setFilterTglBeliSampai("");
+  }
+  /* Paginasi kartu kendaraan (jumlah baris = kartu yang tampil). */
+  const totalHalaman = Math.max(1, Math.ceil(tampil.length / perHalaman));
+  const halamanAktif = Math.min(halaman, totalHalaman);
+  const tampilHalaman = tampil.slice(
+    (halamanAktif - 1) * perHalaman,
+    halamanAktif * perHalaman,
   );
+  const tampilDari = tampil.length === 0 ? 0 : (halamanAktif - 1) * perHalaman + 1;
+  const tampilSampai = Math.min(halamanAktif * perHalaman, tampil.length);
   const perluPerhatian = kendaraan.filter((k) =>
     [k.tglPerpanjangStnk, k.tglPajak, k.tglKir].some((t) => statusTanggal(t) != null),
   ).length;
+  /* Riwayat servis per plat (untuk cuplikan di kartu kendaraan). */
+  const riwayatPerPlat = useMemo(() => {
+    const map = new Map<string, Servis[]>();
+    for (const s of servis) {
+      const arr = map.get(s.nomorPolisi);
+      if (arr) arr.push(s);
+      else map.set(s.nomorPolisi, [s]);
+    }
+    return map;
+  }, [servis]);
 
   const barisTanggal = (label: string, iso: string | null, tampilStatus = true) => {
     const st = tampilStatus ? statusTanggal(iso) : null;
@@ -2193,16 +2452,105 @@ function KendaraanView({ kendaraan, onGo, notify }: { kendaraan: Kendaraan[]; on
           </div>
         </div>
 
-        <div className="relative mt-4">
-          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
-          <input
-            aria-label="Cari kendaraan"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nomor polisi, merk, rangka, mesin…"
-            className={`${inputCls} pl-9`}
-          />
+        {/* Baris pencarian + tombol filter (panel gaya NHC,
+            default tertutup supaya daftar tetap ringkas). */}
+        <div className="mt-4 flex items-start gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
+            <input
+              aria-label="Cari kendaraan"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nomor polisi, merk, rangka, mesin…"
+              className={`${inputCls} pl-9`}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setPanelFilterTerbuka((v) => !v)}
+            aria-expanded={panelFilterTerbuka}
+            aria-label={`${panelFilterTerbuka ? "Tutup" : "Buka"} panel filter${jumlahFilterAktif > 0 ? `, ${jumlahFilterAktif} filter aktif` : ""}`}
+            title="Filter"
+            className={`relative mt-1 shrink-0 rounded-lg border p-2.5 ${jumlahFilterAktif > 0 ? "border-[var(--accent)] bg-[var(--surface)] text-[var(--accent)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"} ${btnOutline}`}
+          >
+            <Filter size={17} />
+            {jumlahFilterAktif > 0 && (
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[11px] font-extrabold text-white ring-2 ring-[var(--surface)]">
+                {jumlahFilterAktif}
+              </span>
+            )}
+          </button>
         </div>
+        {panelFilterTerbuka && (
+          <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <select aria-label="Filter kategori kendaraan" value={filterKategori} onChange={(e) => setFilterKategori(e.target.value)} className={inputCls}>
+                <option value="">Semua Kategori</option>
+                {opsiKategori.map((v) => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+              </select>
+              <select aria-label="Filter divisi kendaraan" value={filterDivisi} onChange={(e) => setFilterDivisi(e.target.value)} className={inputCls}>
+                <option value="">Semua Divisi</option>
+                {opsiDivisiKendaraan.map((d) => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
+              <select aria-label="Filter merk kendaraan" value={filterMerk} onChange={(e) => setFilterMerk(e.target.value)} className={inputCls}>
+                <option value="">Semua Merk</option>
+                {opsiMerk.map((v) => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+              </select>
+              <select aria-label="Filter jenis kendaraan" value={filterJenisKendaraan} onChange={(e) => setFilterJenisKendaraan(e.target.value)} className={inputCls}>
+                <option value="">Semua Jenis Kendaraan</option>
+                {opsiJenisKendaraan.map((v) => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+              </select>
+              <select aria-label="Filter kondisi kendaraan" value={filterKondisi} onChange={(e) => setFilterKondisi(e.target.value)} className={inputCls}>
+                <option value="">Semua Kondisi</option>
+                {opsiKondisiKendaraan.map((v) => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+              </select>
+              <select aria-label="Filter tahun kendaraan" value={filterTahun} onChange={(e) => setFilterTahun(e.target.value)} className={inputCls}>
+                <option value="">Semua Tahun</option>
+                {opsiTahun.map((v) => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+              </select>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+              <label className="block text-xs font-bold text-[var(--text)]">
+                Harga Dari
+                <input type="number" inputMode="numeric" min={0} aria-label="Harga kendaraan dari" value={filterHargaDari} onChange={(e) => setFilterHargaDari(e.target.value)} placeholder="Rp" className={inputCls} />
+              </label>
+              <label className="block text-xs font-bold text-[var(--text)]">
+                Harga Sampai
+                <input type="number" inputMode="numeric" min={0} aria-label="Harga kendaraan sampai" value={filterHargaSampai} onChange={(e) => setFilterHargaSampai(e.target.value)} placeholder="Rp" className={inputCls} />
+              </label>
+              <label className="block text-xs font-bold text-[var(--text)]">
+                Tgl Beli Dari
+                <input type="date" aria-label="Tanggal beli dari" value={filterTglBeliDari} onChange={(e) => setFilterTglBeliDari(e.target.value)} className={inputCls} />
+              </label>
+              <label className="block text-xs font-bold text-[var(--text)]">
+                Tgl Beli Sampai
+                <input type="date" aria-label="Tanggal beli sampai" value={filterTglBeliSampai} onChange={(e) => setFilterTglBeliSampai(e.target.value)} className={inputCls} />
+              </label>
+            </div>
+            <div className="mt-3 flex justify-end">
+              <button
+                type="button"
+                onClick={resetFilterKendaraan}
+                disabled={jumlahFilterAktif === 0}
+                className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--dim)] disabled:opacity-40 ${btnOutline}`}
+              >
+                <X size={15} /> Reset Filter
+              </button>
+            </div>
+          </div>
+        )}
 
         {form && (
           <form onSubmit={submit} className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
@@ -2218,6 +2566,15 @@ function KendaraanView({ kendaraan, onGo, notify }: { kendaraan: Kendaraan[]; on
               </Field>
               <Field label="Jenis Kendaraan *">
                 <input {...FIELDS.createKendaraan.jenisKendaraan} aria-label="Jenis kendaraan" value={form.jenisKendaraan} onChange={(e) => set("jenisKendaraan")(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="Kategori">
+                <select aria-label="Kategori kendaraan" value={form.kategori} onChange={(e) => set("kategori")(e.target.value)} className={inputCls}>
+                  <option value="Pengiriman">Pengiriman</option>
+                  <option value="Operasional">Operasional</option>
+                </select>
+              </Field>
+              <Field label="Divisi">
+                <input {...FIELDS.createKendaraan.divisi} aria-label="Divisi kendaraan" value={form.divisi} onChange={(e) => set("divisi")(e.target.value)} placeholder="FFI, KOPO MIX, KINO GT… (boleh kosong)" className={inputCls} />
               </Field>
               <Field label="PIC">
                 <input {...FIELDS.createKendaraan.pic} aria-label="PIC kendaraan" value={form.pic} onChange={(e) => set("pic")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
@@ -2288,8 +2645,9 @@ function KendaraanView({ kendaraan, onGo, notify }: { kendaraan: Kendaraan[]; on
             </p>
           </div>
         ) : (
+          <>
           <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {tampil.map((k) => (
+            {tampilHalaman.map((k) => (
               <li key={k.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -2301,6 +2659,8 @@ function KendaraanView({ kendaraan, onGo, notify }: { kendaraan: Kendaraan[]; on
                   <Badge text={k.kondisi} />
                 </div>
                 <div className="mt-3 divide-y divide-[var(--border)]">
+                  {barisTeks("Kategori", k.kategori)}
+                  {barisTeks("Divisi", k.divisi)}
                   {barisTeks("PIC", k.pic)}
                   {barisTeks("No Rangka", k.noRangka)}
                   {barisTeks("No Mesin", k.noMesin)}
@@ -2313,6 +2673,34 @@ function KendaraanView({ kendaraan, onGo, notify }: { kendaraan: Kendaraan[]; on
                   {barisTeks("Harga", k.harga != null ? rupiah(k.harga) : null)}
                   {k.catatan && barisTeks("Catatan", k.catatan)}
                 </div>
+                {(() => {
+                  const riwayat = riwayatPerPlat.get(k.nomorPolisi) ?? [];
+                  if (riwayat.length === 0) return null;
+                  const terakhir = riwayat[0];
+                  const totalBiaya = riwayat.reduce((s, r) => s + (r.total ?? 0), 0);
+                  const jmlItem = riwayat.filter((r) => (r.item ?? "").trim() !== "").length;
+                  return (
+                    <div className="mt-3 rounded-xl bg-[var(--surface)] p-3 ring-1 ring-[var(--border)]">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="flex min-w-0 items-center gap-1.5 text-xs font-extrabold text-[var(--text)]">
+                          <Wrench size={14} className="shrink-0 text-[var(--accent)]" />
+                          <span className="truncate">Riwayat Service · {jmlItem} item</span>
+                        </p>
+                        <span className="shrink-0 text-xs font-bold text-[var(--dim)]">{rupiah(totalBiaya)}</span>
+                      </div>
+                      <p className="mt-1.5 truncate text-xs text-[var(--dim)]">
+                        Terakhir: {terakhir.tanggal ? tanggalID(terakhir.tanggal) : "tanpa tanggal"} · {terakhir.jenisService ?? terakhir.item ?? "Service"}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onKartuService(k.nomorPolisi)}
+                        className={`mt-2 flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-2 text-xs font-bold text-white ${btnAksi}`}
+                      >
+                        Lihat Kartu Service <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  );
+                })()}
                 <div className="mt-3 grid grid-cols-2 gap-1.5">
                   <button type="button" aria-label={`Edit kendaraan ${k.nomorPolisi}`} onClick={() => bukaEdit(k)} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-[var(--accent)] ${btnOutline}`}>
                     <Pencil size={14} /> Edit
@@ -2324,6 +2712,20 @@ function KendaraanView({ kendaraan, onGo, notify }: { kendaraan: Kendaraan[]; on
               </li>
             ))}
           </ul>
+          <BarPaginasi
+            ringkasan={
+              <>
+                Menampilkan {tampilDari}–{tampilSampai} dari {tampil.length} kendaraan · Halaman {halamanAktif} dari {totalHalaman}
+              </>
+            }
+            label="data kendaraan"
+            halamanAktif={halamanAktif}
+            totalHalaman={totalHalaman}
+            perHalaman={perHalaman}
+            onHalaman={setHalaman}
+            onPerHalaman={(n) => { setPerHalaman(n); setHalaman(1); }}
+          />
+          </>
         )}
       </div>
 
@@ -2375,6 +2777,20 @@ function DashboardKendaraanView({
     .sort((a, b) => a.tanggal.localeCompare(b.tanggal));
   const perKondisi = [...kendaraan.reduce((map, k) => {
     map.set(k.kondisi, (map.get(k.kondisi) ?? 0) + 1);
+    return map;
+  }, new Map<string, number>())]
+    .map(([name, value]) => ({ name, value }))
+    .sort((x, y) => y.value - x.value);
+  const perKategori = [...kendaraan.reduce((map, k) => {
+    const kat = k.kategori ?? "Belum diisi";
+    map.set(kat, (map.get(kat) ?? 0) + 1);
+    return map;
+  }, new Map<string, number>())]
+    .map(([name, value]) => ({ name, value }))
+    .sort((x, y) => y.value - x.value);
+  const perDivisiKen = [...kendaraan.reduce((map, k) => {
+    const d = k.divisi ?? "Belum diisi";
+    map.set(d, (map.get(d) ?? 0) + 1);
     return map;
   }, new Map<string, number>())]
     .map(([name, value]) => ({ name, value }))
@@ -2464,6 +2880,24 @@ function DashboardKendaraanView({
                 </li>
               ))}
             </ul>
+            <h3 className="mt-5 font-extrabold text-[var(--text)]">Kategori Kendaraan</h3>
+            <ul className="mt-2 space-y-1.5">
+              {perKategori.map((k) => (
+                <li key={k.name} className="flex items-center justify-between text-sm">
+                  <span className="font-semibold text-[var(--text)]">{k.name}</span>
+                  <span className="font-bold text-[var(--text)]">{k.value} unit</span>
+                </li>
+              ))}
+            </ul>
+            <h3 className="mt-5 font-extrabold text-[var(--text)]">Kendaraan per Divisi</h3>
+            <ul className="mt-2 space-y-1.5">
+              {perDivisiKen.map((k) => (
+                <li key={k.name} className="flex items-center justify-between text-sm">
+                  <span className="font-semibold text-[var(--text)]">{k.name}</span>
+                  <span className="font-bold text-[var(--text)]">{k.value} unit</span>
+                </li>
+              ))}
+            </ul>
           </section>
 
           <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5" aria-label="Daftar kendaraan">
@@ -2500,6 +2934,760 @@ function DashboardKendaraanView({
   );
 }
 
+/* ---------------- Monitoring Service ----------------
+   Rekap service kendaraan per divisi (10 Des 2026): data dari
+   getData (servis + kendaraan). Semua angka DIHITUNG dari baris
+   servis — tidak ada tabel ringkasan tersimpan.
+   - KM terakhir = KM akhir terbesar (fallback KM awal).
+   - KM ganti oli terakhir = KM terbesar pada baris yang jenisnya
+     mengandung "Oli"; target oli = KM itu + 6.000 KM.
+   - Kolom "KM Ganti Oli"/"Target Oli" di file Excel berisi error
+     formula (#NAME?) sehingga TIDAK pernah diimpor. */
+
+function kmServis(s: Servis): number | null {
+  return s.kmAkhir ?? s.kmAwal ?? null;
+}
+
+/* ATURAN "Jml Item" (sesuai rumus file Excel): yang dihitung sebagai item
+   adalah baris yang kolom Item-nya terisi. Baris yang hanya punya Jenis
+   (tanpa Item) tetap tercatat dan masuk total biaya, tapi tidak dihitung
+   sebagai item — D 8154 DN: 7 baris / 5 item; D 8826 EC: 6 baris / 5 item.
+   jmlBaris = semua baris tercatat (untuk catatan kaki). */
+function ringkasanServisUnit(rows: Servis[]) {
+  const jmlBaris = rows.length;
+  const jmlItem = rows.filter((r) => (r.item ?? "").trim() !== "").length;
+  const totalBiaya = rows.reduce((s, r) => s + (r.total ?? 0), 0);
+  const kmTerakhir = rows.reduce<number | null>((m, r) => {
+    const km = kmServis(r);
+    return km == null ? m : m == null ? km : Math.max(m, km);
+  }, null);
+  const kmOli = rows
+    .filter((r) => (r.jenisService ?? "").toLowerCase().includes("oli"))
+    .reduce<number | null>((m, r) => {
+      const km = kmServis(r);
+      return km == null ? m : m == null ? km : Math.max(m, km);
+    }, null);
+  return {
+    jmlBaris,
+    jmlItem,
+    totalBiaya,
+    kmTerakhir,
+    kmOliTerakhir: kmOli,
+    targetOli: kmOli == null ? null : kmOli + 6000,
+  };
+}
+
+function MonitoringServiceView({
+  kendaraan,
+  servis,
+  onKartuService,
+}: {
+  kendaraan: Kendaraan[];
+  servis: Servis[];
+  onKartuService: (plat: string) => void;
+}) {
+  const [filterDivisi, setFilterDivisi] = useState("");
+  const [filterKondisi, setFilterKondisi] = useState("");
+  const [filterMerk, setFilterMerk] = useState("");
+  const [filterJenisKendaraan, setFilterJenisKendaraan] = useState("");
+  const [search, setSearch] = useState("");
+  /* Rentang tanggal service (panel filter NHC, Zan 10 Des 2026): unit
+     yang tampil adalah yang punya ≥1 baris servis dalam rentang; ringkasan
+     per unit + kartu dihitung dari baris dalam rentang itu. */
+  const [filterTglDari, setFilterTglDari] = useState("");
+  const [filterTglSampai, setFilterTglSampai] = useState("");
+  /* Panel filter collapsible (default tertutup, gaya NHC). */
+  const [panelFilterTerbuka, setPanelFilterTerbuka] = useState(false);
+  /* Paginasi + jumlah baris per halaman (Zan, 10 Des 2026): 10/25/50/100. */
+  const [halaman, setHalaman] = useState(1);
+  const [perHalaman, setPerHalaman] = useState(10);
+  /* Filter berubah → kembali ke halaman 1. */
+  useEffect(() => { setHalaman(1); }, [filterDivisi, filterKondisi, filterMerk, filterJenisKendaraan, search, filterTglDari, filterTglSampai]);
+
+  type UnitMonitoring = { plat: string; ken: Kendaraan | undefined; rows: Servis[] };
+  const divisiUnit = (u: UnitMonitoring) => u.ken?.divisi ?? u.rows[0]?.divisi ?? null;
+  /* Baris tabel = gabungan semua kendaraan + plat yatim yang punya riwayat
+     servis tapi belum ada di Data Kendaraan. */
+  const unitSemua: UnitMonitoring[] = (() => {
+    const map = new Map<string, UnitMonitoring>();
+    for (const k of kendaraan) map.set(k.nomorPolisi, { plat: k.nomorPolisi, ken: k, rows: [] });
+    for (const s of servis) {
+      const u = map.get(s.nomorPolisi);
+      if (u) u.rows.push(s);
+      else map.set(s.nomorPolisi, { plat: s.nomorPolisi, ken: undefined, rows: [s] });
+    }
+    return [...map.values()];
+  })();
+  /* Filter cascading (Zan, 10 Des 2026): opsi tiap dropdown dihitung dari
+     unit yang cocok dengan pencarian + filter lain yang aktif. Rentang
+     tanggal menyaring BARIS servis: unit tanpa baris dalam rentang tidak
+     tampil (bila rentang aktif), dan ringkasannya dihitung dari baris itu. */
+  const q = search.trim().toLowerCase();
+  const rentangAktif = !!(filterTglDari || filterTglSampai);
+  function barisDalamRentang(rows: Servis[]) {
+    if (!rentangAktif) return rows;
+    return rows.filter((s) => {
+      if (s.tanggal == null) return false;
+      if (filterTglDari && s.tanggal < filterTglDari) return false;
+      if (filterTglSampai && s.tanggal > filterTglSampai) return false;
+      return true;
+    });
+  }
+  const cocokCariUnit = (u: UnitMonitoring) =>
+    !q ||
+    [u.plat, u.ken?.merk ?? "", u.ken?.jenisKendaraan ?? ""].join(" ").toLowerCase().includes(q);
+  function cocokFilterUnit(u: UnitMonitoring, kecuali?: "divisi" | "kondisi" | "merk" | "jenis") {
+    if (kecuali !== "divisi" && filterDivisi && divisiUnit(u) !== filterDivisi) return false;
+    if (kecuali !== "kondisi" && filterKondisi && (u.ken?.kondisi ?? "") !== filterKondisi) return false;
+    if (kecuali !== "merk" && filterMerk && (u.ken?.merk ?? "") !== filterMerk) return false;
+    if (kecuali !== "jenis" && filterJenisKendaraan && (u.ken?.jenisKendaraan ?? "") !== filterJenisKendaraan) return false;
+    return true;
+  }
+  /* Unit dasar untuk opsi: cocok cari + punya baris dalam rentang tanggal
+     (bila rentang aktif; unit yang belum pernah diservis tetap tampil bila
+     tidak ada rentang). */
+  const dasarUnit = unitSemua.filter(
+    (u) => cocokCariUnit(u) && (!rentangAktif || barisDalamRentang(u.rows).length > 0),
+  );
+  const opsiDivisi = opsiFilter(dasarUnit.filter((u) => cocokFilterUnit(u, "divisi")), divisiUnit);
+  const opsiKondisi = opsiFilter(dasarUnit.filter((u) => cocokFilterUnit(u, "kondisi")), (u) => u.ken?.kondisi);
+  const opsiMerk = opsiFilter(dasarUnit.filter((u) => cocokFilterUnit(u, "merk")), (u) => u.ken?.merk);
+  const opsiJenisKendaraan = opsiFilter(dasarUnit.filter((u) => cocokFilterUnit(u, "jenis")), (u) => u.ken?.jenisKendaraan);
+
+  /* Pilihan filter yang jadi tidak valid karena filter lain berubah
+     dibersihkan otomatis — jangan biarkan keadaan buntu 0 baris. */
+  useEffect(() => {
+    if (filterDivisi && !opsiDivisi.includes(filterDivisi)) setFilterDivisi("");
+    if (filterKondisi && !opsiKondisi.includes(filterKondisi)) setFilterKondisi("");
+    if (filterMerk && !opsiMerk.includes(filterMerk)) setFilterMerk("");
+    if (filterJenisKendaraan && !opsiJenisKendaraan.includes(filterJenisKendaraan)) setFilterJenisKendaraan("");
+  }, [search, filterDivisi, filterKondisi, filterMerk, filterJenisKendaraan, filterTglDari, filterTglSampai]);
+
+  /* Unit yang tampil: semua filter + pencarian + rentang tanggal. Baris
+     tiap unit sudah disaring ke dalam rentang tanggal. */
+  const unit = dasarUnit
+    .filter((u) => cocokFilterUnit(u))
+    .map((u) => ({ ...u, rows: barisDalamRentang(u.rows) }))
+    .sort((a, b) => a.plat.localeCompare(b.plat));
+  /* Kartu ringkasan dihitung dari unit + baris yang TAMPIL (bukan dari
+     divisi mentah) supaya kartu dan tabel selalu konsisten. */
+  const barisTampil = unit.flatMap((u) => u.rows);
+  const totalPengeluaran = barisTampil.reduce((s, r) => s + (r.total ?? 0), 0);
+  const totalArmada = unit.filter((u) => u.ken).length;
+  const unitBaik = unit.filter((u) => u.ken?.kondisi.toUpperCase() === "BAIK").length;
+  const totalItem = barisTampil.filter((s) => (s.item ?? "").trim() !== "").length;
+  /* Paginasi tabel rekap per unit. */
+  const totalHalaman = Math.max(1, Math.ceil(unit.length / perHalaman));
+  const halamanAktif = Math.min(halaman, totalHalaman);
+  const unitHalaman = unit.slice(
+    (halamanAktif - 1) * perHalaman,
+    halamanAktif * perHalaman,
+  );
+  const tampilDari = unit.length === 0 ? 0 : (halamanAktif - 1) * perHalaman + 1;
+  const tampilSampai = Math.min(halamanAktif * perHalaman, unit.length);
+  const kartu = [
+    { icon: <Car size={20} />, label: "Total Armada", value: String(totalArmada) },
+    { icon: <Wallet size={20} />, label: "Total Pengeluaran Service", value: rupiah(totalPengeluaran) },
+    { icon: <Wrench size={20} />, label: "Total Item Service", value: String(totalItem) },
+    { icon: <HandCoins size={20} />, label: "Rata-rata per Unit", value: rupiah(totalArmada ? Math.round(totalPengeluaran / totalArmada) : 0) },
+    { icon: <CheckCircle2 size={20} />, label: "Unit Baik", value: `${unitBaik} dari ${totalArmada}` },
+  ];
+
+  /* Jumlah filter aktif di panel (untuk badge tombol filter). */
+  const jumlahFilterAktif = [
+    filterDivisi, filterKondisi, filterMerk, filterJenisKendaraan, filterTglDari, filterTglSampai,
+  ].filter(Boolean).length;
+  function resetFilterMonitoring() {
+    setFilterDivisi("");
+    setFilterKondisi("");
+    setFilterMerk("");
+    setFilterJenisKendaraan("");
+    setFilterTglDari("");
+    setFilterTglSampai("");
+  }
+
+  return (
+    <div className="space-y-4">
+      <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-[var(--navy)] via-[var(--navy2)] to-[#1d4e79] p-5 text-white shadow-lg sm:p-6">
+        <p className="text-xs font-semibold uppercase tracking-wider text-orange-300">Monitoring Service</p>
+        <h2 className="mt-1 text-2xl font-extrabold leading-tight sm:text-3xl">
+          Service kendaraan{filterDivisi ? ` · ${filterDivisi}` : " semua divisi"}
+        </h2>
+        <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate-200">
+          {totalArmada} unit armada, {barisTampil.length} baris service, total {rupiah(totalPengeluaran)}.
+          Klik plat untuk membuka Kartu Service unit itu.
+        </p>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        {kartu.map((c) => (
+          <div key={c.label} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+            <div className="text-[var(--accent)]">{c.icon}</div>
+            <p className="mt-2 truncate text-lg font-extrabold text-[var(--text)] sm:text-xl">{c.value}</p>
+            <p className="text-xs font-semibold text-[var(--dim)]">{c.label}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-extrabold text-[var(--text)]">
+            Rekap per Unit <span className="text-sm font-semibold text-[var(--dim)]">({unit.length} unit)</span>
+          </h2>
+        </div>
+        {/* Baris pencarian + tombol filter (panel gaya NHC,
+            default tertutup supaya daftar tetap ringkas). */}
+        <div className="mt-4 flex items-start gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
+            <input
+              aria-label="Cari unit monitoring service"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari plat, merk, jenis…"
+              className={`${inputCls} pl-9`}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setPanelFilterTerbuka((v) => !v)}
+            aria-expanded={panelFilterTerbuka}
+            aria-label={`${panelFilterTerbuka ? "Tutup" : "Buka"} panel filter${jumlahFilterAktif > 0 ? `, ${jumlahFilterAktif} filter aktif` : ""}`}
+            title="Filter"
+            className={`relative mt-1 shrink-0 rounded-lg border p-2.5 ${jumlahFilterAktif > 0 ? "border-[var(--accent)] bg-[var(--surface)] text-[var(--accent)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"} ${btnOutline}`}
+          >
+            <Filter size={17} />
+            {jumlahFilterAktif > 0 && (
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[11px] font-extrabold text-white ring-2 ring-[var(--surface)]">
+                {jumlahFilterAktif}
+              </span>
+            )}
+          </button>
+        </div>
+        {panelFilterTerbuka && (
+          <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <select aria-label="Filter divisi monitoring service" value={filterDivisi} onChange={(e) => setFilterDivisi(e.target.value)} className={inputCls}>
+                <option value="">Semua Divisi</option>
+                {opsiDivisi.map((d) => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
+              <select aria-label="Filter kondisi monitoring service" value={filterKondisi} onChange={(e) => setFilterKondisi(e.target.value)} className={inputCls}>
+                <option value="">Semua Kondisi</option>
+                {opsiKondisi.map((v) => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+              </select>
+              <select aria-label="Filter merk monitoring service" value={filterMerk} onChange={(e) => setFilterMerk(e.target.value)} className={inputCls}>
+                <option value="">Semua Merk</option>
+                {opsiMerk.map((v) => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+              </select>
+              <select aria-label="Filter jenis kendaraan monitoring service" value={filterJenisKendaraan} onChange={(e) => setFilterJenisKendaraan(e.target.value)} className={inputCls}>
+                <option value="">Semua Jenis Kendaraan</option>
+                {opsiJenisKendaraan.map((v) => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+              </select>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+              <label className="block text-xs font-bold text-[var(--text)]">
+                Tgl Service Dari
+                <input type="date" aria-label="Tanggal service dari" value={filterTglDari} onChange={(e) => setFilterTglDari(e.target.value)} className={inputCls} />
+              </label>
+              <label className="block text-xs font-bold text-[var(--text)]">
+                Tgl Service Sampai
+                <input type="date" aria-label="Tanggal service sampai" value={filterTglSampai} onChange={(e) => setFilterTglSampai(e.target.value)} className={inputCls} />
+              </label>
+            </div>
+            <div className="mt-3 flex justify-end">
+              <button
+                type="button"
+                onClick={resetFilterMonitoring}
+                disabled={jumlahFilterAktif === 0}
+                className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--dim)] disabled:opacity-40 ${btnOutline}`}
+              >
+                <X size={15} /> Reset Filter
+              </button>
+            </div>
+          </div>
+        )}
+
+        {unit.length === 0 ? (
+          <div className="py-14 text-center">
+            <Wrench size={36} className="mx-auto text-[var(--dim)]" />
+            <p className="mt-3 font-bold text-[var(--text)]">Tidak ada unit yang cocok</p>
+            <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--dim)]">
+              Coba ubah divisi atau kata kunci pencarian di atas.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[1080px] text-left text-[13px]">
+              <thead>
+                <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <th className="py-2 pr-2">Plat</th>
+                  <th className="py-2 pr-2">Merk</th>
+                  <th className="py-2 pr-2">Jenis</th>
+                  <th className="py-2 pr-2">Tahun</th>
+                  <th className="py-2 pr-2">PIC</th>
+                  <th className="py-2 pr-2">No KIR</th>
+                  <th className="py-2 pr-2">Jatuh Tempo KIR</th>
+                  <th className="py-2 pr-2">Kondisi</th>
+                  <th className="py-2 pr-2 text-right">KM Terakhir</th>
+                  <th className="py-2 pr-2 text-right">KM Ganti Oli</th>
+                  <th className="py-2 pr-2 text-right">Target Oli</th>
+                  <th className="py-2 pr-2 text-right">Jml Item</th>
+                  <th className="py-2 text-right">Total Biaya</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {unitHalaman.map((u) => {
+                  const ring = ringkasanServisUnit(u.rows);
+                  const stKir = u.ken ? statusTanggal(u.ken.tglKir) : null;
+                  return (
+                    <tr key={u.plat} className="cursor-pointer hover:bg-[var(--surface2)]" onClick={() => onKartuService(u.plat)}>
+                      <td className="whitespace-nowrap py-2.5 pr-2 font-mono text-xs font-bold text-[var(--accent)]">
+                        {u.plat}
+                        {!u.ken && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">belum di Data Kendaraan</span>}
+                      </td>
+                      <td className="py-2.5 pr-2 text-[var(--text)]">{u.ken?.merk ?? "—"}</td>
+                      <td className="py-2.5 pr-2 text-[var(--text)]">{u.ken?.jenisKendaraan ?? "—"}</td>
+                      <td className="py-2.5 pr-2 text-[var(--text)]">{u.ken?.tahun ?? "—"}</td>
+                      <td className="py-2.5 pr-2 text-[var(--text)]">{u.ken?.pic ?? "—"}</td>
+                      <td className="py-2.5 pr-2 text-[var(--text)]">{u.ken?.noKir ?? "—"}</td>
+                      <td className="py-2.5 pr-2">
+                        {!u.ken || !u.ken.tglKir ? (
+                          <span className="text-[var(--dim)]">—</span>
+                        ) : (
+                          <span className="flex items-center gap-1.5 text-[var(--text)]">
+                            {tanggalID(u.ken.tglKir)}
+                            {stKir && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${stKir.kelas}`}>{stKir.teks}</span>}
+                          </span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap py-2.5 pr-2">{u.ken ? <Badge text={u.ken.kondisi} /> : <span className="text-[var(--dim)]">—</span>}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-right font-semibold text-[var(--text)]">{ring.kmTerakhir?.toLocaleString("id-ID") ?? "—"}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-right font-semibold text-[var(--text)]">{ring.kmOliTerakhir?.toLocaleString("id-ID") ?? "—"}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-right font-semibold text-[var(--text)]">{ring.targetOli?.toLocaleString("id-ID") ?? "—"}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-right font-semibold text-[var(--text)]">{ring.jmlItem}</td>
+                      <td className="whitespace-nowrap py-2.5 text-right font-bold text-[var(--text)]">{rupiah(ring.totalBiaya)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <BarPaginasi
+          ringkasan={
+            <>
+              Menampilkan {tampilDari}–{tampilSampai} dari {unit.length} unit · Halaman {halamanAktif} dari {totalHalaman}
+            </>
+          }
+          label="monitoring service"
+          halamanAktif={halamanAktif}
+          totalHalaman={totalHalaman}
+          perHalaman={perHalaman}
+          onHalaman={setHalaman}
+          onPerHalaman={(n) => { setPerHalaman(n); setHalaman(1); }}
+        />
+      </div>
+    </div>
+  );
+}
+
+interface ServisFormState {
+  nomorPolisi: string;
+  divisi: string;
+  tanggal: string;
+  kmAwal: string;
+  kmAkhir: string;
+  jenisService: string;
+  item: string;
+  qty: string;
+  satuan: string;
+  hargaSatuan: string;
+  total: string;
+  pic: string;
+  remark: string;
+}
+
+function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
+  plat: string;
+  kendaraan: Kendaraan[];
+  servis: Servis[];
+  onKembali: () => void;
+  notify: (m: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const ken = kendaraan.find((k) => k.nomorPolisi === plat);
+  const rows = servis.filter((s) => s.nomorPolisi === plat);
+  const ring = ringkasanServisUnit(rows);
+  const [form, setForm] = useState<ServisFormState | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const [hapusTarget, setHapusTarget] = useState<Servis | null>(null);
+
+  const set = (k: keyof ServisFormState) => (v: string) =>
+    setForm((f) => (f ? { ...f, [k]: v } : f));
+
+  const simpan = useMutation({
+    mutationFn: async () => {
+      if (!form) return;
+      const qty = form.qty === "" ? null : Number(form.qty);
+      const hargaSatuan = form.hargaSatuan === "" ? null : Number(form.hargaSatuan);
+      const total =
+        form.total === ""
+          ? qty != null && hargaSatuan != null
+            ? Math.round(qty * hargaSatuan)
+            : null
+          : Number(form.total);
+      const base = {
+        nomorPolisi: form.nomorPolisi.trim(),
+        divisi: form.divisi.trim() || undefined,
+        tanggal: form.tanggal || null,
+        kmAwal: form.kmAwal === "" ? null : Number(form.kmAwal),
+        kmAkhir: form.kmAkhir === "" ? null : Number(form.kmAkhir),
+        jenisService: form.jenisService.trim() || undefined,
+        item: form.item.trim() || undefined,
+        qty,
+        satuan: form.satuan.trim() || undefined,
+        hargaSatuan,
+        total,
+        pic: form.pic.trim() || undefined,
+        remark: form.remark.trim() || undefined,
+      };
+      if (editingId != null) {
+        await api.updateServis({ token: sesiToken(), id: editingId, ...base });
+      } else {
+        await api.createServis({ token: sesiToken(), ...base });
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+      notify(editingId != null ? "Item service berhasil diubah" : "Item service berhasil ditambahkan");
+      setForm(null);
+      setEditingId(null);
+      setError("");
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : "Gagal menyimpan item service"),
+  });
+
+  const hapus = useMutation({
+    mutationFn: (id: number) => api.deleteServis({ token: sesiToken(), id }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+      notify("Item service dihapus");
+      setHapusTarget(null);
+    },
+    onError: (e) => notify(e instanceof Error ? e.message : "Gagal menghapus item service"),
+  });
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!form) return;
+    setError("");
+    if (!form.nomorPolisi.trim()) return setError("Nomor polisi wajib diisi");
+    simpan.mutate();
+  }
+
+  function bukaTambah() {
+    setEditingId(null);
+    setError("");
+    setForm({
+      nomorPolisi: plat,
+      divisi: ken?.divisi ?? rows[0]?.divisi ?? "",
+      tanggal: "",
+      kmAwal: "",
+      kmAkhir: "",
+      jenisService: "",
+      item: "",
+      qty: "",
+      satuan: "",
+      hargaSatuan: "",
+      total: "",
+      pic: ken?.pic ?? "",
+      remark: "",
+    });
+  }
+
+  function bukaEdit(s: Servis) {
+    setEditingId(s.id);
+    setError("");
+    setForm({
+      nomorPolisi: s.nomorPolisi,
+      divisi: s.divisi ?? "",
+      tanggal: s.tanggal ?? "",
+      kmAwal: s.kmAwal != null ? String(s.kmAwal) : "",
+      kmAkhir: s.kmAkhir != null ? String(s.kmAkhir) : "",
+      jenisService: s.jenisService ?? "",
+      item: s.item ?? "",
+      qty: s.qty != null ? String(s.qty) : "",
+      satuan: s.satuan ?? "",
+      hargaSatuan: s.hargaSatuan != null ? String(s.hargaSatuan) : "",
+      total: s.total != null ? String(s.total) : "",
+      pic: s.pic ?? "",
+      remark: s.remark ?? "",
+    });
+  }
+
+  const stKir = ken ? statusTanggal(ken.tglKir) : null;
+  const barisTeksKen = (label: string, nilai: string | null) => (
+    <div className="flex items-center justify-between gap-2 py-1">
+      <span className="shrink-0 text-xs font-semibold text-[var(--dim)]">{label}</span>
+      <span className="break-all text-right text-sm font-semibold text-[var(--text)]">{nilai ?? "—"}</span>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <button type="button" onClick={onKembali} className={`text-sm font-bold text-[var(--accent)] ${btnTeks}`}>
+        ‹ Kembali ke Monitoring Service
+      </button>
+
+      <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-[var(--navy)] via-[var(--navy2)] to-[#1d4e79] p-5 text-white shadow-lg sm:p-6">
+        <p className="text-xs font-semibold uppercase tracking-wider text-orange-300">Kartu Service</p>
+        <h2 className="mt-1 font-mono text-2xl font-extrabold leading-tight sm:text-3xl">{plat}</h2>
+        <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate-200">
+          {ken ? `${ken.merk} ${ken.jenisKendaraan}${ken.tahun != null ? ` · ${ken.tahun}` : ""}${ken.divisi ? ` · Divisi ${ken.divisi}` : ""}` : "Unit ini belum terdaftar di Data Kendaraan — riwayat servis tetap tercatat."}
+        </p>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { icon: <Wrench size={20} />, label: "Jumlah Item", value: String(ring.jmlItem) },
+          { icon: <Wallet size={20} />, label: "Total Biaya", value: rupiah(ring.totalBiaya) },
+          { icon: <Car size={20} />, label: "KM Terakhir", value: ring.kmTerakhir?.toLocaleString("id-ID") ?? "—" },
+          { icon: <CheckCircle2 size={20} />, label: "Target Ganti Oli", value: ring.targetOli?.toLocaleString("id-ID") ?? "—" },
+        ].map((c) => (
+          <div key={c.label} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+            <div className="text-[var(--accent)]">{c.icon}</div>
+            <p className="mt-2 truncate text-lg font-extrabold text-[var(--text)] sm:text-xl">{c.value}</p>
+            <p className="text-xs font-semibold text-[var(--dim)]">{c.label}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" aria-label="Identitas kendaraan">
+          <h3 className="font-extrabold text-[var(--text)]">Identitas &amp; Dokumen</h3>
+          <div className="mt-3 divide-y divide-[var(--border)]">
+            {barisTeksKen("Merk", ken?.merk ?? null)}
+            {barisTeksKen("Jenis", ken?.jenisKendaraan ?? null)}
+            {barisTeksKen("Tahun", ken?.tahun != null ? String(ken.tahun) : null)}
+            {barisTeksKen("PIC", ken?.pic ?? null)}
+            {barisTeksKen("No KIR", ken?.noKir ?? null)}
+            {barisTeksKen("Kondisi", ken?.kondisi ?? null)}
+            <div className="flex items-center justify-between gap-2 py-1">
+              <span className="text-xs font-semibold text-[var(--dim)]">Jatuh Tempo KIR</span>
+              <span className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text)]">
+                {ken?.tglKir ? tanggalID(ken.tglKir) : "—"}
+                {stKir && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${stKir.kelas}`}>{stKir.teks}</span>}
+              </span>
+            </div>
+            {barisTeksKen("KM Ganti Oli Terakhir", ring.kmOliTerakhir?.toLocaleString("id-ID") ?? null)}
+            {barisTeksKen("Target Oli (+6.000 KM)", ring.targetOli?.toLocaleString("id-ID") ?? null)}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" aria-label="Ringkasan service">
+          <h3 className="font-extrabold text-[var(--text)]">Ringkasan</h3>
+          <div className="mt-3 divide-y divide-[var(--border)]">
+            {barisTeksKen("Jumlah Item Service", String(ring.jmlItem))}
+            {barisTeksKen("Total Biaya Service", rupiah(ring.totalBiaya))}
+            {barisTeksKen("KM Terakhir", ring.kmTerakhir?.toLocaleString("id-ID") ?? null)}
+            {barisTeksKen("Service Terakhir", rows[0]?.tanggal ? tanggalID(rows[0].tanggal) : null)}
+            {barisTeksKen("Jenis Terakhir", rows[0]?.jenisService ?? rows[0]?.item ?? null)}
+          </div>
+          <button
+            type="button"
+            onClick={bukaTambah}
+            className={`mt-4 flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}
+          >
+            <Plus size={16} /> Tambah Item Service
+          </button>
+        </section>
+      </div>
+
+      {form && (
+        <form onSubmit={submit} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+          <h3 className="font-extrabold text-[var(--text)]">
+            {editingId != null ? "Edit Item Service" : `Tambah Item Service · ${plat}`}
+          </h3>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Nomor Polisi *">
+              <input {...FIELDS.createServis.nomorPolisi} aria-label="Nomor polisi service" value={form.nomorPolisi} onChange={(e) => set("nomorPolisi")(e.target.value)} className={inputCls} />
+            </Field>
+            <Field label="Divisi">
+              <input {...FIELDS.createServis.divisi} aria-label="Divisi service" value={form.divisi} onChange={(e) => set("divisi")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+            </Field>
+            <Field label="Tanggal Pengajuan">
+              <input aria-label="Tanggal pengajuan service" type="date" value={form.tanggal} onChange={(e) => set("tanggal")(e.target.value)} className={inputCls} />
+            </Field>
+            <Field label="KM Awal">
+              <input aria-label="KM awal service" type="number" inputMode="decimal" value={form.kmAwal} onChange={(e) => set("kmAwal")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+            </Field>
+            <Field label="KM Akhir">
+              <input aria-label="KM akhir service" type="number" inputMode="decimal" value={form.kmAkhir} onChange={(e) => set("kmAkhir")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+            </Field>
+            <Field label="Jenis Perawatan / Service">
+              <input {...FIELDS.createServis.jenisService} aria-label="Jenis service" value={form.jenisService} onChange={(e) => set("jenisService")(e.target.value)} placeholder="cth: Ganti oli mesin" className={inputCls} />
+            </Field>
+            <Field label="Item yang Dibeli">
+              <input {...FIELDS.createServis.item} aria-label="Item service" value={form.item} onChange={(e) => set("item")(e.target.value)} placeholder="cth: Meditrans" className={inputCls} />
+            </Field>
+            <Field label="Qty">
+              <input aria-label="Qty item service" type="number" inputMode="decimal" step="any" min="0" value={form.qty} onChange={(e) => set("qty")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+            </Field>
+            <Field label="Satuan">
+              <input {...FIELDS.createServis.satuan} aria-label="Satuan item service" value={form.satuan} onChange={(e) => set("satuan")(e.target.value)} placeholder="pcs / Liter…" className={inputCls} />
+            </Field>
+            <Field label="Harga Satuan (Rp)">
+              <input aria-label="Harga satuan service" type="number" inputMode="numeric" min="0" value={form.hargaSatuan} onChange={(e) => set("hargaSatuan")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+            </Field>
+            <Field label="Total (Rp)">
+              <input aria-label="Total biaya service" type="number" inputMode="numeric" min="0" value={form.total} onChange={(e) => set("total")(e.target.value)} placeholder="Kosong = Qty × Harga Satuan" className={inputCls} />
+            </Field>
+            <Field label="PIC">
+              <input {...FIELDS.createServis.pic} aria-label="PIC service" value={form.pic} onChange={(e) => set("pic")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+            </Field>
+            <Field label="Remark">
+              <input {...FIELDS.createServis.remark} aria-label="Remark service" value={form.remark} onChange={(e) => set("remark")(e.target.value)} placeholder="Bengkel / catatan" className={inputCls} />
+            </Field>
+          </div>
+          {error && (
+            <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
+              {error}
+            </p>
+          )}
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button type="submit" disabled={simpan.isPending} className={`rounded-lg bg-[var(--accent)] px-6 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
+              {simpan.isPending ? "Menyimpan…" : editingId != null ? "Simpan Perubahan" : "Simpan Item Service"}
+            </button>
+            <button type="button" onClick={() => { setForm(null); setEditingId(null); }} className={`rounded-lg border border-[var(--border)] px-6 py-3 font-semibold text-[var(--text)] ${btnOutline}`}>
+              Batal
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+        <h2 className="text-lg font-extrabold text-[var(--text)]">
+          Riwayat Item Service <span className="text-sm font-semibold text-[var(--dim)]">({ring.jmlItem} item · {rupiah(ring.totalBiaya)})</span>
+        </h2>
+        {ring.jmlBaris > ring.jmlItem && (
+          <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
+            Tercatat {ring.jmlBaris} baris service — {ring.jmlBaris - ring.jmlItem} baris hanya berisi jenis perawatan (tanpa item) sehingga tidak dihitung sebagai item, tapi biayanya tetap masuk total di atas.
+          </p>
+        )}
+        {rows.length === 0 ? (
+          <div className="py-14 text-center">
+            <Wrench size={36} className="mx-auto text-[var(--dim)]" />
+            <p className="mt-3 font-bold text-[var(--text)]">Belum ada riwayat service</p>
+            <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--dim)]">
+              Tambah item service pertama untuk unit ini.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="mt-4 hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[960px] text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                    <th className="py-2 pr-2">Tanggal</th>
+                    <th className="py-2 pr-2">KM</th>
+                    <th className="py-2 pr-2">Jenis Service</th>
+                    <th className="py-2 pr-2">Item</th>
+                    <th className="py-2 pr-2 text-right">Qty</th>
+                    <th className="py-2 pr-2">Satuan</th>
+                    <th className="py-2 pr-2 text-right">Harga Satuan</th>
+                    <th className="py-2 pr-2 text-right">Total</th>
+                    <th className="py-2 pr-2">PIC</th>
+                    <th className="py-2 pr-2">Remark</th>
+                    <th className="py-2 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {rows.map((s) => (
+                    <tr key={s.id} className="hover:bg-[var(--surface2)]">
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{s.tanggal ? tanggalID(s.tanggal) : "—"}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">
+                        {s.kmAwal != null || s.kmAkhir != null
+                          ? `${s.kmAwal?.toLocaleString("id-ID") ?? "—"} → ${s.kmAkhir?.toLocaleString("id-ID") ?? "—"}`
+                          : "—"}
+                      </td>
+                      <td className="py-2.5 pr-2 text-[var(--text)]">{s.jenisService ?? "—"}</td>
+                      <td className="py-2.5 pr-2 text-[var(--text)]">{s.item ?? "—"}</td>
+                      <td className="py-2.5 pr-2 text-right text-[var(--text)]">{s.qty ?? "—"}</td>
+                      <td className="py-2.5 pr-2 text-[var(--text)]">{s.satuan ?? "—"}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{s.hargaSatuan != null ? rupiah(s.hargaSatuan) : "—"}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-right font-bold text-[var(--text)]">{s.total != null ? rupiah(s.total) : "—"}</td>
+                      <td className="py-2.5 pr-2 text-[var(--text)]">{s.pic ?? "—"}</td>
+                      <td className="py-2.5 pr-2 text-[var(--dim)]">{s.remark ?? "—"}</td>
+                      <td className="py-2.5">
+                        <div className="flex justify-end gap-1.5">
+                          <button type="button" aria-label={`Edit item service ${s.id}`} title="Edit item" onClick={() => bukaEdit(s)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--accent)] ${btnOutline}`}><Pencil size={15} /></button>
+                          <button type="button" aria-label={`Hapus item service ${s.id}`} title="Hapus item" onClick={() => setHapusTarget(s)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-red-600 ${btnOutline}`}><Trash2 size={15} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="mt-4 space-y-2.5 md:hidden">
+              {rows.map((s) => (
+                <li key={s.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-[var(--text)]">{s.jenisService ?? s.item ?? "Service"}</p>
+                      {s.item && s.jenisService && (
+                        <p className="truncate text-xs text-[var(--dim)]">{s.item}</p>
+                      )}
+                      <p className="mt-0.5 text-xs text-[var(--dim)]">
+                        {s.tanggal ? tanggalID(s.tanggal) : "Tanpa tanggal"}
+                        {s.qty != null ? ` · ${s.qty} ${s.satuan ?? ""}` : ""}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-sm font-bold text-[var(--text)]">{s.total != null ? rupiah(s.total) : "—"}</span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                    <button type="button" aria-label={`Edit item service ${s.id}`} onClick={() => bukaEdit(s)} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-[var(--accent)] ${btnOutline}`}><Pencil size={14} /> Edit</button>
+                    <button type="button" aria-label={`Hapus item service ${s.id}`} onClick={() => setHapusTarget(s)} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-red-600 ${btnOutline}`}><Trash2 size={14} /> Hapus</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+
+      {hapusTarget && (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label="Konfirmasi hapus item service">
+          <div className="w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
+            <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
+              <Trash2 size={19} className="text-red-600" /> Hapus Item Service?
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
+              <strong className="text-[var(--text)]">{hapusTarget.jenisService ?? hapusTarget.item ?? "Item service"}</strong>
+              {hapusTarget.tanggal ? ` (${tanggalID(hapusTarget.tanggal)})` : ""} akan dihapus permanen dari riwayat service.
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button type="button" disabled={hapus.isPending} onClick={() => hapus.mutate(hapusTarget.id)} className={`flex-1 rounded-xl bg-red-600 px-4 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
+                {hapus.isPending ? "Menghapus…" : "Ya, Hapus"}
+              </button>
+              <button type="button" onClick={() => setHapusTarget(null)} className={`flex-1 rounded-xl border border-[var(--border)] px-4 py-3 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Category>("nama_aset");
@@ -2519,7 +3707,7 @@ function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string
         token: sesiToken(),
         category: tab,
         name: name.trim(),
-        code: tab === "lokasi" && code.trim() ? code.trim() : undefined,
+        code: tab === "divisi" && code.trim() ? code.trim() : undefined,
         extra: tab === "nama_aset" && extra ? extra : undefined,
         harga: tab === "nama_aset" && harga !== "" ? Number(harga) : null,
       }),
@@ -2536,7 +3724,7 @@ function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string
         token: sesiToken(),
         id: editing?.id ?? 0,
         name: name.trim(),
-        code: tab === "lokasi" && code.trim() ? code.trim() : undefined,
+        code: tab === "divisi" && code.trim() ? code.trim() : undefined,
         extra: tab === "nama_aset" && extra ? extra : undefined,
         harga: tab === "nama_aset" && harga !== "" ? Number(harga) : null,
       }),
@@ -2595,9 +3783,9 @@ function MasterView({ masters, notify }: { masters: Master[]; notify: (m: string
           <Field label={editing ? `Edit ${CATEGORY_LABEL[tab]}` : `${CATEGORY_LABEL[tab]} baru`}>
             <input {...FIELDS.addMaster.name} aria-label={`Nama ${CATEGORY_LABEL[tab]}`} value={name} onChange={(e) => setName(e.target.value)} placeholder={`Tulis ${CATEGORY_LABEL[tab].toLowerCase()}…`} className={inputCls} />
           </Field>
-          {tab === "lokasi" && (
-            <Field label="Kode Lokasi (utk kode aset)">
-              <input {...FIELDS.addMaster.code} aria-label="Kode lokasi" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="cth: KPS" className={inputCls} />
+          {tab === "divisi" && (
+            <Field label="Kode Divisi (utk kode aset)">
+              <input {...FIELDS.addMaster.code} aria-label="Kode divisi" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="cth: KPS" className={inputCls} />
             </Field>
           )}
           {tab === "nama_aset" && (
@@ -2679,16 +3867,16 @@ function DashboardView({
   user,
   onGo,
   onDetail,
-  onFilterLokasi,
+  onFilterDivisi,
 }: {
   assets: Asset[];
   stats: Data["stats"] | undefined;
   user: string;
   onGo: (v: View) => void;
   onDetail: (a: Asset) => void;
-  onFilterLokasi: (lokasi: string) => void;
+  onFilterDivisi: (divisi: string) => void;
 }) {
-  const perLokasi = countBy(assets, (a) => a.lokasi);
+  const perDivisi = countBy(assets, (a) => a.divisi);
   const perKondisi = countBy(assets, (a) => a.keterangan);
   const perJenis = countBy(assets, (a) => a.jenis);
   const perhatian = assets.filter((a) => a.keterangan !== "BAIK" || a.status === "DALAM PERBAIKAN");
@@ -2697,7 +3885,7 @@ function DashboardView({
     weekday: "long", day: "numeric", month: "long", year: "numeric",
   });
   const cards = [
-    { icon: <Boxes size={22} />, label: "Total Unit Aset", value: String(stats?.totalUnit ?? 0), sub: `${stats?.jumlahLokasi ?? 0} lokasi terdaftar`, chip: "bg-orange-100 text-orange-600 dark:bg-orange-950" },
+    { icon: <Boxes size={22} />, label: "Total Unit Aset", value: String(stats?.totalUnit ?? 0), sub: `${stats?.jumlahDivisi ?? 0} divisi terdaftar`, chip: "bg-orange-100 text-orange-600 dark:bg-orange-950" },
     { icon: <Wallet size={22} />, label: "Total Harga Beli", value: rupiah(stats?.totalHargaBeli ?? 0), sub: `Harga pasar ${rupiah(stats?.totalHargaPasar ?? 0)}`, chip: "bg-emerald-100 text-emerald-600 dark:bg-emerald-950" },
     { icon: <CheckCircle2 size={22} />, label: "Kondisi Baik", value: String(stats?.kondisiBaik ?? 0), sub: assets.length ? `${Math.round(((stats?.kondisiBaik ?? 0) / assets.length) * 100)}% dari semua aset` : "Belum ada aset", chip: "bg-green-100 text-green-600 dark:bg-green-950" },
     { icon: <AlertTriangle size={22} />, label: "Perlu Perhatian", value: String(perhatian.length), sub: `${stats?.kondisiRusak ?? 0} unit rusak`, chip: "bg-red-100 text-red-600 dark:bg-red-950" },
@@ -2712,7 +3900,7 @@ function DashboardView({
         <h2 className="mt-1 text-2xl font-extrabold leading-tight sm:text-3xl">Halo, {user} 👋</h2>
         <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate-200">
           Ini ringkasan aset PT Pintu Tiga Raharja hari ini — {stats?.totalUnit ?? 0} unit di{" "}
-          {stats?.jumlahLokasi ?? 0} lokasi, {stats?.berfoto ?? 0} unit sudah berfoto.
+          {stats?.jumlahDivisi ?? 0} divisi, {stats?.berfoto ?? 0} unit sudah berfoto.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button onClick={() => onGo("tambah")} className={`flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[var(--navy)] shadow ${btnAksi}`}>
@@ -2754,12 +3942,12 @@ function DashboardView({
               Office" di Aset Terbaru) tidak boleh mendorong grid melewati
               lebar layar — penyebab dashboard kepotong di kanan di HP. */}
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-5">
-            <section className="min-w-0 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5 lg:col-span-3" aria-label="Grafik aset per lokasi">
-              <h3 className="font-extrabold text-[var(--text)]">Aset per Lokasi</h3>
-              <p className="text-xs text-[var(--dim)]">Ketuk nama lokasi di bawah grafik untuk melihat daftarnya.</p>
+            <section className="min-w-0 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5 lg:col-span-3" aria-label="Grafik aset per divisi">
+              <h3 className="font-extrabold text-[var(--text)]">Aset per Divisi</h3>
+              <p className="text-xs text-[var(--dim)]">Ketuk nama divisi di bawah grafik untuk melihat daftarnya.</p>
               <div className="mt-3 h-56">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={perLokasi} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                  <BarChart data={perDivisi} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                     <YAxis allowDecimals={false} domain={[0, "dataMax"]} tick={{ fontSize: 12 }} />
@@ -2769,8 +3957,8 @@ function DashboardView({
                 </ResponsiveContainer>
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {perLokasi.map((l) => (
-                  <button key={l.name} onClick={() => onFilterLokasi(l.name)} aria-label={`Lihat aset di ${l.name}`}
+                {perDivisi.map((l) => (
+                  <button key={l.name} onClick={() => onFilterDivisi(l.name)} aria-label={`Lihat aset di ${l.name}`}
                     className={`rounded-full bg-[var(--surface2)] px-3 py-1.5 text-xs font-bold text-[var(--text)] ring-1 ring-[var(--border)] ${btnOutline}`}>
                     {l.name} · {l.value} unit
                   </button>
@@ -2832,7 +4020,7 @@ function DashboardView({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-bold text-[var(--text)]">{a.nama}</span>
                         <span className="block truncate text-xs text-[var(--dim)]">
-                          <span className="font-mono font-bold text-[var(--accent)]">{a.kode}</span> · {a.lokasi}{a.ruangan ? ` · ${a.ruangan}` : ""}
+                          <span className="font-mono font-bold text-[var(--accent)]">{a.kode}</span> · {a.divisi}{a.ruangan ? ` · ${a.ruangan}` : ""}
                         </span>
                       </span>
                       <Badge text={a.keterangan} />
@@ -3097,10 +4285,25 @@ function HasilScanView({ hasil, onDetail, onKeDaftar, sectionRef }: {
               <span className="h-3.5 w-3.5 rounded-full bg-[#f59e0b]" />
             </span>
             <div className="min-w-0">
-              <LabelScan>LOKASI</LabelScan>
-              <p className="mt-1 break-words text-lg font-semibold leading-snug">{hasil.lokasi}</p>
+              <LabelScan>DIVISI</LabelScan>
+              <p className="mt-1 break-words text-lg font-semibold leading-snug">{hasil.divisi}</p>
             </div>
           </div>
+
+          {hasil.lokasi && (
+            <div className="flex items-start gap-3.5 border-t border-slate-200 px-6 py-5">
+              <span
+                aria-hidden
+                className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-orange-100"
+              >
+                <span className="h-3.5 w-3.5 rounded-full bg-[#f59e0b]" />
+              </span>
+              <div className="min-w-0">
+                <LabelScan>LOKASI</LabelScan>
+                <p className="mt-1 break-words text-lg font-semibold leading-snug">{hasil.lokasi}</p>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 divide-x divide-slate-200 border-t border-slate-200">
             <div className="min-w-0 px-6 py-5">
@@ -3230,6 +4433,83 @@ function ScanPublikPage({ id, onBukaDetail, onKeDaftar }: {
   );
 }
 
+/* Grup sidebar tiap halaman — dipakai efek auto-buka grup (harus di level
+   modul supaya efeknya bisa ditaruh SEBELUM early return login; hook
+   tidak boleh ada setelah early return). */
+const GRUP_VIEW: Record<View, string> = {
+  dashboard: "Aset",
+  aset: "Aset",
+  tambah: "Aset",
+  "dashboard-kendaraan": "Kendaraan",
+  kendaraan: "Kendaraan",
+  "monitoring-service": "Kendaraan",
+  "kartu-service": "Kendaraan",
+  master: "Lainnya",
+};
+
+/* Menu grup collapsible — dipakai sidebar desktop DAN drawer mobile.
+   Grup halaman aktif otomatis terbuka; grup lain tertutup secara default.
+   Klik header grup membuka/menutupnya; item aktif tetap ter-highlight
+   oranye. Berlaku untuk SEMUA grup (Aset, Kendaraan, Lainnya, dan grup
+   baru apa pun yang ditambahkan nanti, mis. Stok). */
+function MenuGrup({
+  nav,
+  view,
+  go,
+  grupTerbuka,
+  toggleGrup,
+  onNavigasi,
+}: {
+  nav: Array<{ view: View; label: string; short: string; icon: ReactNode; grup: string; bawah?: boolean }>;
+  view: View;
+  go: (v: View) => void;
+  grupTerbuka: Record<string, boolean>;
+  toggleGrup: (g: string) => void;
+  onNavigasi?: () => void;
+}) {
+  const grups = [...new Set(nav.map((n) => n.grup))];
+  const grupAktif = nav.find((n) => n.view === view)?.grup;
+  return (
+    <div className="space-y-1">
+      {grups.map((g) => {
+        const items = nav.filter((n) => n.grup === g);
+        const terbuka = grupTerbuka[g] ?? g === grupAktif;
+        const aktifDiSini = items.some((n) => n.view === view);
+        return (
+          <div key={g}>
+            <button
+              type="button"
+              onClick={() => toggleGrup(g)}
+              aria-expanded={terbuka}
+              aria-label={`${terbuka ? "Tutup" : "Buka"} grup ${g}`}
+              className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-[11px] font-extrabold uppercase tracking-wider ${aktifDiSini ? "text-slate-200" : "text-slate-400"} hover:bg-[var(--navy2)] hover:text-slate-200 ${btnTeks}`}
+            >
+              <span>{g}</span>
+              <ChevronDown size={15} aria-hidden className={`shrink-0 transition-transform ${terbuka ? "" : "-rotate-90"}`} />
+            </button>
+            {terbuka && (
+              <div className="space-y-1">
+                {items.map((n) => (
+                  <button
+                    key={n.view}
+                    onClick={() => { go(n.view); onNavigasi?.(); }}
+                    aria-current={view === n.view ? "page" : undefined}
+                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold ${
+                      view === n.view ? "bg-[var(--accent)] text-white" : "text-slate-200 hover:bg-[var(--navy2)]"
+                    } ${btnAksi}`}
+                  >
+                    {n.icon} {n.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ---------------- App utama ---------------- */
 
 export function App() {
@@ -3242,12 +4522,24 @@ export function App() {
   const [hapusTarget, setHapusTarget] = useState<Asset | null>(null);
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
+  const [filterDivisi, setFilterDivisi] = useState("");
   const [filterLokasi, setFilterLokasi] = useState("");
   const [filterJenis, setFilterJenis] = useState("");
+  const [filterRuangan, setFilterRuangan] = useState("");
+  const [filterPengguna, setFilterPengguna] = useState("");
   const [filterKondisi, setFilterKondisi] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  /* Rentang harga beli + tanggal masuk (panel filter NHC, Zan 10 Des 2026). */
+  const [filterHargaDari, setFilterHargaDari] = useState("");
+  const [filterHargaSampai, setFilterHargaSampai] = useState("");
+  const [filterTglDari, setFilterTglDari] = useState("");
+  const [filterTglSampai, setFilterTglSampai] = useState("");
+  /* Panel filter collapsible (default tertutup, gaya NHC). */
+  const [panelFilterTerbuka, setPanelFilterTerbuka] = useState(false);
   /* Pagination Daftar Aset: 10 aset per halaman (Zan, 9 Des 2026). */
   const [halaman, setHalaman] = useState(1);
+  /* Jumlah grup per halaman (Zan, 10 Des 2026): 10/25/50/100, default 10. */
+  const [perHalamanAset, setPerHalamanAset] = useState(10);
   /* Rute publik /scan/<id> dari QR label (tanpa login). */
   const [scanId, setScanId] = useState<number | null>(() => {
     const m = window.location.pathname.match(/^\/scan\/(\d+)\/?$/);
@@ -3259,8 +4551,17 @@ export function App() {
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortArah, setSortArah] = useState<"asc" | "desc">("asc");
   const [terpilihPrint, setTerpilihPrint] = useState<number[]>([]);
+  /* Grup Daftar Aset yang sedang dibuka (kunciGrup). */
+  const [grupUnitTerbuka, setGrupUnitTerbuka] = useState<Set<string>>(new Set());
   const [printPending, setPrintPending] = useState<"" | "terpilih" | "all">("");
   const [konfirmasiHapusTerpilih, setKonfirmasiHapusTerpilih] = useState(false);
+  /* Kartu Service yang sedang dibuka (plat kendaraan). */
+  const [kartuPlat, setKartuPlat] = useState<string | null>(null);
+  /* Grup menu sidebar/drawer yang dibuka manual (true/false eksplisit).
+     Bila belum pernah di-toggle, grup halaman aktif yang terbuka. */
+  const [grupTerbuka, setGrupTerbuka] = useState<Record<string, boolean>>({});
+  /* Drawer menu di HP (di dalamnya menu grup yang sama dengan sidebar). */
+  const [drawerTerbuka, setDrawerTerbuka] = useState(false);
   const queryClient = useQueryClient();
 
   const data = useQuery({ queryKey: ["data"], queryFn: () => api.getData({ token: sesiToken() }), enabled: !!user });
@@ -3274,7 +4575,7 @@ export function App() {
   /* Pencarian/filter/urutan berubah → kembali ke halaman 1. */
   useEffect(() => {
     setHalaman(1);
-  }, [search, filterLokasi, filterJenis, filterKondisi, filterStatus, sortKey, sortArah]);
+  }, [search, filterDivisi, filterLokasi, filterJenis, filterRuangan, filterPengguna, filterKondisi, filterStatus, filterHargaDari, filterHargaSampai, filterTglDari, filterTglSampai, sortKey, sortArah]);
 
   /* Detail yang ditunda dari halaman scan publik: buka begitu login dan
      data aset sudah termuat. */
@@ -3288,6 +4589,13 @@ export function App() {
       setScanDetailTunda(null);
     }
   }, [user, scanDetailTunda, data.data]);
+
+  /* Grup halaman aktif otomatis terbuka saat pindah halaman. HARUS di sini
+     (sebelum early return login) — hook tidak boleh ada setelah return. */
+  useEffect(() => {
+    const g = GRUP_VIEW[view];
+    if (g) setGrupTerbuka((prev) => (prev[g] ? prev : { ...prev, [g]: true }));
+  }, [view]);
 
   /* Judul tab browser mengikuti menu (meniru NHC: "Aset | NHC Enterprise"):
      SPA ini ganti view lewat state (bukan route URL), jadi document.title
@@ -3304,6 +4612,8 @@ export function App() {
       aset: "Aset",
       "dashboard-kendaraan": "Dashboard Kendaraan",
       kendaraan: "Data Kendaraan",
+      "monitoring-service": "Monitoring Service",
+      "kartu-service": "Kartu Service",
       tambah: "Tambah Aset",
       master: "Master Data",
     };
@@ -3335,37 +4645,95 @@ export function App() {
   const assets = useMemo(() => data.data?.assets ?? [], [data.data]);
   const masters = data.data?.masters ?? [];
   const stats = data.data?.stats;
-  const filtered = assets.filter((a) => {
-    const q = search.trim().toLowerCase();
-    const matchQ =
-      !q ||
-      [a.kode, a.nama, a.spesifikasi ?? "", a.jenis, a.lokasi, a.ruangan ?? "", a.pengguna ?? ""]
-        .join(" ")
-        .toLowerCase()
-        .includes(q);
-    return (
-      matchQ &&
-      (!filterLokasi || a.lokasi === filterLokasi) &&
-      (!filterJenis || a.jenis === filterJenis) &&
-      (!filterKondisi || a.keterangan === filterKondisi) &&
-      (!filterStatus || a.status === filterStatus)
-    );
-  });
+  /* Filter cascading (Zan, 10 Des 2026): opsi tiap dropdown dihitung dari
+     unit yang cocok dengan pencarian + filter lain yang aktif (bukan
+     dirinya sendiri), jadi opsi yang tampil hanya yang masih ada datanya.
+     Filter diterapkan ke UNIT; grup dibentuk setelah filter. */
+  const qCari = search.trim().toLowerCase();
+  const cocokCari = (a: Asset) =>
+    !qCari ||
+    [a.kode, a.nama, a.spesifikasi ?? "", a.jenis, a.divisi, a.ruangan ?? "", a.pengguna ?? ""]
+      .join(" ")
+      .toLowerCase()
+      .includes(qCari);
+  function cocokFilter(
+    a: Asset,
+    kecuali?: "divisi" | "lokasi" | "jenis" | "ruangan" | "pengguna" | "kondisi" | "status",
+  ) {
+    if (kecuali !== "divisi" && filterDivisi && a.divisi !== filterDivisi) return false;
+    if (kecuali !== "lokasi" && filterLokasi && (a.lokasi ?? "") !== filterLokasi) return false;
+    if (kecuali !== "jenis" && filterJenis && a.jenis !== filterJenis) return false;
+    if (kecuali !== "ruangan" && filterRuangan && (a.ruangan ?? "") !== filterRuangan) return false;
+    if (kecuali !== "pengguna" && filterPengguna && (a.pengguna ?? "") !== filterPengguna) return false;
+    if (kecuali !== "kondisi" && filterKondisi && a.keterangan !== filterKondisi) return false;
+    if (kecuali !== "status" && filterStatus && a.status !== filterStatus) return false;
+    /* Rentang harga beli + tanggal masuk (bukan dropdown — selalu ikut
+       menyempitkan opsi dropdown lain, tapi tidak punya opsi sendiri). */
+    const dari = filterHargaDari === "" ? null : Number(filterHargaDari);
+    const sampai = filterHargaSampai === "" ? null : Number(filterHargaSampai);
+    if (dari != null && a.hargaBeli < dari) return false;
+    if (sampai != null && a.hargaBeli > sampai) return false;
+    if (filterTglDari && a.tanggalMasuk < filterTglDari) return false;
+    if (filterTglSampai && a.tanggalMasuk > filterTglSampai) return false;
+    return true;
+  }
+  const dasarCari = assets.filter(cocokCari);
+  const filtered = dasarCari.filter((a) => cocokFilter(a));
+  const opsiDivisi = opsiFilter(dasarCari.filter((a) => cocokFilter(a, "divisi")), (a) => a.divisi);
+  const opsiLokasi = opsiFilter(dasarCari.filter((a) => cocokFilter(a, "lokasi")), (a) => a.lokasi);
+  const opsiJenis = opsiFilter(dasarCari.filter((a) => cocokFilter(a, "jenis")), (a) => a.jenis);
+  const opsiRuangan = opsiFilter(dasarCari.filter((a) => cocokFilter(a, "ruangan")), (a) => a.ruangan);
+  const opsiPengguna = opsiFilter(dasarCari.filter((a) => cocokFilter(a, "pengguna")), (a) => a.pengguna);
+  const opsiKondisi = opsiFilter(dasarCari.filter((a) => cocokFilter(a, "kondisi")), (a) => a.keterangan);
+  const opsiStatus = opsiFilter(dasarCari.filter((a) => cocokFilter(a, "status")), (a) => a.status);
+
+  /* Pilihan filter yang jadi tidak valid karena filter lain berubah
+     dibersihkan otomatis — jangan biarkan keadaan buntu 0 baris karena
+     opsi basi. Menghapus satu filter mengembalikan opsi filter lain. */
+  useEffect(() => {
+    if (filterDivisi && !opsiDivisi.includes(filterDivisi)) setFilterDivisi("");
+    if (filterLokasi && !opsiLokasi.includes(filterLokasi)) setFilterLokasi("");
+    if (filterJenis && !opsiJenis.includes(filterJenis)) setFilterJenis("");
+    if (filterRuangan && !opsiRuangan.includes(filterRuangan)) setFilterRuangan("");
+    if (filterPengguna && !opsiPengguna.includes(filterPengguna)) setFilterPengguna("");
+    if (filterKondisi && !opsiKondisi.includes(filterKondisi)) setFilterKondisi("");
+    if (filterStatus && !opsiStatus.includes(filterStatus)) setFilterStatus("");
+  }, [search, filterDivisi, filterLokasi, filterJenis, filterRuangan, filterPengguna, filterKondisi, filterStatus, filterHargaDari, filterHargaSampai, filterTglDari, filterTglSampai]);
+
+  /* Jumlah filter aktif di panel (untuk badge tombol filter). */
+  const jumlahFilterAktif = [
+    filterDivisi, filterLokasi, filterJenis, filterRuangan, filterPengguna,
+    filterKondisi, filterStatus, filterHargaDari, filterHargaSampai, filterTglDari, filterTglSampai,
+  ].filter(Boolean).length;
+  function resetFilterAset() {
+    setFilterDivisi("");
+    setFilterLokasi("");
+    setFilterJenis("");
+    setFilterRuangan("");
+    setFilterPengguna("");
+    setFilterKondisi("");
+    setFilterStatus("");
+    setFilterHargaDari("");
+    setFilterHargaSampai("");
+    setFilterTglDari("");
+    setFilterTglSampai("");
+  }
   const terurut = useMemo(
     () => urutkanAset(filtered, sortKey, sortArah),
     [filtered, sortKey, sortArah],
   );
-  /* Pagination: 10 aset per halaman. "Pilih Semua"/Print All tetap memakai
-     `filtered`/`terurut` utuh (bukan halaman aktif), jadi pilihan tidak
-     hilang saat pindah halaman. */
-  const totalHalaman = Math.max(1, Math.ceil(terurut.length / PER_HALAMAN));
+  /* Pagination: 10 GRUP per halaman (unit dihitung di dalam grup).
+     "Pilih Semua"/Print All tetap memakai `filtered`/`terurut` utuh
+     (bukan halaman aktif), jadi pilihan tidak hilang saat pindah halaman. */
+  const grup = kelompokkanAset(terurut);
+  const totalHalaman = Math.max(1, Math.ceil(grup.length / perHalamanAset));
   const halamanAktif = Math.min(halaman, totalHalaman);
-  const asetHalaman = terurut.slice(
-    (halamanAktif - 1) * PER_HALAMAN,
-    halamanAktif * PER_HALAMAN,
+  const grupHalaman = grup.slice(
+    (halamanAktif - 1) * perHalamanAset,
+    halamanAktif * perHalamanAset,
   );
-  const tampilDari = terurut.length === 0 ? 0 : (halamanAktif - 1) * PER_HALAMAN + 1;
-  const tampilSampai = Math.min(halamanAktif * PER_HALAMAN, terurut.length);
+  const tampilDari = grup.length === 0 ? 0 : (halamanAktif - 1) * perHalamanAset + 1;
+  const tampilSampai = Math.min(halamanAktif * perHalamanAset, grup.length);
 
   function klikHeaderUrut(key: SortKey) {
     if (sortKey === key) {
@@ -3388,6 +4756,28 @@ export function App() {
     setTerpilihPrint((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
+  }
+
+  /* Centang grup = semua unit di dalamnya (indeterminate bila sebagian). */
+  function toggleGrupUnit(kunci: string) {
+    setGrupUnitTerbuka((prev) => {
+      const next = new Set(prev);
+      if (next.has(kunci)) next.delete(kunci);
+      else next.add(kunci);
+      return next;
+    });
+  }
+  function grupSemuaTerpilih(g: GrupAset) {
+    return g.units.every((u) => terpilihPrint.includes(u.id));
+  }
+  function grupSebagianTerpilih(g: GrupAset) {
+    const n = g.units.filter((u) => terpilihPrint.includes(u.id)).length;
+    return n > 0 && n < g.units.length;
+  }
+  function toggleGrupTerpilih(g: GrupAset) {
+    const ids = g.units.map((u) => u.id);
+    if (grupSemuaTerpilih(g)) setTerpilihPrint((prev) => prev.filter((id) => !ids.includes(id)));
+    else setTerpilihPrint((prev) => [...new Set([...prev, ...ids])]);
   }
 
   function togglePilihSemua() {
@@ -3470,6 +4860,7 @@ export function App() {
     { view: "tambah", label: "Tambah Aset", short: "Tambah", icon: <Plus size={18} />, grup: "Aset", bawah: true },
     { view: "dashboard-kendaraan", label: "Dashboard Kendaraan", short: "Dash Kend.", icon: <LayoutDashboard size={18} />, grup: "Kendaraan" },
     { view: "kendaraan", label: "Data Kendaraan", short: "Kendaraan", icon: <Car size={18} />, grup: "Kendaraan", bawah: true },
+    { view: "monitoring-service", label: "Monitoring Service", short: "Servis", icon: <Wrench size={18} />, grup: "Kendaraan" },
     { view: "master", label: "Data Master", short: "Master", icon: <Database size={18} />, grup: "Lainnya", bawah: true },
   ];
 
@@ -3483,7 +4874,22 @@ export function App() {
 
   function go(v: View) {
     if (v !== "tambah") setEditing(null);
+    if (v !== "kartu-service") setKartuPlat(null);
     setView(v);
+  }
+
+  /* Grup halaman aktif otomatis terbuka saat pindah halaman — efeknya ada
+     di atas (sebelum early return login), di sini hanya toggle manual. */
+  function toggleGrup(g: string) {
+    setGrupTerbuka((prev) => {
+      const terbuka = prev[g] ?? g === GRUP_VIEW[view];
+      return { ...prev, [g]: !terbuka };
+    });
+  }
+
+  function bukaKartuService(plat: string) {
+    setKartuPlat(plat);
+    setView("kartu-service");
   }
 
   return (
@@ -3496,29 +4902,12 @@ export function App() {
         <div className="flex items-center gap-3 px-6 py-5">
           <LogoPtr className="h-11 w-11" />
           <div>
-            <p className="text-sm font-extrabold leading-tight">Sistem Aset</p>
+            <p className="text-sm font-extrabold leading-tight">Sistem Manajemen GA</p>
             <p className="text-xs text-slate-300">PT Pintu Tiga Raharja</p>
           </div>
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu utama">
-          {nav.map((n, i) => (
-            <div key={n.view}>
-              {(i === 0 || nav[i - 1]?.grup !== n.grup) && (
-                <p className="px-3 pb-1 pt-3 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-                  {n.grup}
-                </p>
-              )}
-              <button
-                onClick={() => go(n.view)}
-                aria-current={view === n.view ? "page" : undefined}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold ${
-                  view === n.view ? "bg-[var(--accent)] text-white" : "text-slate-200 hover:bg-[var(--navy2)]"
-                } ${btnAksi}`}
-              >
-                {n.icon} {n.label}
-              </button>
-            </div>
-          ))}
+          <MenuGrup nav={nav} view={view} go={go} grupTerbuka={grupTerbuka} toggleGrup={toggleGrup} />
         </nav>
         <div className="border-t border-white/10 px-6 py-4">
           <div className="flex items-center gap-2.5">
@@ -3544,11 +4933,20 @@ export function App() {
             Safari iPhone biasa, sehingga logo/judul mepet ke tepi atas). */}
         <header className="sticky top-0 z-30 bg-[var(--navy)] text-white lg:hidden">
           <div className="flex items-center justify-between px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))]">
-            <div className="flex items-center gap-2.5 pt-2">
-              <LogoPtr className="h-10 w-10" />
-              <div>
-                <p className="text-sm font-extrabold leading-tight">Sistem Aset</p>
-                <p className="text-[11px] text-slate-300">PT Pintu Tiga Raharja · {user}</p>
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                aria-label="Buka menu"
+                onClick={() => setDrawerTerbuka(true)}
+                className={`rounded-lg border border-white/20 p-2 ${btnOutline}`}
+              >
+                <Menu size={17} />
+              </button>
+              <div className="flex items-center gap-2.5">
+                <LogoPtr className="h-10 w-10" />
+                <div>
+                  <p className="text-sm font-extrabold leading-tight">Sistem Manajemen GA</p>
+                  <p className="text-[11px] text-slate-300">PT Pintu Tiga Raharja · {user}</p>
+                </div>
               </div>
             </div>
             <button
@@ -3585,7 +4983,7 @@ export function App() {
               user={user}
               onGo={go}
               onDetail={setDetail}
-              onFilterLokasi={(lokasi) => { setFilterLokasi(lokasi); setView("aset"); }}
+              onFilterDivisi={(divisi) => { setFilterDivisi(divisi); setView("aset"); }}
             />
           )}
 
@@ -3595,7 +4993,7 @@ export function App() {
                 {[
                   { icon: <Boxes size={20} />, label: "Total Unit Aset", value: String(stats?.totalUnit ?? 0) },
                   { icon: <Wallet size={20} />, label: "Total Harga Beli", value: rupiah(stats?.totalHargaBeli ?? 0) },
-                  { icon: <MapPin size={20} />, label: "Lokasi Terdaftar", value: String(stats?.jumlahLokasi ?? 0) },
+                  { icon: <MapPin size={20} />, label: "Divisi Terdaftar", value: String(stats?.jumlahDivisi ?? 0) },
                   { icon: <Wrench size={20} />, label: "Kondisi Rusak", value: String(stats?.kondisiRusak ?? 0) },
                 ].map((s) => (
                   <div key={s.label} className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
@@ -3609,7 +5007,7 @@ export function App() {
               <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-lg font-extrabold text-[var(--text)]">
-                    Daftar Aset <span className="text-sm font-semibold text-[var(--dim)]">({filtered.length} dari {assets.length} unit)</span>
+                    Daftar Aset <span className="text-sm font-semibold text-[var(--dim)]">({grup.length} grup · {filtered.length} dari {assets.length} unit)</span>
                   </h2>
                   <div className="flex flex-wrap gap-2">
                     <button onClick={() => eksporCsvAset(assets)} disabled={assets.length === 0} className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-60 ${btnOutline}`}>
@@ -3621,8 +5019,10 @@ export function App() {
                   </div>
                 </div>
 
-                <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-5">
-                  <div className="relative">
+                {/* Baris pencarian + tombol filter (panel gaya NHC,
+                    default tertutup supaya daftar tetap ringkas). */}
+                <div className="mt-4 flex items-start gap-2">
+                  <div className="relative min-w-0 flex-1">
                     <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
                     <input
                       aria-label="Cari aset"
@@ -3632,27 +5032,98 @@ export function App() {
                       className={`${inputCls} pl-9`}
                     />
                   </div>
-                  <select aria-label="Filter lokasi" value={filterLokasi} onChange={(e) => setFilterLokasi(e.target.value)} className={inputCls}>
-                    <option value="">Semua Lokasi</option>
-                    {masters.filter((m) => m.category === "lokasi").map((m) => (
-                      <option key={m.id} value={m.name}>{m.name}</option>
-                    ))}
-                  </select>
-                  <select aria-label="Filter jenis" value={filterJenis} onChange={(e) => setFilterJenis(e.target.value)} className={inputCls}>
-                    <option value="">Semua Jenis</option>
-                    {masters.filter((m) => m.category === "jenis").map((m) => (
-                      <option key={m.id} value={m.name}>{m.name}</option>
-                    ))}
-                  </select>
-                  <select aria-label="Filter kondisi" value={filterKondisi} onChange={(e) => setFilterKondisi(e.target.value)} className={inputCls}>
-                    <option value="">Semua Kondisi</option>
-                    {KONDISI.map((k) => <option key={k} value={k}>{k}</option>)}
-                  </select>
-                  <select aria-label="Filter status" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className={inputCls}>
-                    <option value="">Semua Status</option>
-                    {STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setPanelFilterTerbuka((v) => !v)}
+                    aria-expanded={panelFilterTerbuka}
+                    aria-label={`${panelFilterTerbuka ? "Tutup" : "Buka"} panel filter${jumlahFilterAktif > 0 ? `, ${jumlahFilterAktif} filter aktif` : ""}`}
+                    title="Filter"
+                    className={`relative mt-1 shrink-0 rounded-lg border p-2.5 ${jumlahFilterAktif > 0 ? "border-[var(--accent)] bg-[var(--surface)] text-[var(--accent)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"} ${btnOutline}`}
+                  >
+                    <Filter size={17} />
+                    {jumlahFilterAktif > 0 && (
+                      <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[11px] font-extrabold text-white ring-2 ring-[var(--surface)]">
+                        {jumlahFilterAktif}
+                      </span>
+                    )}
+                  </button>
                 </div>
+                {panelFilterTerbuka && (
+                  <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                      <select aria-label="Filter divisi" value={filterDivisi} onChange={(e) => setFilterDivisi(e.target.value)} className={inputCls}>
+                        <option value="">Semua Divisi</option>
+                        {opsiDivisi.map((v) => (
+                          <option key={v} value={v}>{v}</option>
+                        ))}
+                      </select>
+                      <select aria-label="Filter lokasi" value={filterLokasi} onChange={(e) => setFilterLokasi(e.target.value)} className={inputCls}>
+                        <option value="">Semua Lokasi</option>
+                        {opsiLokasi.map((v) => (
+                          <option key={v} value={v}>{v}</option>
+                        ))}
+                      </select>
+                      <select aria-label="Filter jenis" value={filterJenis} onChange={(e) => setFilterJenis(e.target.value)} className={inputCls}>
+                        <option value="">Semua Jenis</option>
+                        {opsiJenis.map((v) => (
+                          <option key={v} value={v}>{v}</option>
+                        ))}
+                      </select>
+                      <select aria-label="Filter ruangan" value={filterRuangan} onChange={(e) => setFilterRuangan(e.target.value)} className={inputCls}>
+                        <option value="">Semua Ruangan</option>
+                        {opsiRuangan.map((v) => (
+                          <option key={v} value={v}>{v}</option>
+                        ))}
+                      </select>
+                      <select aria-label="Filter pengguna" value={filterPengguna} onChange={(e) => setFilterPengguna(e.target.value)} className={inputCls}>
+                        <option value="">Semua Pengguna</option>
+                        {opsiPengguna.map((v) => (
+                          <option key={v} value={v}>{v}</option>
+                        ))}
+                      </select>
+                      <select aria-label="Filter kondisi" value={filterKondisi} onChange={(e) => setFilterKondisi(e.target.value)} className={inputCls}>
+                        <option value="">Semua Kondisi</option>
+                        {opsiKondisi.map((v) => (
+                          <option key={v} value={v}>{v}</option>
+                        ))}
+                      </select>
+                      <select aria-label="Filter status" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className={inputCls}>
+                        <option value="">Semua Status</option>
+                        {opsiStatus.map((v) => (
+                          <option key={v} value={v}>{v}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+                      <label className="block text-xs font-bold text-[var(--text)]">
+                        Harga Beli Dari
+                        <input type="number" inputMode="numeric" min={0} aria-label="Harga beli dari" value={filterHargaDari} onChange={(e) => setFilterHargaDari(e.target.value)} placeholder="Rp" className={inputCls} />
+                      </label>
+                      <label className="block text-xs font-bold text-[var(--text)]">
+                        Harga Beli Sampai
+                        <input type="number" inputMode="numeric" min={0} aria-label="Harga beli sampai" value={filterHargaSampai} onChange={(e) => setFilterHargaSampai(e.target.value)} placeholder="Rp" className={inputCls} />
+                      </label>
+                      <label className="block text-xs font-bold text-[var(--text)]">
+                        Dari Tanggal
+                        <input type="date" aria-label="Dari tanggal masuk" value={filterTglDari} onChange={(e) => setFilterTglDari(e.target.value)} className={inputCls} />
+                      </label>
+                      <label className="block text-xs font-bold text-[var(--text)]">
+                        Sampai Tanggal
+                        <input type="date" aria-label="Sampai tanggal masuk" value={filterTglSampai} onChange={(e) => setFilterTglSampai(e.target.value)} className={inputCls} />
+                      </label>
+                    </div>
+                    <div className="mt-3 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={resetFilterAset}
+                        disabled={jumlahFilterAktif === 0}
+                        className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--dim)] disabled:opacity-40 ${btnOutline}`}
+                      >
+                        <X size={15} /> Reset Filter
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Urutan di HP: pilihan yang sama dengan header tabel desktop */}
                 <div className="mt-2 flex items-center gap-2 md:hidden">
@@ -3755,7 +5226,7 @@ export function App() {
                       </button>
                     </div>
                     <p className="w-full text-xs text-[var(--dim)]">
-                      Centang aset yang mau di-print atau dihapus, atau Print All untuk semua yang sedang tampil. Hasil print-nya satu PDF label 58 × 40 mm, satu halaman per aset.
+                      Centang grup untuk memilih semua unit di dalamnya (atau buka grup dan centang per unit), atau Print All untuk semua yang sedang tampil. Hasil print-nya satu PDF label 58 × 40 mm, satu halaman per aset.
                     </p>
                   </div>
                 )}
@@ -3776,7 +5247,7 @@ export function App() {
                   <>
                     {/* Tabel desktop — klik header kolom untuk mengurutkan */}
                     <div className="mt-4 hidden overflow-x-auto md:block">
-                      <table className="w-full min-w-[1120px] text-left text-[13px]">
+                      <table className="w-full min-w-[860px] text-left text-[13px]">
                         <thead>
                           <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
                             <th className="w-10 py-2 pr-2">
@@ -3789,165 +5260,282 @@ export function App() {
                                 className="h-5 w-5 accent-[var(--accent)]"
                               />
                             </th>
-                            {SORT_COLUMNS.map((col) => {
-                              const aktif = sortKey === col.key;
+                            {(
+                              [
+                                { key: "nama", label: "Nama" },
+                                { key: null, label: "QTY" },
+                                { key: "hargaBeli", label: "Harga Satuan" },
+                                { key: null, label: "Harga Total" },
+                                { key: "divisi", label: "Divisi" },
+                                { key: null, label: "Kondisi" },
+                                { key: null, label: "Status" },
+                              ] as Array<{ key: SortKey | null; label: string }>
+                            ).map((col) => {
+                              const aktif = col.key !== null && sortKey === col.key;
                               return (
                                 <th
-                                  key={col.key}
-                                  aria-sort={aktif ? (sortArah === "asc" ? "ascending" : "descending") : undefined}
+                                  key={col.label}
+                                  aria-sort={col.key ? (aktif ? (sortArah === "asc" ? "ascending" : "descending") : undefined) : undefined}
                                   className="py-1 pr-2"
                                 >
-                                  <button
-                                    type="button"
-                                    onClick={() => klikHeaderUrut(col.key)}
-                                    aria-label={`Urutkan berdasarkan ${col.label}${aktif ? (sortArah === "asc" ? ", sekarang naik" : ", sekarang turun") : ""}`}
-                                    title={`Urutkan berdasarkan ${col.label}`}
-                                    className={`flex items-center gap-1 rounded-md px-0.5 py-1.5 text-left text-[11px] font-bold uppercase leading-tight tracking-wide ${aktif ? "text-[var(--accent)]" : "text-[var(--dim)] hover:text-[var(--text)]"} ${btnTeks}`}
-                                  >
-                                    {col.label}
-                                    {aktif ? (
-                                      sortArah === "asc" ? <ArrowUp size={14} aria-hidden /> : <ArrowDown size={14} aria-hidden />
-                                    ) : (
-                                      <ArrowUpDown size={13} aria-hidden className="opacity-50" />
-                                    )}
-                                  </button>
+                                  {col.key ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => klikHeaderUrut(col.key as SortKey)}
+                                      aria-label={`Urutkan berdasarkan ${col.label}${aktif ? (sortArah === "asc" ? ", sekarang naik" : ", sekarang turun") : ""}`}
+                                      title={`Urutkan berdasarkan ${col.label}`}
+                                      className={`flex items-center gap-1 rounded-md px-0.5 py-1.5 text-left text-[11px] font-bold uppercase leading-tight tracking-wide ${aktif ? "text-[var(--accent)]" : "text-[var(--dim)] hover:text-[var(--text)]"} ${btnTeks}`}
+                                    >
+                                      {col.label}
+                                      {aktif ? (
+                                        sortArah === "asc" ? <ArrowUp size={14} aria-hidden /> : <ArrowDown size={14} aria-hidden />
+                                      ) : (
+                                        <ArrowUpDown size={13} aria-hidden className="opacity-50" />
+                                      )}
+                                    </button>
+                                  ) : (
+                                    <span className="block py-1.5 text-[11px] font-bold uppercase leading-tight tracking-wide">{col.label}</span>
+                                  )}
                                 </th>
                               );
                             })}
-                            <th className="py-2 text-right">Aksi</th>
+                            <th className="w-10 py-2" aria-label="Buka grup">
+                              <span className="sr-only">Buka grup</span>
+                            </th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--border)]">
-                          {asetHalaman.map((a) => (
-                            <tr key={a.id} className={`cursor-pointer hover:bg-[var(--surface2)] ${terpilihPrint.includes(a.id) ? "bg-orange-50 dark:bg-orange-950/40" : ""}`} onClick={() => setDetail(a)}>
-                              <td className="py-2.5 pr-2" onClick={(e) => e.stopPropagation()}>
-                                <input
-                                  type="checkbox"
-                                  aria-label={`Pilih ${a.kode} untuk di-print atau dihapus`}
-                                  checked={terpilihPrint.includes(a.id)}
-                                  onChange={() => toggleTerpilih(a.id)}
-                                  className="h-5 w-5 accent-[var(--accent)]"
-                                />
-                              </td>
-                              <td className="whitespace-nowrap py-2.5 pr-2 font-mono text-xs font-bold text-[var(--accent)]">{a.kode}</td>
-                              <td className="py-2.5 pr-2 font-semibold text-[var(--text)]">{a.nama}</td>
-                              <td className="max-w-44 py-2.5 pr-2 text-[var(--dim)]">{a.spesifikasi ?? "—"}</td>
-                              <td className="py-2.5 pr-2 text-[var(--text)]">{a.jenis}</td>
-                              <td className="py-2.5 pr-2 text-[var(--text)]">
-                                {a.lokasi}
-                                {a.subLokasi && <span className="block text-xs text-[var(--dim)]">{a.subLokasi}</span>}
-                              </td>
-                              <td className="py-2.5 pr-2 text-[var(--text)]">{a.ruangan ?? "—"}</td>
-                              <td className="py-2.5 pr-2 text-[var(--text)]">{a.pengguna ?? "—"}</td>
-                              <td className="whitespace-nowrap py-2.5 pr-2 font-medium text-[var(--text)]">{rupiah(a.hargaBeli)}</td>
-                              <td className="whitespace-nowrap py-2.5 pr-2 font-medium text-[var(--text)]">{rupiah(a.hargaPasar)}</td>
-                              <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{tanggalID(a.tanggalMasuk)}</td>
-                              <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{a.tahunPerolehan ?? "—"}</td>
-                              <td className="whitespace-nowrap py-2.5 pr-2"><Badge text={a.keterangan} /></td>
-                              <td className="whitespace-nowrap py-2.5 pr-2"><Badge text={a.status} /></td>
-                              <td className="py-2.5">
-                                <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                  <button type="button" aria-label={`Lihat detail ${a.kode}`} title="Lihat detail" onClick={() => setDetail(a)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--navy)] dark:text-slate-200 ${btnOutline}`}><Search size={15} /></button>
-                                  <button type="button" aria-label={`Edit aset ${a.kode}`} title="Edit aset" onClick={() => { setEditing(a); setView("tambah"); }} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--accent)] ${btnOutline}`}><Pencil size={15} /></button>
-                                  <button type="button" aria-label={`Hapus aset ${a.kode}`} title="Hapus aset" onClick={() => setHapusTarget(a)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-red-600 ${btnOutline}`}><Trash2 size={15} /></button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
+                          {grupHalaman.map((g) => {
+                            const w = g.units[0];
+                            const qty = g.units.length;
+                            const terbuka = grupUnitTerbuka.has(g.kunci);
+                            const totalHarga = g.units.reduce((s, u) => s + u.hargaBeli, 0);
+                            const kondisi = ringkasanNilai(g.units, (u) => u.keterangan);
+                            const status = ringkasanNilai(g.units, (u) => u.status);
+                            const semua = grupSemuaTerpilih(g);
+                            const sebagian = grupSebagianTerpilih(g);
+                            return (
+                              <Fragment key={g.kunci}>
+                                <tr
+                                  className={`cursor-pointer hover:bg-[var(--surface2)] ${semua || sebagian ? "bg-orange-50 dark:bg-orange-950/40" : ""}`}
+                                  onClick={() => toggleGrupUnit(g.kunci)}
+                                >
+                                  <td className="py-2.5 pr-2" onClick={(e) => e.stopPropagation()}>
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`Pilih grup ${w.nama} (${qty} unit) untuk di-print atau dihapus`}
+                                      checked={semua}
+                                      ref={(el) => { if (el) el.indeterminate = sebagian; }}
+                                      onChange={() => toggleGrupTerpilih(g)}
+                                      className="h-5 w-5 accent-[var(--accent)]"
+                                    />
+                                  </td>
+                                  <td className="py-2.5 pr-2">
+                                    <span className="block font-semibold text-[var(--text)]">{w.nama}</span>
+                                    <span className="block text-xs text-[var(--dim)]">
+                                      {w.jenis}{w.spesifikasi ? ` · ${w.spesifikasi}` : ""}
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 pr-2 text-center">
+                                    <span className="inline-flex min-w-9 items-center justify-center rounded-full bg-[var(--accent)] px-2 py-1 text-sm font-extrabold text-white">{qty}</span>
+                                    <span className="block text-[11px] text-[var(--dim)]">unit</span>
+                                  </td>
+                                  <td className="whitespace-nowrap py-2.5 pr-2 font-medium text-[var(--text)]">{rupiah(w.hargaBeli)}</td>
+                                  <td className="whitespace-nowrap py-2.5 pr-2 font-bold text-[var(--text)]">{rupiah(totalHarga)}</td>
+                                  <td className="py-2.5 pr-2 text-[var(--text)]">
+                                    {w.divisi}
+                                    {(w.lokasi || w.ruangan) && (
+                                      <span className="block text-xs text-[var(--dim)]">
+                                        {[w.lokasi, w.ruangan].filter(Boolean).join(" · ")}
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="whitespace-nowrap py-2.5 pr-2">
+                                    {kondisi.seragam ? (
+                                      <Badge text={kondisi.seragam} />
+                                    ) : (
+                                      <span className="text-xs font-semibold text-[var(--text)]">{kondisi.teks}</span>
+                                    )}
+                                  </td>
+                                  <td className="whitespace-nowrap py-2.5 pr-2">
+                                    {status.seragam ? (
+                                      <Badge text={status.seragam} />
+                                    ) : (
+                                      <span className="text-xs font-semibold text-[var(--text)]">{status.teks}</span>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 text-right">
+                                    <ChevronDown size={18} aria-hidden className={`inline-block text-[var(--dim)] transition-transform ${terbuka ? "rotate-180" : ""}`} />
+                                  </td>
+                                </tr>
+                                {terbuka && (
+                                  <tr className="bg-[var(--surface2)]">
+                                    <td colSpan={9} className="px-3 py-3">
+                                      <table className="w-full text-left text-[13px]">
+                                        <thead>
+                                          <tr className="text-xs uppercase tracking-wide text-[var(--dim)]">
+                                            <th className="w-10 py-1 pr-2" aria-label="Pilih unit">
+                                              <span className="sr-only">Pilih unit</span>
+                                            </th>
+                                            <th className="py-1 pr-2">Kode</th>
+                                            <th className="py-1 pr-2">Kondisi</th>
+                                            <th className="py-1 pr-2">Status</th>
+                                            <th className="py-1 pr-2">Pengguna</th>
+                                            <th className="py-1 pr-2">Tgl Masuk</th>
+                                            <th className="py-1 pr-2 text-right">Harga Satuan</th>
+                                            <th className="py-1 text-right">Aksi</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[var(--border)]">
+                                          {g.units.map((a) => (
+                                            <tr key={a.id} className={`cursor-pointer hover:bg-[var(--surface)] ${terpilihPrint.includes(a.id) ? "bg-orange-50 dark:bg-orange-950/40" : ""}`} onClick={() => setDetail(a)}>
+                                              <td className="py-2 pr-2" onClick={(e) => e.stopPropagation()}>
+                                                <input
+                                                  type="checkbox"
+                                                  aria-label={`Pilih ${a.kode} untuk di-print atau dihapus`}
+                                                  checked={terpilihPrint.includes(a.id)}
+                                                  onChange={() => toggleTerpilih(a.id)}
+                                                  className="h-5 w-5 accent-[var(--accent)]"
+                                                />
+                                              </td>
+                                              <td className="whitespace-nowrap py-2 pr-2 font-mono text-xs font-bold text-[var(--accent)]">{a.kode}</td>
+                                              <td className="whitespace-nowrap py-2 pr-2"><Badge text={a.keterangan} /></td>
+                                              <td className="whitespace-nowrap py-2 pr-2"><Badge text={a.status} /></td>
+                                              <td className="py-2 pr-2 text-[var(--text)]">{a.pengguna ?? "—"}</td>
+                                              <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{tanggalID(a.tanggalMasuk)}</td>
+                                              <td className="whitespace-nowrap py-2 pr-2 text-right font-medium text-[var(--text)]">{rupiah(a.hargaBeli)}</td>
+                                              <td className="py-2">
+                                                <div className="flex justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                                  <button type="button" aria-label={`Lihat detail ${a.kode}`} title="Lihat detail" onClick={() => setDetail(a)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--navy)] dark:text-slate-200 ${btnOutline}`}><Search size={15} /></button>
+                                                  <button type="button" aria-label={`Edit aset ${a.kode}`} title="Edit aset" onClick={() => { setEditing(a); setView("tambah"); }} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-[var(--accent)] ${btnOutline}`}><Pencil size={15} /></button>
+                                                  <button type="button" aria-label={`Hapus aset ${a.kode}`} title="Hapus aset" onClick={() => setHapusTarget(a)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1.5 text-red-600 ${btnOutline}`}><Trash2 size={15} /></button>
+                                                </div>
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </td>
+                                  </tr>
+                                )}
+                              </Fragment>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
                     {/* Kartu mobile */}
                     <ul className="mt-4 space-y-2.5 md:hidden">
-                      {asetHalaman.map((a) => (
-                        <li key={a.id}>
-                          <div className={`flex items-center gap-2 rounded-xl border p-3 ${terpilihPrint.includes(a.id) ? "border-[var(--accent)] bg-orange-50 dark:bg-orange-950/40" : "border-[var(--border)] bg-[var(--surface2)]"}`}>
-                            <input
-                              type="checkbox"
-                              aria-label={`Pilih ${a.kode} untuk di-print atau dihapus`}
-                              checked={terpilihPrint.includes(a.id)}
-                              onChange={() => toggleTerpilih(a.id)}
-                              className="h-6 w-6 shrink-0 accent-[var(--accent)]"
-                            />
-                          <button
-                            onClick={() => setDetail(a)}
-                            aria-label={`Lihat detail ${a.nama} ${a.kode}`}
-                            className={`flex min-w-0 flex-1 items-center gap-3 text-left ${btnTeks}`}
-                          >
-                            {a.fotoUrl ? (
-                              <img src={a.fotoUrl} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
-                            ) : (
-                              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-[var(--navy)] text-white">
-                                <Boxes size={22} />
-                              </span>
+                      {grupHalaman.map((g) => {
+                        const w = g.units[0];
+                        const qty = g.units.length;
+                        const terbuka = grupUnitTerbuka.has(g.kunci);
+                        const totalHarga = g.units.reduce((s, u) => s + u.hargaBeli, 0);
+                        const kondisi = ringkasanNilai(g.units, (u) => u.keterangan);
+                        const semua = grupSemuaTerpilih(g);
+                        const sebagian = grupSebagianTerpilih(g);
+                        return (
+                          <li key={g.kunci}>
+                            <div className={`flex items-center gap-2 rounded-xl border p-3 ${semua || sebagian ? "border-[var(--accent)] bg-orange-50 dark:bg-orange-950/40" : "border-[var(--border)] bg-[var(--surface2)]"}`}>
+                              <input
+                                type="checkbox"
+                                aria-label={`Pilih grup ${w.nama} (${qty} unit) untuk di-print atau dihapus`}
+                                checked={semua}
+                                ref={(el) => { if (el) el.indeterminate = sebagian; }}
+                                onChange={() => toggleGrupTerpilih(g)}
+                                className="h-6 w-6 shrink-0 accent-[var(--accent)]"
+                              />
+                              <button
+                                onClick={() => toggleGrupUnit(g.kunci)}
+                                aria-expanded={terbuka}
+                                aria-label={`${terbuka ? "Tutup" : "Buka"} grup ${w.nama}, ${qty} unit`}
+                                className={`flex min-w-0 flex-1 items-center gap-3 text-left ${btnTeks}`}
+                              >
+                                {w.fotoUrl ? (
+                                  <img src={w.fotoUrl} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
+                                ) : (
+                                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-[var(--navy)] text-white">
+                                    <Boxes size={22} />
+                                  </span>
+                                )}
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate font-bold text-[var(--text)]">{w.nama}</span>
+                                  <span className="block truncate text-xs text-[var(--dim)]">
+                                    {w.jenis}{w.spesifikasi ? ` · ${w.spesifikasi}` : ""}
+                                  </span>
+                                  <span className="block truncate text-xs text-[var(--dim)]">
+                                    {w.divisi}{w.lokasi ? ` · ${w.lokasi}` : ""}{w.ruangan ? ` · ${w.ruangan}` : ""}
+                                  </span>
+                                  <span className="block text-xs font-bold text-[var(--text)]">
+                                    Total {rupiah(totalHarga)} · {rupiah(w.hargaBeli)}/unit
+                                  </span>
+                                </span>
+                                <span className="flex shrink-0 flex-col items-end gap-1">
+                                  <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-xs font-extrabold text-white">{qty} unit</span>
+                                  {kondisi.seragam ? (
+                                    <Badge text={kondisi.seragam} />
+                                  ) : (
+                                    <span className="max-w-24 text-right text-[11px] font-semibold leading-tight text-[var(--text)]">{kondisi.teks}</span>
+                                  )}
+                                </span>
+                                <ChevronDown size={18} aria-hidden className={`shrink-0 text-[var(--dim)] transition-transform ${terbuka ? "rotate-180" : ""}`} />
+                              </button>
+                            </div>
+                            {terbuka && (
+                              <ul className="mt-1.5 space-y-1.5 pl-9">
+                                {g.units.map((a) => (
+                                  <li key={a.id}>
+                                    <div className={`flex items-center gap-2 rounded-xl border p-2.5 ${terpilihPrint.includes(a.id) ? "border-[var(--accent)] bg-orange-50 dark:bg-orange-950/40" : "border-[var(--border)] bg-[var(--surface)]"}`}>
+                                      <input
+                                        type="checkbox"
+                                        aria-label={`Pilih ${a.kode} untuk di-print atau dihapus`}
+                                        checked={terpilihPrint.includes(a.id)}
+                                        onChange={() => toggleTerpilih(a.id)}
+                                        className="h-5 w-5 shrink-0 accent-[var(--accent)]"
+                                      />
+                                      <button
+                                        onClick={() => setDetail(a)}
+                                        aria-label={`Lihat detail ${a.nama} ${a.kode}`}
+                                        className={`min-w-0 flex-1 text-left ${btnTeks}`}
+                                      >
+                                        <span className="block font-mono text-xs font-bold text-[var(--accent)]">{a.kode}</span>
+                                        <span className="block truncate text-xs text-[var(--dim)]">
+                                          {a.pengguna ? `${a.pengguna} · ` : ""}{rupiah(a.hargaBeli)} · {tanggalID(a.tanggalMasuk)}
+                                        </span>
+                                      </button>
+                                      <Badge text={a.keterangan} />
+                                    </div>
+                                    <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                                      <button type="button" aria-label={`Lihat detail ${a.kode}`} onClick={() => setDetail(a)} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-[var(--text)] ${btnOutline}`}><Search size={14} /> Detail</button>
+                                      <button type="button" aria-label={`Edit aset ${a.kode}`} onClick={() => { setEditing(a); setView("tambah"); }} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-[var(--accent)] ${btnOutline}`}><Pencil size={14} /> Edit</button>
+                                      <button type="button" aria-label={`Hapus aset ${a.kode}`} onClick={() => setHapusTarget(a)} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-red-600 ${btnOutline}`}><Trash2 size={14} /> Hapus</button>
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
                             )}
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate font-bold text-[var(--text)]">{a.nama}</span>
-                              <span className="block font-mono text-xs font-bold text-[var(--accent)]">{a.kode}</span>
-                              {a.spesifikasi && (
-                                <span className="block truncate text-xs text-[var(--dim)]">{a.spesifikasi}</span>
-                              )}
-                              <span className="block truncate text-xs text-[var(--dim)]">
-                                {a.lokasi}{a.ruangan ? ` · ${a.ruangan}` : ""} · {rupiah(a.hargaBeli)}
-                              </span>
-                            </span>
-                            <Badge text={a.keterangan} />
-                          </button>
-                          </div>
-                          <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-                            <button type="button" aria-label={`Lihat detail ${a.kode}`} onClick={() => setDetail(a)} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-[var(--text)] ${btnOutline}`}><Search size={14} /> Detail</button>
-                            <button type="button" aria-label={`Edit aset ${a.kode}`} onClick={() => { setEditing(a); setView("tambah"); }} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-[var(--accent)] ${btnOutline}`}><Pencil size={14} /> Edit</button>
-                            <button type="button" aria-label={`Hapus aset ${a.kode}`} onClick={() => setHapusTarget(a)} className={`flex items-center justify-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 text-xs font-bold text-red-600 ${btnOutline}`}><Trash2 size={14} /> Hapus</button>
-                          </div>
-                        </li>
-                      ))}
+                          </li>
+                        );
+                      })}
                     </ul>
 
-                    {/* Pagination: 10 aset per halaman, tabel desktop +
-                        kartu HP menampilkan halaman yang sama. Bar selalu
-                        tampil (walau 1 halaman, tombol prev/next disabled)
-                        supaya user bisa melihatnya. */}
-                    <div className="mt-4 flex flex-col gap-3 border-t border-[var(--border)] pt-4 sm:flex-row sm:items-center sm:justify-between">
-                      <p className="text-sm font-semibold text-[var(--dim)]" role="status">
-                        Menampilkan {tampilDari}–{tampilSampai} dari {terurut.length} aset · Halaman {halamanAktif} dari {totalHalaman}
-                      </p>
-                      <nav aria-label="Pagination daftar aset" className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setHalaman((h) => Math.max(1, h - 1))}
-                          disabled={halamanAktif <= 1}
-                          aria-label="Halaman sebelumnya"
-                          className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}
-                        >
-                          ‹ Sebelumnya
-                        </button>
-                        {nomorHalaman(halamanAktif, totalHalaman).map((n, i) =>
-                          n === "…" ? (
-                            <span key={`elipsis-${i}`} className="px-1 text-sm font-bold text-[var(--dim)]">…</span>
-                          ) : (
-                            <button
-                              key={n}
-                              type="button"
-                              onClick={() => setHalaman(n)}
-                              aria-label={`Halaman ${n}`}
-                              aria-current={halamanAktif === n ? "page" : undefined}
-                              className={`min-w-9 rounded-lg px-3 py-2 text-sm font-bold ${halamanAktif === n ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"} ${btnAksi}`}
-                            >
-                              {n}
-                            </button>
-                          ),
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setHalaman((h) => Math.min(totalHalaman, h + 1))}
-                          disabled={halamanAktif >= totalHalaman}
-                          aria-label="Halaman berikutnya"
-                          className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}
-                        >
-                          Berikutnya ›
-                        </button>
-                      </nav>
-                    </div>
+                    {/* Pagination: tabel desktop + kartu HP menampilkan
+                        halaman yang sama. Bar selalu tampil (walau 1
+                        halaman, tombol prev/next disabled) supaya user
+                        bisa melihatnya. Jumlah baris = GRUP. */}
+                    <BarPaginasi
+                      ringkasan={
+                        <>
+                          Menampilkan {tampilDari}–{tampilSampai} dari {grup.length} grup ({terurut.length} unit) · Halaman {halamanAktif} dari {totalHalaman}
+                        </>
+                      }
+                      label="daftar aset"
+                      halamanAktif={halamanAktif}
+                      totalHalaman={totalHalaman}
+                      perHalaman={perHalamanAset}
+                      onHalaman={setHalaman}
+                      onPerHalaman={(n) => { setPerHalamanAset(n); setHalaman(1); }}
+                    />
                   </>
                 )}
               </div>
@@ -3967,7 +5555,13 @@ export function App() {
             <DashboardKendaraanView kendaraan={data.data.kendaraan} onGo={go} notify={setNotice} />
           )}
           {data.data && view === "kendaraan" && (
-            <KendaraanView kendaraan={data.data.kendaraan} onGo={go} notify={setNotice} />
+            <KendaraanView kendaraan={data.data.kendaraan} servis={data.data.servis} onGo={go} onKartuService={bukaKartuService} notify={setNotice} />
+          )}
+          {data.data && view === "monitoring-service" && (
+            <MonitoringServiceView kendaraan={data.data.kendaraan} servis={data.data.servis} onKartuService={bukaKartuService} />
+          )}
+          {data.data && view === "kartu-service" && kartuPlat && (
+            <KartuServiceView plat={kartuPlat} kendaraan={data.data.kendaraan} servis={data.data.servis} onKembali={() => go("monitoring-service")} notify={setNotice} />
           )}
           {data.data && view === "master" && <MasterView masters={masters} notify={setNotice} />}
         </main>
@@ -3998,6 +5592,53 @@ export function App() {
           </div>
         </nav>
       </div>
+
+      {/* Drawer menu HP: menu grup yang sama dengan sidebar desktop
+          (collapsible), supaya Monitoring Service & Dashboard Kendaraan
+          juga bisa dibuka dari HP. */}
+      {drawerTerbuka && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu utama">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setDrawerTerbuka(false)} />
+          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[var(--navy)] text-white shadow-2xl">
+            <div className="flex items-center justify-between gap-2 px-5 py-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <LogoPtr className="h-10 w-10 shrink-0" />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-extrabold leading-tight">Sistem Manajemen GA</p>
+                  <p className="truncate text-xs text-slate-300">PT Pintu Tiga Raharja</p>
+                </div>
+              </div>
+              <button
+                aria-label="Tutup menu"
+                onClick={() => setDrawerTerbuka(false)}
+                className={`shrink-0 rounded-lg border border-white/20 p-2 ${btnOutline}`}
+              >
+                <X size={17} />
+              </button>
+            </div>
+            <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu utama">
+              <MenuGrup nav={nav} view={view} go={go} grupTerbuka={grupTerbuka} toggleGrup={toggleGrup} onNavigasi={() => setDrawerTerbuka(false)} />
+            </nav>
+            <div className="border-t border-white/10 px-6 py-4">
+              <div className="flex items-center gap-2.5">
+                <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-extrabold text-white">
+                  {user.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("")}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold">Halo, {user}</p>
+                  <p className="text-xs text-slate-300">Pengguna terdaftar</p>
+                </div>
+              </div>
+              <button
+                onClick={keluar}
+                className={`mt-1 flex items-center gap-2 text-sm font-semibold text-slate-300 ${btnTeks}`}
+              >
+                <LogOut size={15} /> Keluar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {hapusTarget && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus ${hapusTarget.kode}`}>

@@ -11,14 +11,14 @@
 --
 -- CATATAN KODE: impor artifact memakai kode PTRFFI + 8 digit ACAK, jadi
 -- kode persisnya tidak bisa disalin. Seed ini memakai urutan
--- deterministik PTRFFI10000001.. (format sama: PTR + kode lokasi FFI
+-- deterministik PTRFFI10000001.. (format sama: PTR + kode divisi FFI
 -- + 8 digit), diurutkan mengikuti urutan baris file Excel.
 --
 -- Data sandbox/demo (app.db artifact) TIDAK ikut di sini — hanya data FFI.
 
 -- ---------- 1. Data master FFI ----------
 insert into public.master_items (category, name, code, extra, harga) values
-  ('lokasi', 'FFI HORECA - KOPO', 'FFI', null, null),
+  ('divisi', 'FFI HORECA - KOPO', 'FFI', null, null),
   ('jenis', 'Office equipment', null, null, null),
   ('jenis', 'Warehouse Equipment', null, null, null),
   ('ruangan', 'Ruang Admin', null, null, null),
@@ -47,7 +47,7 @@ insert into public.master_items (category, name, code, extra, harga) values
 on conflict (category, name) do nothing;
 
 -- ---------- 2. Aset equipment FFI: 283 unit ----------
-insert into public.assets (kode, grup, jenis, nama, spesifikasi, lokasi, sub_lokasi, ruangan, pengguna, harga_beli, harga_pasar, tanggal_masuk, tahun_perolehan, keterangan, status, catatan, foto_key) values
+insert into public.assets (kode, grup, jenis, nama, spesifikasi, divisi, lokasi, ruangan, pengguna, harga_beli, harga_pasar, tanggal_masuk, tahun_perolehan, keterangan, status, catatan, foto_key) values
   ('PTRFFI10000001', 'FFI HORECA', 'Office equipment', 'Monitor', 'SPC SM-19', 'FFI HORECA - KOPO', null, 'Ruang Admin', 'Gina, Rizal', 525000, null, '2026-07-18', 2026, 'BAIK', 'DI LOKASI', 'Migrasi FFI HORECA - KOPO', null),
   ('PTRFFI10000002', 'FFI HORECA', 'Office equipment', 'Monitor', 'SPC SM-19', 'FFI HORECA - KOPO', null, 'Ruang Admin', 'Gina, Rizal', 525000, null, '2026-07-18', 2026, 'BAIK', 'DI LOKASI', 'Migrasi FFI HORECA - KOPO', null),
   ('PTRFFI10000003', 'FFI HORECA', 'Office equipment', 'Keyboard set Mouse', 'Logitech MK-120', 'FFI HORECA - KOPO', null, 'Ruang Admin', 'Gina, Rizal', 170000, null, '2026-07-18', 2026, 'BAIK', 'DI LOKASI', 'Migrasi FFI HORECA - KOPO', null),

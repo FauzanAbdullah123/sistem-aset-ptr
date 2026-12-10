@@ -129,10 +129,10 @@ const html = `<!doctype html>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="Sistem Aset PT Pintu Tiga Raharja" />
+    <meta name="description" content="Sistem Manajemen GA — PT Pintu Tiga Raharja" />
     <link rel="icon" type="${favicon.mime}" href="/${favicon.nama}" />
     <link rel="apple-touch-icon" href="/${favicon.nama}" />
-    <title>Sistem Aset PT Pintu Tiga Raharja</title>
+    <title>Sistem Manajemen GA | PT Pintu Tiga Raharja</title>
     <link rel="stylesheet" href="/assets/${cssName}" />
     <script type="module" src="/assets/${jsName}"></script>
   </head>

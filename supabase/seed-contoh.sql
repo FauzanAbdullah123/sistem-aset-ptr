@@ -2,11 +2,11 @@
 -- yang sudah berisi data asli). Isinya sama dengan aksi loadContoh di
 -- aplikasi: 8 aset, catatan "Data contoh demo" supaya bisa dihapus
 -- sekaligus dari aplikasi. Kode aset contoh dibuat tetap di sini;
--- formatnya sama dengan format aplikasi (PTR + kode lokasi + 8 digit).
+-- formatnya sama dengan format aplikasi (PTR + kode divisi + 8 digit).
 -- Jalankan seed-master.sql terlebih dahulu.
 
 insert into public.assets
-  (kode, grup, jenis, nama, lokasi, sub_lokasi, ruangan, pengguna,
+  (kode, grup, jenis, nama, divisi, lokasi, ruangan, pengguna,
    harga_beli, harga_pasar, tanggal_masuk, keterangan, status, catatan)
 values
   ('PTRKPS10000001', 'General Affair', 'Furniture', 'Meja Kerja', 'Kantor Pusat', 'Lantai 1', 'Office', null, 450000, null, current_date, 'BAIK', 'DI LOKASI', 'Data contoh demo'),

@@ -46,7 +46,7 @@ export function buatPdfLabel(
   tambah(jpeg);
   tambahTeks("\nendstream\nendobj\n");
   objek(5, `<< /Length ${isi.length} >>\nstream\n${isi}\nendstream`);
-  objek(6, `<< /Title (${judulAman}) /Producer (Sistem Aset PT Pintu Tiga Raharja) >>`);
+  objek(6, `<< /Title (${judulAman}) /Producer (Sistem Manajemen GA — PT Pintu Tiga Raharja) >>`);
 
   const mulaiXref = panjang;
   let xref = "xref\n0 7\n0000000000 65535 f \n";
@@ -130,7 +130,7 @@ export function buatPdfLabelBanyak(
     tambahTeks("\nendstream\nendobj\n");
     objek(isiObjek, `<< /Length ${isi.length} >>\nstream\n${isi}\nendstream`);
   });
-  objek(infoObjek, `<< /Title (${judulAman}) /Producer (Sistem Aset PT Pintu Tiga Raharja) >>`);
+  objek(infoObjek, `<< /Title (${judulAman}) /Producer (Sistem Manajemen GA — PT Pintu Tiga Raharja) >>`);
 
   const mulaiXref = panjang;
   let xref = `xref\n0 ${totalObjek + 1}\n0000000000 65535 f \n`;

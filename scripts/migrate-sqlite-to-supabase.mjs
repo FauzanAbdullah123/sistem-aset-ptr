@@ -98,7 +98,7 @@ if (tabelAda("assets")) {
   for (const r of rows) {
     if (r.foto_key) jumlahFoto++;
     lines.push(
-      `insert into public.assets (id, kode, grup, jenis, nama, lokasi, sub_lokasi, ruangan, pengguna, harga_beli, harga_pasar, tanggal_masuk, keterangan, status, catatan, foto_key, harga_jual, tanggal_jual, pembeli, created_at, updated_at) overriding system value values (${r.id}, ${lit(r.kode)}, ${lit(r.grup)}, ${lit(r.jenis)}, ${lit(r.nama)}, ${lit(r.lokasi)}, ${lit(r.sub_lokasi)}, ${lit(r.ruangan)}, ${lit(r.pengguna)}, ${lit(r.harga_beli)}, ${lit(r.harga_pasar)}, ${lit(r.tanggal_masuk)}, ${lit(r.keterangan)}, ${lit(r.status)}, ${lit(r.catatan)}, null, ${lit(r.harga_jual ?? null)}, ${lit(r.tanggal_jual ?? null)}, ${lit(r.pembeli ?? null)}, ${ts(r.created_at)}, ${ts(r.updated_at)}) on conflict do nothing;`,
+      `insert into public.assets (id, kode, grup, jenis, nama, divisi, lokasi, ruangan, pengguna, harga_beli, harga_pasar, tanggal_masuk, keterangan, status, catatan, foto_key, harga_jual, tanggal_jual, pembeli, created_at, updated_at) overriding system value values (${r.id}, ${lit(r.kode)}, ${lit(r.grup)}, ${lit(r.jenis)}, ${lit(r.nama)}, ${lit(r.lokasi)}, ${lit(r.sub_lokasi)}, ${lit(r.ruangan)}, ${lit(r.pengguna)}, ${lit(r.harga_beli)}, ${lit(r.harga_pasar)}, ${lit(r.tanggal_masuk)}, ${lit(r.keterangan)}, ${lit(r.status)}, ${lit(r.catatan)}, null, ${lit(r.harga_jual ?? null)}, ${lit(r.tanggal_jual ?? null)}, ${lit(r.pembeli ?? null)}, ${ts(r.created_at)}, ${ts(r.updated_at)}) on conflict do nothing;`,
     );
   }
   ringkasan.push(`assets: ${rows.length}`);

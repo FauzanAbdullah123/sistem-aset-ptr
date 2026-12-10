@@ -1,4 +1,4 @@
-# Deploy Sistem Aset PT Pintu Tiga Raharja — Netlify + Supabase (Gratis)
+# Deploy Sistem Manajemen GA — PT Pintu Tiga Raharja (Netlify + Supabase, Gratis)
 
 Paket deploy sudah disiapkan di repo ini:
 
@@ -253,7 +253,7 @@ berurutan:
    `DATA_ASSET_DAN_KENDARAAN_FFI_HORECA-KOPO.xlsx`. Idempoten (aman
    dijalankan 2x; `ON CONFLICT DO NOTHING`). Kode di seed memakai urutan
    deterministik PTRFFI10000001.. karena impor artifact memakai 8 digit
-   acak — formatnya sama (PTR + kode lokasi FFI + 8 digit), datanya sama
+   acak — formatnya sama (PTR + kode divisi FFI + 8 digit), datanya sama
    persis dengan impor artifact.
 
 Setelah SQL jalan, push kode ke `main` — Vercel auto-deploy ke
