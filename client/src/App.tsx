@@ -2908,7 +2908,7 @@ function DashboardKendaraanView({
               </button>
             </div>
             <ul className="mt-3 space-y-2">
-              {kendaraan.map((k) => (
+              {kendaraan.slice(0, 10).map((k) => (
                 <li key={k.id}>
                   <button
                     type="button"
@@ -2927,6 +2927,11 @@ function DashboardKendaraanView({
                 </li>
               ))}
             </ul>
+            {kendaraan.length > 10 && (
+              <p className="mt-3 text-xs text-[var(--dim)]">
+                Menampilkan 10 dari {kendaraan.length} kendaraan
+              </p>
+            )}
           </section>
         </div>
       )}
