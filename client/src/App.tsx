@@ -4340,22 +4340,40 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
     onError: (e) => setError(e instanceof Error ? e.message : "Gagal menambah data master"),
   });
   const update = useMutation({
-    mutationFn: () =>
-      api.updateMaster({
+    mutationFn: async () => {
+      const hasil = await api.updateMaster({
         token: sesiToken(),
         id: editing?.id ?? 0,
         name: name.trim(),
         code: tab === "divisi" && code.trim() ? code.trim() : undefined,
         extra: tab === "nama_aset" && extra ? extra : undefined,
         harga: tab === "nama_aset" && harga !== "" ? Number(harga) : null,
-      }),
-    onSuccess: () => {
+      });
+      return hasil as { ok: boolean; cascade?: Record<string, number> };
+    },
+    onSuccess: (hasil) => {
       invalidate();
-      notify("Data master diperbarui");
+      const labelCascade: Record<string, string> = {
+        assets: "aset",
+        master_items: "standar nama aset",
+        kendaraan: "kendaraan",
+        servis_kendaraan: "data servis",
+      };
+      const ikut = Object.entries(hasil.cascade ?? {})
+        .filter(([, jumlah]) => jumlah > 0)
+        .map(([tabel, jumlah]) => `${jumlah} ${labelCascade[tabel] ?? tabel}`);
+      notify(ikut.length
+        ? `Data master diperbarui (${ikut.join(", ")} ikut berubah)`
+        : "Data master diperbarui");
       setEditing(null); setName(""); setCode(""); setHarga("");
       setTambahTerbuka(false);
     },
-    onError: (e) => setError(e instanceof Error ? e.message : "Gagal mengubah data master"),
+    onError: (e) => {
+      /* Cascade bisa berhenti di tengah: refresh supaya daftar tidak
+         menampilkan data lama, error server menjelaskan sisanya. */
+      invalidate();
+      setError(e instanceof Error ? e.message : "Gagal mengubah data master");
+    },
   });
   const del = useMutation({
     mutationFn: (id: number) => api.deleteMaster({ token: sesiToken(), id }),

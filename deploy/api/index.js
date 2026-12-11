@@ -952,6 +952,53 @@ async function ensureMaster() {
   }
 }
 
+/* Cascade edit Data Master (Zan, 11 Des 2026 15:34–15:38 WIB): nilai
+   master yang dipakai data sekarang ikut berubah, termasuk harga beli
+   bawaan nama aset. Snapshot riwayat stok (nama/harga transaksi,
+   permintaan, item pengadaan) sengaja TIDAK ditulis ulang.
+   Pencocokan nilai lama persis sesudah trim + tidak peka huruf, bukan
+   substring. ID dicari dulu lalu di-PATCH per potongan supaya hitungan
+   baris yang berubah persis dan pola wildcard nama tidak ikut cocok. */
+const kunciCascadeMaster = (nilai) => String(nilai ?? "").trim().toLowerCase();
+
+async function cascadeMasterPatch(tabel, kolomCocok, nilaiLama, patch, filter = "") {
+  const rows = [];
+  for (let offset = 0; ; offset += 1000) {
+    const halaman = await db(
+      `${tabel}?select=id,${kolomCocok}${filter}&order=id.asc&limit=1000&offset=${offset}`,
+    );
+    rows.push(...(halaman || []));
+    if (!halaman || halaman.length < 1000) break;
+  }
+  const ids = rows
+    .filter((r) => kunciCascadeMaster(r[kolomCocok]) === kunciCascadeMaster(nilaiLama))
+    .map((r) => r.id);
+  let jumlah = 0;
+  for (let i = 0; i < ids.length; i += 200) {
+    const potongan = ids.slice(i, i + 200);
+    const updated = await db(`${tabel}?id=in.(${potongan.join(",")})&select=id`, {
+      method: "PATCH",
+      body: patch,
+      headers: { prefer: "return=representation" },
+    });
+    jumlah += Array.isArray(updated) ? updated.length : potongan.length;
+  }
+  return jumlah;
+}
+
+function ringkasCascadeMaster(cascade) {
+  const label = {
+    assets: "aset",
+    master_items: "standar nama aset",
+    kendaraan: "kendaraan",
+    servis_kendaraan: "data servis",
+  };
+  const bagian = Object.entries(cascade)
+    .filter(([, jumlah]) => jumlah > 0)
+    .map(([tabel, jumlah]) => `${jumlah} ${label[tabel] || tabel}`);
+  return bagian.length ? bagian.join(", ") : "belum ada data lain";
+}
+
 async function generateKode(divisi) {
   const rows = await db("master_items?category=eq.divisi&select=name,code");
   const found = (rows || []).find((r) => r.name === divisi);
@@ -1980,17 +2027,113 @@ const actions = {
 
   async updateMaster(ctx, args) {
     await requireAdmin(ctx.event);
-    await db(`master_items?id=eq.${args.id}`, {
-      method: "PATCH",
-      body: {
-        name: args.name,
-        code: args.code ? args.code.toUpperCase() : null,
-        extra: args.extra || null,
-        harga: args.harga ?? null,
-      },
-      headers: { prefer: "return=minimal" },
-    });
-    return { result: { ok: true } };
+    const lamaRows = await db(`master_items?id=eq.${args.id}&select=*&limit=1`);
+    const lama = lamaRows?.[0];
+    if (!lama) throw new UserError("Data master tidak ditemukan", 404);
+
+    const namaBaru = args.name;
+    const extraBaru = args.extra || null;
+    const hargaBaru = args.harga ?? null;
+    const namaBerubah = String(lama.name ?? "").trim() !== namaBaru;
+
+    /* Tolak duplikat sebelum data mana pun disentuh, supaya kegagalan
+       tidak meninggalkan cascade setengah jalan. */
+    const seKategori = await db(
+      `master_items?category=eq.${q(lama.category)}&select=id,name`,
+    );
+    if ((seKategori || []).some(
+      (r) => r.id !== lama.id && kunciCascadeMaster(r.name) === kunciCascadeMaster(namaBaru),
+    )) {
+      throw new UserError(`"${namaBaru}" sudah ada di data master`);
+    }
+
+    /* Daftar cascade [tabel, jalankan]. Divisi di sini hanya sisi
+       aset/kendaraan; divisi stok (permintaan/users/transaksi) adalah
+       daftar lain dan sengaja tidak disentuh walau namanya tumpang
+       tindih, mis. FFI. */
+    const cascade = {};
+    const pekerjaan = [];
+    const tambahPekerjaan = (tabel, jalankan) => {
+      cascade[tabel] = 0;
+      pekerjaan.push([tabel, jalankan]);
+    };
+
+    if (lama.category === "jenis" && namaBerubah) {
+      tambahPekerjaan("assets", () =>
+        cascadeMasterPatch("assets", "jenis", lama.name, { jenis: namaBaru }));
+      tambahPekerjaan("master_items", () =>
+        cascadeMasterPatch(
+          "master_items", "extra", lama.name, { extra: namaBaru },
+          "&category=eq.nama_aset",
+        ));
+    } else if (lama.category === "nama_aset") {
+      const patchAset = {};
+      if (namaBerubah) patchAset.nama = namaBaru;
+      /* Extra/harga dikosongkan hanya menghapus standar master;
+         jenis/harga aset yang sudah ada dibiarkan, tidak di-null-kan. */
+      if (extraBaru && String(lama.extra ?? "").trim() !== extraBaru) {
+        patchAset.jenis = extraBaru;
+      }
+      if (hargaBaru != null && Number(lama.harga ?? NaN) !== hargaBaru) {
+        patchAset.harga_beli = hargaBaru;
+      }
+      tambahPekerjaan("assets", async () =>
+        Object.keys(patchAset).length
+          ? cascadeMasterPatch("assets", "nama", lama.name, patchAset)
+          : 0);
+    } else if (lama.category === "divisi" && namaBerubah) {
+      tambahPekerjaan("assets", () =>
+        cascadeMasterPatch("assets", "divisi", lama.name, { divisi: namaBaru }));
+      tambahPekerjaan("kendaraan", () =>
+        cascadeMasterPatch("kendaraan", "divisi", lama.name, { divisi: namaBaru }));
+      tambahPekerjaan("servis_kendaraan", () =>
+        cascadeMasterPatch(
+          "servis_kendaraan", "divisi", lama.name, { divisi: namaBaru },
+        ));
+    } else if (["lokasi", "ruangan", "pengguna"].includes(lama.category) && namaBerubah) {
+      tambahPekerjaan("assets", () =>
+        cascadeMasterPatch("assets", lama.category, lama.name, {
+          [lama.category]: namaBaru,
+        }));
+    }
+
+    /* Cascade dulu, master terakhir: bila berhenti di tengah, master
+       masih bernilai lama sehingga edit yang sama bisa diulangi untuk
+       menyelesaikan sisa baris. Kegagalan selalu dilempar sebagai
+       error berisi ringkasan yang sudah berubah, bukan sukses diam. */
+    for (const [tabel, jalankan] of pekerjaan) {
+      try {
+        cascade[tabel] = await jalankan();
+      } catch {
+        throw new UserError(
+          `Cascade edit master ke ${tabel} gagal; data master belum diperbarui. ` +
+          `Yang sudah ikut berubah: ${ringkasCascadeMaster(cascade)}. ` +
+          "Ulangi edit yang sama untuk menyelesaikan sisanya.",
+          500,
+        );
+      }
+    }
+
+    try {
+      await db(`master_items?id=eq.${args.id}`, {
+        method: "PATCH",
+        body: {
+          name: namaBaru,
+          code: args.code ? args.code.toUpperCase() : null,
+          extra: extraBaru,
+          harga: hargaBaru,
+        },
+        headers: { prefer: "return=minimal" },
+      });
+    } catch {
+      throw new UserError(
+        "Data yang memakai master sudah ikut berubah " +
+        `(${ringkasCascadeMaster(cascade)}), tetapi data master gagal diperbarui. ` +
+        "Ulangi edit yang sama.",
+        500,
+      );
+    }
+    return { result: { ok: true, cascade } };
   },
 
   async deleteMaster(ctx, args) {
@@ -2015,6 +2158,8 @@ const actions = {
 
   async updateStokGudang(ctx, args) {
     await requireAdmin(ctx.event);
+    /* Transaksi menunjuk gudang lewat gudang_id, bukan nama/kode,
+       jadi rename gudang otomatis tampil mengikuti master. */
     const dup = await db(`stok_gudang?kode=eq.${q(args.kode)}&select=id`);
     if ((dup || []).some((d) => d.id !== args.id)) {
       throw new UserError(`Kode gudang ${args.kode} sudah terdaftar`);
@@ -2054,7 +2199,12 @@ const actions = {
     await requireAdmin(ctx.event);
     /* Jenis + kode DIKUNCI setelah dibuat (Zan, 11 Des 2026): edit hanya
        boleh mengubah nama/satuan/harga/stok/keterangan. Kode/jenis kiriman
-       client diabaikan. Duplikat nama (case-insensitive) tetap ditolak. */
+       client diabaikan. Duplikat nama (case-insensitive) tetap ditolak.
+       Rename TIDAK menulis ulang snapshot nama_barang di transaksi,
+       permintaan, dan item pengadaan (riwayat dibiarkan apa adanya,
+       Zan 11 Des 2026); katalog/picker membaca stok_barang langsung,
+       dan nilai stok dihitung sisa x harga_satuan master saat tampil,
+       jadi harga baru langsung memengaruhi nilai stok sekarang. */
     const dupNama = await db(`stok_barang?nama_barang=ilike.${q(args.namaBarang)}&select=id`);
     if ((dupNama || []).some((d) => d.id !== args.id)) {
       throw new UserError(`Nama barang ${args.namaBarang} sudah terdaftar`);
