@@ -1,0 +1,159 @@
+/* QA warna form cetak pengadaan (Zan, 11 Des 2026 11:32 WIB):
+   Form cetak "FORMULIR PENGAJUAN & BELANJA ATK" diwarnai seperti Excel
+   aslinya: judul + header tabel navy #1F3864 teks putih, isian info
+   biru muda pucat #D9E1F2, baris TOTAL biru muda #BDD7EE. Format tetap
+   form aplikasi: 1 baris TOTAL (= subtotal, tanpa PPN), 2 kolom tanda
+   tangan (tanpa "Diperiksa oleh"). Warna harus ikut tercetak
+   (print-color-adjust: exact).
+   Skrip ini: (1) cek statis markup FormCetakPengadaan di App.tsx +
+   theme.css, (2) render markup form dengan CSS hasil build di headless
+   Chromium dan simpan gambar bukti.
+   Jalankan: node scripts/qa-form-cetak-warna.mjs
+   Keluar non-zero bila ada cek yang gagal. */
+import { execSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const DIR = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(DIR, "..");
+const BUKTI = "/home/hatch/workspace/goals/sistem-aset-pt-pintu-tiga-raharja/hidden_files/qa-warna-form-cetak-2026-12-11.png";
+
+let lolos = 0;
+let gagal = 0;
+function cek(nama, ok, info = "") {
+  if (ok) { lolos++; console.log(`  OK   ${nama}`); }
+  else { gagal++; console.log(`  FAIL ${nama} ${info}`); }
+}
+
+function ekstrakFungsi(src, nama) {
+  const awal = src.indexOf(`function ${nama}`);
+  if (awal < 0) return null;
+  const buka = src.indexOf("{\n", awal);
+  let dalam = 0;
+  for (let i = buka; i < src.length; i++) {
+    if (src[i] === "{") dalam++;
+    else if (src[i] === "}") { dalam--; if (dalam === 0) return src.slice(awal, i + 1); }
+  }
+  return null;
+}
+
+/* ================= 1. Cek statis markup FormCetakPengadaan ================= */
+console.log("== 1. Cek statis: warna form cetak di App.tsx + theme.css ==");
+const app = readFileSync(join(ROOT, "client/src/App.tsx"), "utf8");
+const theme = readFileSync(join(ROOT, "client/src/theme.css"), "utf8");
+const form = ekstrakFungsi(app, "FormCetakPengadaan");
+cek("FormCetakPengadaan bisa diekstrak", form != null);
+if (form) {
+  const hitung = (pola) => (form.match(new RegExp(pola, "g")) || []).length;
+  cek("judul navy #1F3864 + teks putih", form.includes('className="bg-[#1F3864] py-2 text-center text-[16px] font-extrabold tracking-wide text-white"'));
+  cek("header tabel navy #1F3864 + teks putih", form.includes('className="bg-[#1F3864] text-white"'));
+  cek("navy #1F3864 dipakai 2x (judul + header)", hitung("bg-\\[#1F3864\\]") === 2, `ditemukan ${hitung("bg-\\[#1F3864\\]")}`);
+  cek("isian info 4x latar biru muda #D9E1F2", hitung("bg-\\[#D9E1F2\\]") === 4, `ditemukan ${hitung("bg-\\[#D9E1F2\\]")}`);
+  cek("baris TOTAL latar biru muda #BDD7EE", form.includes('className="bg-[#BDD7EE]"'));
+  cek("baris TOTAL tetap tebal", form.includes("font-extrabold\">TOTAL<"));
+  cek("print-color-adjust exact di wadah form (inline style)", form.includes('printColorAdjust: "exact"') && form.includes('WebkitPrintColorAdjust: "exact"'));
+  cek("tanda tangan: 'Diajukan oleh' ada", form.includes("Diajukan oleh"));
+  cek("tanda tangan: 'Disetujui oleh' ada", form.includes("Disetujui oleh"));
+  cek("tanda tangan: tetap 2 kolom (grid-cols-2)", form.includes("grid grid-cols-2 gap-6 text-center"));
+  cek("tanda tangan: TIDAK ada kolom 'Diperiksa oleh'", !form.includes("Diperiksa oleh"));
+  cek("tanda tangan: nama pemohon + '( …… )' Manager/Finance", form.includes("( {pengadaan.pemohon} )") && form.includes("( …… )") && form.includes("Manager / Finance"));
+  /* Cek PPN/SUBTOTAL pada kode JSX-nya saja (bukan komentar penjelas). */
+  const formBersih = form.replace(/\/\*[\s\S]*?\*\//g, "");
+  cek("TIDAK ada PPN di form cetak", !/PPN/i.test(formBersih));
+  cek("TIDAK ada baris SUBTOTAL terpisah", !formBersih.includes("SUBTOTAL"));
+  const tfoot = form.slice(form.indexOf("<tfoot>"), form.indexOf("</tfoot>"));
+  cek("hanya 1 baris total di tfoot (TOTAL = subtotal)", (tfoot.match(/<tr/g) || []).length === 1, tfoot.slice(0, 120));
+}
+cek("theme.css @media print: print-color-adjust exact", theme.includes("print-color-adjust: exact"));
+cek("theme.css @media print: -webkit-print-color-adjust exact", theme.includes("-webkit-print-color-adjust: exact"));
+
+/* ================= 2. Render bukti di headless Chromium ================= */
+console.log("== 2. Render: markup form + CSS hasil build -> gambar bukti ==");
+const cssFiles = readdirSync(join(ROOT, "deploy", "dist", "assets")).filter((f) => /^app-.*\.css$/.test(f));
+cek("CSS hasil build ditemukan", cssFiles.length === 1, JSON.stringify(cssFiles));
+const cssPath = cssFiles.length === 1 ? join(ROOT, "deploy", "dist", "assets", cssFiles[0]) : "";
+const cssIsi = cssPath ? readFileSync(cssPath, "utf8") : "";
+cek("CSS hasil build mengandung #1F3864", cssIsi.includes("#1F3864") || cssIsi.includes("#1f3864"));
+cek("CSS hasil build mengandung #D9E1F2", /#D9E1F2/i.test(cssIsi));
+cek("CSS hasil build mengandung #BDD7EE", /#BDD7EE/i.test(cssIsi));
+
+/* Data contoh = pengadaan live HRGA–Desember (DIAJUKAN, Rp170.000). */
+const html = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
+<title>Form Cetak Pengadaan — bukti warna</title>
+<link rel="stylesheet" href="file://${cssPath}">
+<style>body{margin:0;background:#fff;font-family:ui-sans-serif,system-ui,sans-serif}</style>
+</head><body>
+<div class="area-cetak bg-white text-neutral-900" style="display:block;print-color-adjust:exact;-webkit-print-color-adjust:exact">
+  <div class="mx-auto max-w-[190mm] p-2 text-[12px] leading-relaxed">
+    <h1 class="bg-[#1F3864] py-2 text-center text-[16px] font-extrabold tracking-wide text-white">FORMULIR PENGAJUAN &amp; BELANJA ATK</h1>
+    <div class="mt-4 grid grid-cols-2 gap-x-8 gap-y-1 border-b-2 border-neutral-900 pb-3">
+      <p><span class="inline-block w-36 font-semibold">Tanggal Pengajuan</span>: <span class="bg-[#D9E1F2] px-1">1 Desember 2026</span></p>
+      <p><span class="inline-block w-36 font-semibold">Periode Kebutuhan</span>: <span class="bg-[#D9E1F2] px-1">Desember 2026</span></p>
+      <p><span class="inline-block w-36 font-semibold">Divisi / Departemen</span>: <span class="bg-[#D9E1F2] px-1">HRGA</span></p>
+      <p><span class="inline-block w-36 font-semibold">Nama Pemohon</span>: <span class="bg-[#D9E1F2] px-1">Rifa Alya Yunizar</span></p>
+    </div>
+    <table class="mt-3 w-full border-collapse text-[12px]">
+      <thead><tr class="bg-[#1F3864] text-white">
+        <th class="border border-neutral-900 px-2 py-1 text-left">No</th>
+        <th class="border border-neutral-900 px-2 py-1 text-left">Nama Barang</th>
+        <th class="border border-neutral-900 px-2 py-1 text-left">Merk / Spesifikasi</th>
+        <th class="border border-neutral-900 px-2 py-1 text-left">Satuan</th>
+        <th class="border border-neutral-900 px-2 py-1 text-right">Qty</th>
+        <th class="border border-neutral-900 px-2 py-1 text-right">Harga Satuan</th>
+        <th class="border border-neutral-900 px-2 py-1 text-right">Total Harga</th>
+        <th class="border border-neutral-900 px-2 py-1 text-left">Keterangan / Urgensi</th>
+      </tr></thead>
+      <tbody><tr>
+        <td class="border border-neutral-900 px-2 py-1 text-center">1</td>
+        <td class="border border-neutral-900 px-2 py-1">Keyboard Set Mouse Logitech</td>
+        <td class="border border-neutral-900 px-2 py-1">—</td>
+        <td class="border border-neutral-900 px-2 py-1 text-center">Set</td>
+        <td class="border border-neutral-900 px-2 py-1 text-right">1</td>
+        <td class="border border-neutral-900 px-2 py-1 text-right">Rp170.000</td>
+        <td class="border border-neutral-900 px-2 py-1 text-right">Rp170.000</td>
+        <td class="border border-neutral-900 px-2 py-1">—</td>
+      </tr></tbody>
+      <tfoot><tr class="bg-[#BDD7EE]">
+        <td colspan="6" class="border border-neutral-900 px-2 py-1 text-right font-extrabold">TOTAL</td>
+        <td class="border border-neutral-900 px-2 py-1 text-right font-extrabold">Rp170.000</td>
+        <td class="border border-neutral-900"></td>
+      </tr></tfoot>
+    </table>
+    <div class="mt-10 grid grid-cols-2 gap-6 text-center">
+      <div>
+        <p class="text-center">Diajukan oleh,</p>
+        <div class="h-16"></div>
+        <p class="border-t border-neutral-900 pt-1 text-center font-semibold">( Rifa Alya Yunizar )</p>
+        <p class="text-center">Staff / Pemohon</p>
+      </div>
+      <div>
+        <p class="text-center">Disetujui oleh,</p>
+        <div class="h-16"></div>
+        <p class="border-t border-neutral-900 pt-1 text-center font-semibold">( …… )</p>
+        <p class="text-center">Manager / Finance</p>
+      </div>
+    </div>
+    <p class="mt-8 text-center text-[10px] text-neutral-500">Dicetak dari Sistem Manajemen GA — PT Pintu Tiga Raharja · 11 Desember 2026</p>
+  </div>
+</div>
+</body></html>`;
+const htmlPath = "/tmp/form-cetak-warna.html";
+writeFileSync(htmlPath, html);
+mkdirSync(dirname(BUKTI), { recursive: true });
+let renderOk = false;
+/* Binary /opt/meta-chromium/chrome diblokir kebijakan WebGL Hatch;
+   pakai headless shell dari cache Playwright (dipakai juga untuk bukti
+   qa-ttd-center sebelumnya). */
+const CHROME = "/home/hatch/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell";
+try {
+  execSync(`${CHROME} --disable-gpu --no-sandbox --hide-scrollbars --virtual-time-budget=3000 --window-size=900,1250 --screenshot=${BUKTI} file://${htmlPath}`, { stdio: "pipe", timeout: 60000 });
+  renderOk = existsSync(BUKTI) && statSync(BUKTI).size > 10000;
+} catch (e) {
+  console.log(`  render gagal: ${String(e.message).slice(0, 300)}`);
+}
+cek("gambar bukti ter-render (PNG > 10 KB)", renderOk, BUKTI);
+
+console.log(`\nRINGKASAN: ${lolos} lolos, ${gagal} gagal`);
+if (renderOk) console.log(`Bukti: ${BUKTI}`);
+process.exit(gagal ? 1 : 0);

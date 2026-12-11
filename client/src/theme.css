@@ -137,5 +137,8 @@ button:active {
   body * { visibility: hidden !important; }
   .area-cetak, .area-cetak * { visibility: visible !important; }
   .area-cetak { position: absolute; inset: 0; width: 100%; }
+  /* Warna form (navy/biru muda, Zan 11 Des 2026) harus ikut tercetak —
+     kalau tidak, browser membuang latar dan hasil print jadi polos. */
+  .area-cetak, .area-cetak * { print-color-adjust: exact !important; -webkit-print-color-adjust: exact !important; }
   @page { size: A4; margin: 12mm; }
 }

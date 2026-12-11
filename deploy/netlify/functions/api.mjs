@@ -736,6 +736,28 @@ const schemas = {
   }),
   deleteStokTransaksi: z.object({ token: tokenField, id: z.number().int().positive() }),
   createPermintaan: z.object({ token: tokenField, ...permintaanFields }),
+  /* Satu pengajuan berisi N item dalam satu kali simpan (form
+     multi-item, Zan 11 Des 2026): item manual boleh dicentang
+     "Simpan ke master" seperti item pengadaan. Status DALAM PENGADAAN
+     tidak bisa dipilih saat membuat (hanya lewat Gabung ke Pengadaan). */
+  createPermintaanMulti: z.object({
+    token: tokenField,
+    tanggal: tanggalWajib,
+    divisi: z.string().trim().min(1, "Divisi wajib diisi").max(80),
+    pemohon: z.string().trim().max(120).optional(),
+    status: z.enum(["DIAJUKAN", "DISETUJUI", "DITOLAK"]).optional(),
+    items: z.array(z.object({
+      barangId: z.number().int().positive().nullable().optional(),
+      namaBarang: z.string().trim().min(1, "Nama barang wajib diisi").max(200),
+      spesifikasi: z.string().trim().max(500).optional(),
+      jumlah: z.number().min(0).max(999999999).nullable().optional(),
+      satuan: z.string().trim().max(20).optional(),
+      hargaSatuan: z.number().int().min(0).max(999999999999).nullable().optional(),
+      total: z.number().int().min(0).max(999999999999).nullable().optional(),
+      simpanKeMaster: z.boolean().optional(),
+      jenisBarang: z.enum(["ATK", "AKB", "OBT", "ELK", "KMN", "AUL"]).optional(),
+    })).min(1, "Minimal satu item").max(100),
+  }),
   updatePermintaan: z.object({
     token: tokenField,
     id: z.number().int().positive(),
@@ -1280,6 +1302,10 @@ function mapPermintaan(r, namaById) {
        baris lama yang belum tertaut akun). */
     diajukanOleh: r.user_id != null ? (namaById?.get(r.user_id) ?? null) : null,
     userId: r.user_id ?? null,
+    /* ID pengajuan (grup) multi-item; null untuk baris lama (tiap baris
+       lama = pengajuannya sendiri). Kolom grup_id dibuat migrasi
+       202612110004 — baca toleran bila migrasi belum dijalankan. */
+    grupId: r.grup_id ?? null,
     pengadaanId: r.pengadaan_id ?? null,
     statusSebelumGabung: r.status_sebelum_gabung ?? null,
     barangId: r.barang_id,
@@ -1307,6 +1333,13 @@ function permintaanRow(args) {
     total: args.total ?? null,
     status: args.status || "DIAJUKAN",
   };
+}
+
+/* ID pengajuan (grup) baru untuk satu pengajuan multi-item: UUID acak
+   (Zan, 11 Des 2026). Fallback bila crypto.randomUUID tidak ada. */
+function grupIdBaru() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 async function mapPengadaan(r, items) {
@@ -2004,6 +2037,63 @@ const actions = {
     const id = inserted?.[0]?.id ?? 0;
     if (id) await sinkronKeluarPermintaan({ ...baris, id });
     return { result: { id } };
+  },
+
+  /* Satu pengajuan berisi N item dalam satu kali simpan (Zan, 11 Des
+     2026): semua baris berbagi grup_id + tanggal/divisi/pemohon/status
+     yang sama, satu status untuk keseluruhan pengajuan. Wakil divisi:
+     divisi + pemohon + status dipaksa dari akunnya (seperti
+     createPermintaan). Item manual yang dicentang "Simpan ke master"
+     dibuatkan/ditautkan master dulu (kode otomatis dari jenisnya) —
+     pola yang sama dengan createPengadaan. */
+  async createPermintaanMulti(ctx, args) {
+    const me = await penggunaDariSesi(ctx.event);
+    const divisi = me.role === "WAKIL_DIVISI" ? me.divisi : titleCaseID(args.divisi);
+    const pemohon = me.role === "WAKIL_DIVISI" ? me.nama : (args.pemohon ? titleCaseID(args.pemohon) : null);
+    const status = me.role === "WAKIL_DIVISI" ? "DIAJUKAN" : (args.status || "DIAJUKAN");
+    const grupId = grupIdBaru();
+    const baris = [];
+    for (const it of args.items) {
+      const barangId = it.simpanKeMaster ? await masterIdUntukItem(it) : (it.barangId ?? null);
+      baris.push({
+        tanggal: args.tanggal,
+        divisi,
+        pemohon,
+        barang_id: barangId,
+        nama_barang: it.namaBarang,
+        spesifikasi: it.spesifikasi || null,
+        jumlah: it.jumlah ?? null,
+        satuan: it.satuan || null,
+        harga_satuan: it.hargaSatuan ?? null,
+        total: it.total ?? null,
+        status,
+        user_id: me.id,
+        grup_id: grupId,
+      });
+    }
+    let inserted;
+    try {
+      inserted = await db("permintaan_barang", {
+        method: "POST",
+        body: baris,
+        headers: { prefer: "return=representation" },
+      });
+    } catch (e) {
+      /* Kolom grup_id belum ada (migrasi 202612110004 belum dijalankan):
+         simpan tanpa grup_id supaya pengajuan tetap tercatat (pola yang
+         sama dengan fallback user_id di createPermintaan). */
+      const tanpaGrup = baris.map(({ grup_id: _abaikan, ...r }) => r);
+      inserted = await db("permintaan_barang", {
+        method: "POST",
+        body: tanpaGrup,
+        headers: { prefer: "return=representation" },
+      });
+    }
+    const daftar = inserted || [];
+    for (let i = 0; i < daftar.length; i++) {
+      await sinkronKeluarPermintaan({ ...baris[i], id: daftar[i].id });
+    }
+    return { result: { ids: daftar.map((r) => r.id).filter((x) => x), grupId } };
   },
 
   async updatePermintaan(ctx, args) {

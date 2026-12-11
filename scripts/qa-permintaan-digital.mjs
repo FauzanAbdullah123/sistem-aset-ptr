@@ -15,6 +15,14 @@
      akun ADMIN/SUPER_ADMIN hanya boleh dilakukan SUPER_ADMIN.
    - Status DALAM PENGADAAN + tautan pengadaan_id; baris KELUAR permintaan
      yang sudah disetujui tetap ada setelah digabung.
+   - Form multi-item (Zan, 11 Des 2026 11:27 WIB): createPermintaanMulti —
+     satu kali simpan menghasilkan N baris dengan satu grup_id; manual +
+     simpanKeMaster membuat master baru berkode otomatis; wakil tetap
+     dipaksa ke divisinya; fallback pra-migrasi tanpa grup_id.
+   - Tabel grup (divisi, minggu) + Ringkasan Semua Minggu (Zan, 11 Des
+     2026 11:31 + 11:43 WIB): kelompokPermintaanMinggu &
+     ringkasanSemuaMinggu diekstrak dari client; total konsisten dengan
+     rekapMingguBerjalan untuk minggu yang sama (satu sumber kebenaran).
    Menjalankan handler Netlify DAN Vercel ASLI dengan fetch di-stub
    (Supabase tiruan di memori), jadi tidak butuh database sungguhan,
    plus mengekstrak helper ASLI rekapMingguBerjalan (+ helper minggu:
@@ -94,6 +102,7 @@ function fixtures() {
 let DB = fixtures();
 let tulis = [];
 let tanpaKolomUser = false;
+let tanpaKolomGrup = false;
 
 function jsonRes(status, obj) {
   const teks = JSON.stringify(obj);
@@ -108,8 +117,15 @@ function cocokFilter(row, key, expr) {
   if (mIn) return mIn[1].split(",").map((s) => s.trim()).includes(String(row[key] ?? ""));
   const mLike = /^like\.(.*)$/.exec(expr);
   if (mLike) {
-    const pola = decodeURIComponent(mLike[1]).replace(/%/g, "");
-    return String(row[key] ?? "").includes(pola);
+    const pola = decodeURIComponent(mLike[1]);
+    const rx = new RegExp(`^${pola.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/%/g, ".*")}$`);
+    return rx.test(String(row[key] ?? ""));
+  }
+  const mILike = /^ilike\.(.*)$/.exec(expr);
+  if (mILike) {
+    const pola = decodeURIComponent(mILike[1]);
+    const rx = new RegExp(`^${pola.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/%/g, ".*")}$`, "i");
+    return rx.test(String(row[key] ?? ""));
   }
   const mGte = /^gte\.(.*)$/.exec(expr);
   if (mGte) return String(row[key] ?? "") >= decodeURIComponent(mGte[1]);
@@ -161,6 +177,12 @@ globalThis.fetch = async (url, opts = {}) => {
     const body = JSON.parse(opts.body || "{}");
     if (tabel === "permintaan_barang" && tanpaKolomUser && body.user_id !== undefined) {
       return jsonRes(400, { message: 'column "user_id" does not exist' });
+    }
+    if (tabel === "permintaan_barang" && tanpaKolomGrup) {
+      const daftar = Array.isArray(body) ? body : [body];
+      if (daftar.some((b) => b.grup_id !== undefined)) {
+        return jsonRes(400, { message: 'column "grup_id" does not exist' });
+      }
     }
     if (tabel === "sessions") {
       /* buatSesi menyimpan token_hash -> email/nama; tabel sessions
@@ -247,6 +269,7 @@ function reset() {
   DB = fixtures();
   tulis = [];
   tanpaKolomUser = false;
+  tanpaKolomGrup = false;
 }
 
 /* ================= 1. getData: skoping peran ================= */
@@ -673,6 +696,222 @@ console.log("== 11. Cek statis: UI wakil, 1:1 API, migrasi ==");
   cek("migrasi: GRANT service_role disertakan", migrasi.includes("grant select, insert, update, delete on table public.users to service_role"));
   cek("migrasi: query verifikasi di akhir file", migrasi.includes("-- ---------- Verifikasi"));
   cek("registrasi publik tetap tertutup di kode (ALLOW_REGISTRATION=false diuji di login)", !/ALLOW_REGISTRATION = process\.env\.ALLOW_REGISTRATION === "true"/.test(vercel) === false);
+}
+
+/* ================= 12. createPermintaanMulti: satu simpan = N item, satu grup_id ================= */
+console.log("== 12. createPermintaanMulti: katalog + manual + simpan ke master, satu grup_id ==");
+const ARGS_MULTI = {
+  token: "x",
+  tanggal: "2026-12-11",
+  divisi: "FFI",
+  pemohon: "Rifa Alya Yunizar",
+  status: "DIAJUKAN",
+  items: [
+    { barangId: 70, namaBarang: "Kertas A4", jumlah: 2, satuan: "Rim", hargaSatuan: 50000, total: 100000 },
+    { barangId: 71, namaBarang: "Pulpen", jumlah: 5, satuan: "Pcs", hargaSatuan: 3000, total: 15000 },
+    { namaBarang: "Spidol Baru", jumlah: 3, satuan: "Pcs", hargaSatuan: 12000, total: 36000, simpanKeMaster: true, jenisBarang: "ATK" },
+  ],
+};
+{
+  reset();
+  const r = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", ARGS_MULTI, "token-admin");
+  cek("admin multi 200", r.status === 200, JSON.stringify(r.body));
+  cek("multi kembalikan 3 ids + grupId", Array.isArray(r.body.result?.ids) && r.body.result.ids.length === 3 && typeof r.body.result?.grupId === "string" && r.body.result.grupId.length > 0, JSON.stringify(r.body.result));
+  const rows = DB.permintaan_barang.filter((p) => (r.body.result?.ids || []).includes(p.id));
+  cek("3 baris tersimpan di DB", rows.length === 3, JSON.stringify(rows.map((p) => p.id)));
+  cek("ketiga baris satu grup_id yang sama", rows.length === 3 && rows.every((p) => p.grup_id === r.body.result.grupId), JSON.stringify(rows.map((p) => p.grup_id)));
+  cek("divisi/pemohon/status dari form (admin)", rows.every((p) => p.divisi === "FFI" && p.pemohon === "Rifa Alya Yunizar" && p.status === "DIAJUKAN"), JSON.stringify(rows.map((p) => [p.divisi, p.pemohon, p.status])));
+  cek("user_id admin tercatat di semua baris", rows.every((p) => p.user_id === 1));
+  cek("item katalog 1: barang_id 70, qty 2", rows.find((p) => p.nama_barang === "Kertas A4")?.barang_id === 70 && rows.find((p) => p.nama_barang === "Kertas A4")?.jumlah === 2);
+  const masterBaru = DB.stok_barang.find((b) => b.nama_barang === "Spidol Baru");
+  cek("manual simpanKeMaster -> master baru kode ATK-072", masterBaru?.kode_barang === "ATK-072", JSON.stringify(masterBaru));
+  cek("item manual tertaut ke master baru", rows.find((p) => p.nama_barang === "Spidol Baru")?.barang_id === masterBaru?.id, JSON.stringify(rows.find((p) => p.nama_barang === "Spidol Baru")));
+  cek("DIAJUKAN -> tidak ada baris KELUAR", !tulis.some((t) => t.tabel === "stok_transaksi" && t.method === "POST"));
+
+  reset();
+  const rw = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", { ...ARGS_MULTI, divisi: "FFI", pemohon: "Orang Lain", status: "DISETUJUI" }, "token-wakil");
+  cek("wakil multi 200 (dipaksa, bukan 403)", rw.status === 200, JSON.stringify(rw.body));
+  const rowsW = DB.permintaan_barang.filter((p) => (rw.body.result?.ids || []).includes(p.id));
+  cek("wakil: divisi dipaksa UFS", rowsW.every((p) => p.divisi === "UFS"), JSON.stringify(rowsW.map((p) => p.divisi)));
+  cek("wakil: pemohon dipaksa nama akun", rowsW.every((p) => p.pemohon === "Wakil UFS"));
+  cek("wakil: status dipaksa DIAJUKAN", rowsW.every((p) => p.status === "DIAJUKAN"));
+  cek("wakil: 3 baris satu grup_id", rowsW.length === 3 && new Set(rowsW.map((p) => p.grup_id)).size === 1);
+
+  reset();
+  const kosong = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", { ...ARGS_MULTI, items: [] }, "token-admin");
+  cek("items kosong -> 400", kosong.status === 400, JSON.stringify(kosong.body));
+  const tanpaJenis = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", { ...ARGS_MULTI, items: [{ namaBarang: "Barang Baru Sekali", jumlah: 1, simpanKeMaster: true }] }, "token-admin");
+  cek("simpanKeMaster tanpa jenisBarang -> 400", tanpaJenis.status === 400, JSON.stringify(tanpaJenis.body));
+  const dalam = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", { ...ARGS_MULTI, status: "DALAM PENGADAAN" }, "token-admin");
+  cek("status DALAM PENGADAAN di multi -> 400", dalam.status === 400, JSON.stringify(dalam.body));
+  const namaKosong = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", { ...ARGS_MULTI, items: [{ namaBarang: " ", jumlah: 1 }] }, "token-admin");
+  cek("nama barang kosong -> 400", namaKosong.status === 400, JSON.stringify(namaKosong.body));
+
+  reset();
+  tanpaKolomGrup = true;
+  const pra = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", ARGS_MULTI, "token-admin");
+  cek("pra-migrasi (tanpa kolom grup_id) tetap 200", pra.status === 200, JSON.stringify(pra.body));
+  const rowsPra = DB.permintaan_barang.filter((p) => (pra.body.result?.ids || []).includes(p.id));
+  cek("pra-migrasi: 3 baris tersimpan tanpa grup_id", rowsPra.length === 3 && rowsPra.every((p) => p.grup_id === undefined), JSON.stringify(rowsPra.map((p) => p.grup_id)));
+
+  reset();
+  const rj = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", { ...ARGS_MULTI, status: "DISETUJUI", items: ARGS_MULTI.items.slice(0, 2) }, "token-admin");
+  cek("admin multi DISETUJUI 200", rj.status === 200, JSON.stringify(rj.body));
+  const keluar = tulis.filter((t) => t.tabel === "stok_transaksi" && t.method === "POST");
+  cek("DISETUJUI multi -> 2 baris KELUAR (satu per item)", keluar.length === 2 && keluar.every((t) => t.body?.jenis === "KELUAR"), JSON.stringify(keluar.map((t) => t.body?.nama_barang)));
+  cek("KELUAR tertaut ke ids hasil multi", keluar.every((t) => (rj.body.result?.ids || []).includes(t.body?.permintaan_id)));
+  cek("KELUAR Kertas A4 qty 2", keluar.find((t) => t.body?.nama_barang === "Kertas A4")?.body?.jumlah === 2);
+
+  reset();
+  const rv = await panggilVercel(modVercel.default, "createPermintaanMulti", ARGS_MULTI, "token-admin");
+  cek("Vercel multi 200 + 3 ids + 1 grupId", rv.status === 200 && (rv.body.result?.ids || []).length === 3 && typeof rv.body.result?.grupId === "string", JSON.stringify(rv.body.result));
+  const rowsV = DB.permintaan_barang.filter((p) => (rv.body.result?.ids || []).includes(p.id));
+  cek("Vercel: 3 baris satu grup_id", rowsV.length === 3 && new Set(rowsV.map((p) => p.grup_id)).size === 1);
+  reset();
+  const rvw = await panggilVercel(modVercel.default, "createPermintaanMulti", { ...ARGS_MULTI, divisi: "FFI", pemohon: "Orang Lain", status: "DISETUJUI" }, "token-wakil");
+  cek("Vercel wakil multi 200 + dipaksa UFS/DIAJUKAN", rvw.status === 200 && DB.permintaan_barang.filter((p) => (rvw.body.result?.ids || []).includes(p.id)).every((p) => p.divisi === "UFS" && p.status === "DIAJUKAN"), JSON.stringify(rvw.body));
+  const rvk = await panggilVercel(modVercel.default, "createPermintaanMulti", { ...ARGS_MULTI, items: [] }, "token-admin");
+  cek("Vercel items kosong -> 400", rvk.status === 400, JSON.stringify(rvk.body));
+}
+
+/* ================= 13. Helper client: kelompokPermintaanMinggu + ringkasanSemuaMinggu ================= */
+console.log("== 13. Helper client: kelompok (divisi, minggu) + ringkasan semua minggu ==");
+{
+  const app = readFileSync(join(ROOT, "client/src/App.tsx"), "utf8");
+  function ekstrak(src, nama) {
+    const awal = src.indexOf(`function ${nama}`);
+    if (awal < 0) return null;
+    const buka = src.indexOf("{\n", awal);
+    let dalam = 0;
+    for (let i = buka; i < src.length; i++) {
+      if (src[i] === "{") dalam++;
+      else if (src[i] === "}") { dalam--; if (dalam === 0) return src.slice(awal, i + 1); }
+    }
+    return null;
+  }
+  const bersih = (s) => s
+    .replace(/: Permintaan\[\]/g, "")
+    .replace(/: StokBarang\[\]/g, "")
+    .replace(/: GrupPermintaan\[\]/g, "")
+    .replace(/: RingkasanSemuaMinggu\[\]/g, "")
+    .replace(/: RingkasanSemuaMinggu/g, "")
+    .replace(/<string, GrupPermintaan(\[\])?>/g, "")
+    .replace(/<string>/g, "")
+    .replace(/: string/g, "")
+    .replace(/: number/g, "")
+    .replace(/: Date/g, "")
+    .replace(/: Array<[^>]+>/g, "")
+    .replace(/<string, \{[^}]+\}>/g, "")
+    .replace(/ as number\[\]/g, "")
+    .replace(/\} as number\[\]/g, "}")
+    .replace(/: \{[^}]*\}/g, "");
+  const mDivisi = /const DIVISI_STOK = (\[[^\]]+\]);/.exec(app);
+  const divisiClient = mDivisi ? JSON.parse(mDivisi[1]) : [];
+  const mBulan = /const NAMA_BULAN = (\[[^\]]+\]);/.exec(app);
+  const namaBulan = mBulan ? JSON.parse(mBulan[1]) : [];
+  const namaHelper = ["seninMinggu", "akhirMinggu", "mingguISO", "rentangMinggu", "labelMinggu", "permintaanDalamMinggu", "rekapMingguBerjalan", "kelompokPermintaanMinggu", "ringkasanSemuaMinggu"];
+  const srcHelper = {};
+  for (const n of namaHelper) srcHelper[n] = ekstrak(app, n);
+  cek("helper kelompokPermintaanMinggu bisa diekstrak", srcHelper.kelompokPermintaanMinggu != null);
+  cek("helper ringkasanSemuaMinggu bisa diekstrak", srcHelper.ringkasanSemuaMinggu != null);
+  let helper = null;
+  try {
+    const bundle = namaHelper.map((n) => bersih(srcHelper[n])).join("\n");
+    helper = new Function("DIVISI_STOK", "NAMA_BULAN", `${bundle}\nreturn { seninMinggu, akhirMinggu, mingguISO, rentangMinggu, labelMinggu, permintaanDalamMinggu, rekapMingguBerjalan, kelompokPermintaanMinggu, ringkasanSemuaMinggu };`)(divisiClient, namaBulan);
+  } catch (e) { console.log(`  FAIL eval helper kelompok/ringkasan: ${e}`); gagal++; }
+  cek("bundel helper kelompok + ringkasan bisa dievaluasi", helper != null && typeof helper?.kelompokPermintaanMinggu === "function" && typeof helper?.ringkasanSemuaMinggu === "function");
+
+  if (helper) {
+    reset();
+    const keClient = (p) => ({ ...p, grupId: p.grup_id ?? null, barangId: p.barang_id ?? null, namaBarang: p.nama_barang, hargaSatuan: p.harga_satuan });
+    const data = DB.permintaan_barang.map(keClient);
+    const { kelompokPermintaanMinggu: kelompok, ringkasanSemuaMinggu: ringkasan, rekapMingguBerjalan: rekap } = helper;
+    const g = kelompok(data);
+    cek("kelompok: 5 grup (divisi, minggu)", g.length === 5, JSON.stringify(g.map((x) => x.kunci)));
+    cek("kelompok urut DIVISI_STOK lalu senin", JSON.stringify(g.map((x) => x.kunci)) === JSON.stringify(["UFS|2026-11-16", "UFS|2026-11-30", "Kino MT|2026-12-07", "FFI|2026-11-30", "Unilever|2026-12-07"]), JSON.stringify(g.map((x) => x.kunci)));
+    const ufs30 = g.find((x) => x.kunci === "UFS|2026-11-30");
+    cek("UFS|30 Nov: 3 item, jmlPengajuan 3 (baris lama masing-masing 1)", ufs30?.items.length === 3 && ufs30?.jmlPengajuan === 3, JSON.stringify(ufs30));
+    cek("UFS|30 Nov: totalQty 17, totalNilai 286000", ufs30?.totalQty === 17 && ufs30?.totalNilai === 286000, JSON.stringify(ufs30));
+    cek("UFS|30 Nov: diajukan 2, ditolak 1", ufs30?.diajukan === 2 && ufs30?.ditolak === 1, JSON.stringify(ufs30));
+    const ffi30 = g.find((x) => x.kunci === "FFI|2026-11-30");
+    cek("FFI|30 Nov: 2 item, totalQty 7, disetujui 1, diajukan 1", ffi30?.items.length === 2 && ffi30?.totalQty === 7 && ffi30?.disetujui === 1 && ffi30?.diajukan === 1, JSON.stringify(ffi30));
+    /* Dua pengajuan satu divisi + minggu yang sama gabung jadi satu baris:
+       2 baris ber-grup_id sama = 1 pengajuan, ditambah 3 baris lama. */
+    const data2 = [...data,
+      { id: 20, tanggal: "2026-12-03", divisi: "UFS", pemohon: "Wakil UFS", grupId: "g-1", barangId: 70, namaBarang: "Kertas A4", jumlah: 1, satuan: "Rim", hargaSatuan: 50000, total: 50000, status: "DIAJUKAN" },
+      { id: 21, tanggal: "2026-12-04", divisi: "UFS", pemohon: "Wakil UFS", grupId: "g-1", barangId: 71, namaBarang: "Pulpen", jumlah: 4, satuan: "Pcs", hargaSatuan: 3000, total: 12000, status: "DIAJUKAN" },
+    ];
+    const g2 = kelompok(data2);
+    const ufs30b = g2.find((x) => x.kunci === "UFS|2026-11-30");
+    cek("gabung 2x seminggu: tetap 5 grup (tidak nambah baris)", g2.length === 5, JSON.stringify(g2.map((x) => x.kunci)));
+    cek("gabung 2x seminggu: jmlPengajuan 4 (3 lama + 1 grup g-1)", ufs30b?.jmlPengajuan === 4 && ufs30b?.items.length === 5, JSON.stringify(ufs30b));
+
+    const r = ringkasan(data);
+    cek("ringkasan: 3 minggu", r.length === 3, JSON.stringify(r.map((x) => x.senin)));
+    cek("ringkasan urut terbaru dulu", JSON.stringify(r.map((x) => x.senin)) === JSON.stringify(["2026-12-07", "2026-11-30", "2026-11-16"]), JSON.stringify(r.map((x) => x.senin)));
+    const mg07 = r.find((x) => x.senin === "2026-12-07");
+    cek("minggu 7 Des: 2 pengajuan, 2 item, totalQty 6, totalNilai 90000", mg07?.jmlPengajuan === 2 && mg07?.jmlItem === 2 && mg07?.totalQty === 6 && mg07?.totalNilai === 90000, JSON.stringify(mg07));
+    cek("minggu 7 Des: diajukan 2, rincian 2 divisi", mg07?.diajukan === 2 && mg07?.grup.length === 2, JSON.stringify(mg07?.grup.map((x) => x.divisi)));
+    const mg30 = r.find((x) => x.senin === "2026-11-30");
+    cek("minggu 30 Nov: 5 pengajuan, 5 item, totalQty 24, totalNilai 496000", mg30?.jmlPengajuan === 5 && mg30?.jmlItem === 5 && mg30?.totalQty === 24 && mg30?.totalNilai === 496000, JSON.stringify(mg30));
+    cek("minggu 30 Nov: diajukan 3, disetujui 1, ditolak 1", mg30?.diajukan === 3 && mg30?.disetujui === 1 && mg30?.ditolak === 1, JSON.stringify(mg30));
+    const mg16 = r.find((x) => x.senin === "2026-11-16");
+    cek("minggu 16 Nov: 1 pengajuan, 1 item, totalQty 1, totalNilai 50000", mg16?.jmlPengajuan === 1 && mg16?.jmlItem === 1 && mg16?.totalQty === 1 && mg16?.totalNilai === 50000, JSON.stringify(mg16));
+    /* Konsistensi SATU sumber kebenaran: total ringkasan minggu = total
+       rekap Minggu Berjalan minggu itu (baris, totalItem, status). */
+    for (const senin of ["2026-11-30", "2026-12-07"]) {
+      const rk = rekap(data, senin);
+      const mg = r.find((x) => x.senin === senin);
+      const jml = (k) => rk.reduce((s, x) => s + (x[k] ?? 0), 0);
+      cek(`konsisten ${senin}: baris rekap ${jml("baris")} = item ringkasan ${mg?.jmlItem}`, jml("baris") === mg?.jmlItem, JSON.stringify({ rekap: jml("baris"), ringkasan: mg?.jmlItem }));
+      cek(`konsisten ${senin}: totalItem rekap ${jml("totalItem")} = qty ringkasan ${mg?.totalQty}`, jml("totalItem") === mg?.totalQty);
+      cek(`konsisten ${senin}: diajukan rekap ${jml("diajukan")} = ringkasan ${mg?.diajukan}`, jml("diajukan") === mg?.diajukan);
+      cek(`konsisten ${senin}: disetujui rekap ${jml("disetujui")} = ringkasan ${mg?.disetujui}`, jml("disetujui") === mg?.disetujui);
+      cek(`konsisten ${senin}: ditolak rekap ${jml("ditolak")} = ringkasan ${mg?.ditolak}`, jml("ditolak") === mg?.ditolak);
+      cek(`konsisten ${senin}: dalamPengadaan rekap ${jml("dalamPengadaan")} = ringkasan ${mg?.dalamPengadaan}`, jml("dalamPengadaan") === mg?.dalamPengadaan);
+    }
+    /* Rincian per divisi di ringkasan = rekap per divisi minggu itu. */
+    const rk30 = rekap(data, "2026-11-30");
+    const ufsRk = rk30.find((x) => x.divisi === "UFS");
+    cek("rincian UFS|30 Nov = rekap UFS (3 baris, 17 item, 2 diajukan, 1 ditolak)", ufsRk?.baris === ufs30?.items.length && ufsRk?.totalItem === ufs30?.totalQty && ufsRk?.diajukan === ufs30?.diajukan && ufsRk?.ditolak === ufs30?.ditolak, JSON.stringify({ rekap: ufsRk, grup: ufs30 }));
+    const ffiRk = rk30.find((x) => x.divisi === "FFI");
+    cek("rincian FFI|30 Nov = rekap FFI (2 baris, 7 item, 1 disetujui)", ffiRk?.baris === ffi30?.items.length && ffiRk?.totalItem === ffi30?.totalQty && ffiRk?.disetujui === ffi30?.disetujui, JSON.stringify({ rekap: ffiRk, grup: ffi30 }));
+    cek("ringkasan kosong -> []", ringkasan([]).length === 0);
+    cek("kelompok kosong -> []", kelompok([]).length === 0);
+  }
+}
+
+/* ================= 14. Cek statis: multi-item + grup + ringkasan semua minggu + migrasi 0004 ================= */
+console.log("== 14. Cek statis: form multi-item, tabel grup, ringkasan semua minggu, migrasi 0004 ==");
+{
+  const app = readFileSync(join(ROOT, "client/src/App.tsx"), "utf8");
+  const vercel = readFileSync(join(ROOT, "deploy", "api", "index.js"), "utf-8");
+  const netlify = readFileSync(join(ROOT, "deploy", "netlify", "functions", "api.mjs"), "utf-8");
+  const migrasi4 = readFileSync(join(ROOT, "supabase", "migrations", "202612110004_grup_permintaan.sql"), "utf-8");
+  cek("picker katalog permintaan ada (FormPermintaanPicker)", app.includes("FormPermintaanPicker"));
+  cek("form multi-item: state items + Tambah Barang Manual", app.includes("items: PermintaanItemForm[]") && app.includes("Tambah Barang Manual"));
+  cek("checkbox simpan ke master ada di form permintaan", app.includes("Simpan juga ke master stok"));
+  cek("duplikat picker ditolak dengan pesan jelas", app.includes("sudah ada di daftar"));
+  cek("tabel grup: kelompokPermintaanMinggu + 1 baris = 1 divisi per minggu", app.includes("kelompokPermintaanMinggu"));
+  cek("aksi setujui/tolak semua item dalam grup ada (ubahStatusGrup)", app.includes("ubahStatusGrup") && app.includes("Setujui semua"));
+  cek("seksi Ringkasan Semua Minggu ada", app.includes("Ringkasan Semua Minggu"));
+  cek("helper ringkasanSemuaMinggu dipakai", app.includes("ringkasanSemuaMinggu"));
+  cek("tombol 'Lihat minggu ini di tabel' ada", app.includes("Lihat minggu ini di tabel"));
+  cek("target scroll tabel grup ada (id tabel-permintaan-grup)", app.includes('id="tabel-permintaan-grup"'));
+  /* filterTglDari/ringkasanDivisi MASIH dipakai view lain (Monitoring,
+     Stok Transaksi) — yang dihapus hanya dari PermintaanView. */
+  const permView = app.slice(app.indexOf("function PermintaanView"), app.indexOf("/* ---------------- Summary Bulanan"));
+  cek("filter tanggal Dari/Sampai sudah dihapus dari PermintaanView", !permView.includes("filterTglDari") && !permView.includes("filterTglSampai"));
+  cek("seksi lama 'Ringkasan per Divisi' sudah dihapus dari PermintaanView", !permView.includes("ringkasanDivisi"));
+  cek("label minggu dipakai di ringkasan + tabel grup", app.includes("labelMinggu(r.senin)") && app.includes("labelMinggu(g.senin)"));
+  for (const pola of ["createPermintaanMulti", "grupIdBaru"]) {
+    cek(`pola "${pola}" ada di KEDUA file API`, vercel.includes(pola) && netlify.includes(pola));
+  }
+  cek("migrasi 0004: kolom grup_id nullable", /add column if not exists grup_id/.test(migrasi4));
+  cek("migrasi 0004: index permintaan_barang_grup_idx", migrasi4.includes("permintaan_barang_grup_idx"));
+  cek("migrasi 0004: GRANT service_role", migrasi4.includes("grant select, insert, update, delete on table public.permintaan_barang to service_role"));
+  cek("migrasi 0004: query verifikasi di akhir file", migrasi4.includes("-- ---------- Verifikasi"));
+  cek("migrasi 0004: baris lama dibiarkan NULL (tidak ada UPDATE data)", !/^\s*update\s+public\.permintaan_barang/m.test(migrasi4));
 }
 
 console.log(`\nRINGKASAN: ${lolos} lolos, ${gagal} gagal`);
