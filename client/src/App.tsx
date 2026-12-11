@@ -5708,6 +5708,28 @@ interface StokTransaksiFormState {
   keterangan: string;
 }
 
+/* Supplier terakhir suatu barang (Zan, 11 Des 2026): pemasok dari transaksi
+   terbaru barang itu yang supplier-nya tidak kosong, diutamakan MASUK
+   (supplier umumnya hanya relevan saat barang masuk). Cocok lewat
+   barangId bila ada; transaksi lama yang barangId-nya NULL dicocokkan
+   lewat nama (case-insensitive, pola sama seperti di StokGudangView).
+   Dipakai pilihBarang supaya supplier ikut terisi otomatis saat pilih
+   barang dari katalog; bila tidak ada riwayat supplier, kembalikan null
+   (field dibiarkan apa adanya). Fungsi murni supaya bisa diuji. */
+function supplierTerakhirBarang(transaksi: StokTransaksi[], barangId: number | null, nama: string): string | null {
+  const namaKunci = nama.trim().toLowerCase();
+  if (!namaKunci) return null;
+  const milik = (t: StokTransaksi) =>
+    (barangId != null && t.barangId === barangId) ||
+    (t.barangId == null && t.namaBarang.trim().toLowerCase() === namaKunci);
+  const denganSupplier = transaksi.filter((t) => milik(t) && (t.supplier ?? "").trim() !== "");
+  if (denganSupplier.length === 0) return null;
+  const terbaruDulu = [...denganSupplier].sort((a, b) =>
+    a.tanggal === b.tanggal ? b.id - a.id : (a.tanggal < b.tanggal ? 1 : -1));
+  const masuk = terbaruDulu.find((t) => t.jenis === "MASUK");
+  return ((masuk ?? terbaruDulu[0]).supplier ?? "").trim() || null;
+}
+
 function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: StokTransaksi[]; barang: StokBarang[]; gudang: StokGudang[]; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -5757,10 +5779,14 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
   const totalKeluar = dasar.filter((t) => t.jenis === "KELUAR").reduce((s, t) => s + (t.total ?? 0), 0);
 
   const set = (k: keyof StokTransaksiFormState) => (v: string) => setForm((f) => (f ? { ...f, [k]: v } : f));
-  /* Pilih barang dari katalog -> isi satuan + harga otomatis. */
+  /* Pilih barang dari katalog -> isi satuan + harga otomatis, dan supplier
+     mengikuti pemasok terakhir barang itu (Zan, 11 Des 2026). Bila tidak
+     ada riwayat supplier, field supplier dibiarkan apa adanya; hasil
+     auto-isi tetap bisa diubah manual (field tidak dikunci). */
   function pilihBarang(nama: string) {
     const b = barang.find((x) => x.namaBarang.toLowerCase() === nama.trim().toLowerCase());
-    setForm((f) => (f ? { ...f, namaBarang: nama, satuan: b?.satuan ?? f.satuan, hargaSatuan: b?.hargaSatuan == null ? f.hargaSatuan : String(b.hargaSatuan) } : f));
+    const supplier = supplierTerakhirBarang(transaksi, b?.id ?? null, nama);
+    setForm((f) => (f ? { ...f, namaBarang: nama, satuan: b?.satuan ?? f.satuan, hargaSatuan: b?.hargaSatuan == null ? f.hargaSatuan : String(b.hargaSatuan), supplier: supplier ?? f.supplier } : f));
   }
 
   const simpan = useMutation({
