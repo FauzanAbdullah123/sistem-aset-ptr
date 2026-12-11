@@ -211,9 +211,13 @@ input, select, textarea {
 @media print {
   body * { visibility: hidden !important; }
   .area-cetak, .area-cetak * { visibility: visible !important; }
-  .area-cetak { position: absolute; inset: 0; width: 100%; }
+  /* Form mulai dari atas area cetak (di dalam margin @page), lebar penuh
+     area cetak; tinggi shell aplikasi tidak ikut memaksa halaman kedua
+     kosong (Zan, 11 Des 2026: jangan mepet ke atas, margin normal). */
+  .area-cetak { position: absolute; top: 0; left: 0; right: 0; width: 100%; }
+  html, body, #root, #root > div { height: auto !important; min-height: 0 !important; }
   /* Warna form (navy/biru muda, Zan 11 Des 2026) harus ikut tercetak —
      kalau tidak, browser membuang latar dan hasil print jadi polos. */
   .area-cetak, .area-cetak * { print-color-adjust: exact !important; -webkit-print-color-adjust: exact !important; }
-  @page { size: A4; margin: 12mm; }
+  @page { size: A4; margin: 18mm 15mm 15mm; }
 }

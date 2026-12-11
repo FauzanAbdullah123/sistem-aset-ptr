@@ -8118,14 +8118,16 @@ const ITEM_PENGADAAN_KOSONG: PengadaanItemForm = { namaBarang: "", barangId: nul
 function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
   /* Warna seperti Excel "FORMULIR PENGAJUAN & BELANJA ATK" (Zan, 11 Des
      2026): judul + header tabel navy #1F3864 teks putih, isian info +
-     baris total biru muda. printColorAdjust supaya warna ikut tercetak
-     (aturan yang sama juga ada di theme.css @media print). Format tetap
-     form aplikasi: 1 baris TOTAL (= subtotal, tanpa PPN), 2 kolom
-     tanda tangan. */
+     baris total biru muda. Judul form diganti "FORMULIR PENGADAAN
+     BARANG" (Zan, 11 Des 2026 16:15 WIB) + margin atas normal supaya
+     tidak mepet ke tepi kertas. printColorAdjust supaya warna ikut
+     tercetak (aturan yang sama juga ada di theme.css @media print).
+     Format tetap form aplikasi: 1 baris TOTAL (= subtotal, tanpa PPN),
+     2 kolom tanda tangan. */
   return (
     <div className="area-cetak hidden bg-white text-neutral-900 print:block" aria-hidden style={{ printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
-      <div className="mx-auto max-w-[190mm] p-2 text-[12px] leading-relaxed">
-        <h1 className="bg-[#1F3864] py-2 text-center text-[16px] font-extrabold tracking-wide text-white">FORMULIR PENGAJUAN &amp; BELANJA ATK</h1>
+      <div className="mx-auto max-w-[180mm] px-2 pb-2 pt-6 text-[12px] leading-relaxed">
+        <h1 className="bg-[#1F3864] py-2 text-center text-[16px] font-extrabold tracking-wide text-white">FORMULIR PENGADAAN BARANG</h1>
         <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-1 border-b-2 border-neutral-900 pb-3">
           <p><span className="inline-block w-36 font-semibold">Tanggal Pengajuan</span>: <span className="bg-[#D9E1F2] px-1">{tanggalID(pengadaan.tanggalPengajuan)}</span></p>
           <p><span className="inline-block w-36 font-semibold">Periode Kebutuhan</span>: <span className="bg-[#D9E1F2] px-1">{pengadaan.periodeKebutuhan}</span></p>

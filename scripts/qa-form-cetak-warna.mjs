@@ -68,6 +68,10 @@ if (form) {
 }
 cek("theme.css @media print: print-color-adjust exact", theme.includes("print-color-adjust: exact"));
 cek("theme.css @media print: -webkit-print-color-adjust exact", theme.includes("-webkit-print-color-adjust: exact"));
+cek("judul form FORMULIR PENGADAAN BARANG (Zan 11 Des 2026), judul lama hilang dari JSX",
+  form != null && form.includes(">FORMULIR PENGADAAN BARANG<") && !form.replace(/\/\*[\s\S]*?\*\//g, "").includes("BELANJA ATK"));
+cek("margin cetak normal, tidak mepet atas (@page 18mm 15mm 15mm + pt-6)",
+  theme.includes("@page { size: A4; margin: 18mm 15mm 15mm; }") && form != null && form.includes("max-w-[180mm] px-2 pb-2 pt-6"));
 
 /* ================= 2. Render bukti di headless Chromium ================= */
 console.log("== 2. Render: markup form + CSS hasil build -> gambar bukti ==");
@@ -86,8 +90,8 @@ const html = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
 <style>body{margin:0;background:#fff;font-family:ui-sans-serif,system-ui,sans-serif}</style>
 </head><body>
 <div class="area-cetak bg-white text-neutral-900" style="display:block;print-color-adjust:exact;-webkit-print-color-adjust:exact">
-  <div class="mx-auto max-w-[190mm] p-2 text-[12px] leading-relaxed">
-    <h1 class="bg-[#1F3864] py-2 text-center text-[16px] font-extrabold tracking-wide text-white">FORMULIR PENGAJUAN &amp; BELANJA ATK</h1>
+  <div class="mx-auto max-w-[180mm] px-2 pb-2 pt-6 text-[12px] leading-relaxed">
+    <h1 class="bg-[#1F3864] py-2 text-center text-[16px] font-extrabold tracking-wide text-white">FORMULIR PENGADAAN BARANG</h1>
     <div class="mt-4 grid grid-cols-2 gap-x-8 gap-y-1 border-b-2 border-neutral-900 pb-3">
       <p><span class="inline-block w-36 font-semibold">Tanggal Pengajuan</span>: <span class="bg-[#D9E1F2] px-1">1 Desember 2026</span></p>
       <p><span class="inline-block w-36 font-semibold">Periode Kebutuhan</span>: <span class="bg-[#D9E1F2] px-1">Desember 2026</span></p>
