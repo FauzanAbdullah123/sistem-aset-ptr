@@ -7805,13 +7805,17 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
           <div>
             <p className="text-center">Diajukan oleh,</p>
             <div className="h-16" />
-            <p className="border-t border-neutral-900 pt-1 text-center font-semibold">( {pengadaan.pemohon} )</p>
-            <p className="text-center">Staff / Pemohon</p>
+            <div className="flex justify-center">
+              <p className="border-t border-neutral-900 px-3 pt-1 text-center font-semibold">( {pengadaan.pemohon} )</p>
+            </div>
+            <p className="text-center">HRGA</p>
           </div>
           <div>
             <p className="text-center">Disetujui oleh,</p>
             <div className="h-16" />
-            <p className="border-t border-neutral-900 pt-1 text-center font-semibold">( …… )</p>
+            <div className="flex justify-center">
+              <p className="border-t border-neutral-900 px-3 pt-1 text-center font-semibold">( ……………………… )</p>
+            </div>
             <p className="text-center">Manager / Finance</p>
           </div>
         </div>

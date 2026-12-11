@@ -57,7 +57,8 @@ if (form) {
   cek("tanda tangan: 'Disetujui oleh' ada", form.includes("Disetujui oleh"));
   cek("tanda tangan: tetap 2 kolom (grid-cols-2)", form.includes("grid grid-cols-2 gap-6 text-center"));
   cek("tanda tangan: TIDAK ada kolom 'Diperiksa oleh'", !form.includes("Diperiksa oleh"));
-  cek("tanda tangan: nama pemohon + '( …… )' Manager/Finance", form.includes("( {pengadaan.pemohon} )") && form.includes("( …… )") && form.includes("Manager / Finance"));
+  cek("tanda tangan: nama pemohon + placeholder titik-titik panjang Manager/Finance", form.includes("( {pengadaan.pemohon} )") && /\( …{8,} \)/.test(form) && form.includes("Manager / Finance"));
+  cek("tanda tangan: jabatan pemohon HRGA (bukan Staff / Pemohon)", form.includes(">HRGA<") && !form.includes("Staff / Pemohon"));
   /* Cek PPN/SUBTOTAL pada kode JSX-nya saja (bukan komentar penjelas). */
   const formBersih = form.replace(/\/\*[\s\S]*?\*\//g, "");
   cek("TIDAK ada PPN di form cetak", !/PPN/i.test(formBersih));
@@ -124,13 +125,17 @@ const html = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
       <div>
         <p class="text-center">Diajukan oleh,</p>
         <div class="h-16"></div>
-        <p class="border-t border-neutral-900 pt-1 text-center font-semibold">( Rifa Alya Yunizar )</p>
-        <p class="text-center">Staff / Pemohon</p>
+        <div class="flex justify-center">
+          <p class="border-t border-neutral-900 px-3 pt-1 text-center font-semibold">( Rifa Alya Yunizar )</p>
+        </div>
+        <p class="text-center">HRGA</p>
       </div>
       <div>
         <p class="text-center">Disetujui oleh,</p>
         <div class="h-16"></div>
-        <p class="border-t border-neutral-900 pt-1 text-center font-semibold">( …… )</p>
+        <div class="flex justify-center">
+          <p class="border-t border-neutral-900 px-3 pt-1 text-center font-semibold">( ……………………… )</p>
+        </div>
         <p class="text-center">Manager / Finance</p>
       </div>
     </div>
