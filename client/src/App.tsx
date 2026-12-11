@@ -1,10 +1,25 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
-import ExcelJS from "exceljs";
-import {
-Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from "recharts";
+/* ExcelJS (±925KB) + recharts (±330KB) dimuat lazy (latency, Zan
+   11 Des 2026): bundle awal hanya kode yang dibutuhkan login +
+   menu; ExcelJS baru diunduh saat ekspor diklik, recharts saat
+   dashboard tampil (di-preload sesudah login, paralel getData). */
+type Recharts = typeof import("recharts");
+let rechartsPromise: Promise<Recharts> | null = null;
+function muatRecharts(): Promise<Recharts> {
+  rechartsPromise ??= import("recharts");
+  return rechartsPromise;
+}
+function useRecharts(): Recharts | null {
+  const [mod, setMod] = useState<Recharts | null>(null);
+  useEffect(() => {
+    let hidup = true;
+    void muatRecharts().then((m) => { if (hidup) setMod(m); });
+    return () => { hidup = false; };
+  }, []);
+  return mod;
+}
 import {
 ArrowDown,
 ArrowUp,
@@ -1422,6 +1437,7 @@ async function eksporExcel(opts: {
   total?: Record<string, number> | null;
   lembarKedua?: LembarExcel | null;
 }) {
+  const { default: ExcelJS } = await import("exceljs");
   const wb = new ExcelJS.Workbook();
   wb.creator = "Sistem Manajemen GA — PT Pintu Tiga Raharja";
   const isiLembar = (judul: string, subjudul: string, lembar: LembarExcel) => {
@@ -1734,25 +1750,32 @@ async function simpanAsetMulti(
   kirim: (item: AsetItemState) => Promise<string[]>,
   onProgress: (items: AsetItemState[]) => void,
 ): Promise<{ berhasil: HasilSimpanAsetItem[]; gagal: GagalSimpanAsetItem[] }> {
-  const berhasil: HasilSimpanAsetItem[] = [];
-  const gagal: GagalSimpanAsetItem[] = [];
-  for (const item of items) {
-    if (item.tersimpanKodes) {
-      berhasil.push({ kunci: item.kunci, nama: item.nama, kodes: item.tersimpanKodes });
-      continue;
-    }
-    try {
-      const kodes = await kirim(item);
-      item.tersimpanKodes = kodes;
-      item.errorSimpan = "";
-      berhasil.push({ kunci: item.kunci, nama: item.nama, kodes });
-    } catch (e) {
-      item.errorSimpan = e instanceof Error ? e.message : "Gagal menyimpan aset";
-      gagal.push({ kunci: item.kunci, nama: item.nama, pesan: item.errorSimpan });
-    }
-    onProgress([...items]);
-  }
-  return { berhasil, gagal };
+  /* Item dikirim PARALEL (latency, Zan 11 Des 2026) — sebelumnya
+     berurutan, jadi 5 item = 5× waktu satu create. Hasil tetap
+     dilaporkan per item dengan urutan yang sama; item yang sudah
+     tersimpan tidak dikirim ulang. */
+  const hasil = await Promise.all(
+    items.map(async (item): Promise<HasilSimpanAsetItem | GagalSimpanAsetItem> => {
+      if (item.tersimpanKodes) {
+        return { kunci: item.kunci, nama: item.nama, kodes: item.tersimpanKodes };
+      }
+      try {
+        const kodes = await kirim(item);
+        item.tersimpanKodes = kodes;
+        item.errorSimpan = "";
+        return { kunci: item.kunci, nama: item.nama, kodes };
+      } catch (e) {
+        item.errorSimpan = e instanceof Error ? e.message : "Gagal menyimpan aset";
+        return { kunci: item.kunci, nama: item.nama, pesan: item.errorSimpan };
+      } finally {
+        onProgress([...items]);
+      }
+    }),
+  );
+  return {
+    berhasil: hasil.filter((h): h is HasilSimpanAsetItem => "kodes" in h),
+    gagal: hasil.filter((h): h is GagalSimpanAsetItem => "pesan" in h),
+  };
 }
 
 function AssetForm({
@@ -4567,6 +4590,7 @@ function DashboardView({
   onDetail: (a: Asset) => void;
   onFilterDivisi: (divisi: string) => void;
 }) {
+  const recharts = useRecharts();
   const perDivisi = countBy(assets, (a) => a.divisi);
   const perKondisi = countBy(assets, (a) => a.keterangan);
   const perJenis = countBy(assets, (a) => a.jenis);
@@ -4637,15 +4661,19 @@ function DashboardView({
               <h3 className="font-extrabold text-[var(--text)]">Aset per Divisi</h3>
               <p className="text-xs text-[var(--dim)]">Ketuk nama divisi di bawah grafik untuk melihat daftarnya.</p>
               <div className="mt-3 h-56">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={perDivisi} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                    <YAxis allowDecimals={false} domain={[0, "dataMax"]} tick={{ fontSize: 12 }} />
-                    <Tooltip formatter={(v) => [`${v} unit`, "Jumlah"]} />
-                    <Bar dataKey="value" fill="#ea6a0a" radius={[8, 8, 0, 0]} maxBarSize={96} isAnimationActive={false} />
-                  </BarChart>
-                </ResponsiveContainer>
+                {recharts ? (
+                  <recharts.ResponsiveContainer width="100%" height="100%">
+                    <recharts.BarChart data={perDivisi} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                      <recharts.CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <recharts.XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                      <recharts.YAxis allowDecimals={false} domain={[0, "dataMax"]} tick={{ fontSize: 12 }} />
+                      <recharts.Tooltip formatter={(v) => [`${v} unit`, "Jumlah"]} />
+                      <recharts.Bar dataKey="value" fill="#ea6a0a" radius={[8, 8, 0, 0]} maxBarSize={96} isAnimationActive={false} />
+                    </recharts.BarChart>
+                  </recharts.ResponsiveContainer>
+                ) : (
+                  <div className="h-full animate-pulse rounded-2xl bg-[var(--surface2)]" aria-hidden="true" />
+                )}
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {perDivisi.map((l) => (
@@ -4661,16 +4689,20 @@ function DashboardView({
               <h3 className="font-extrabold text-[var(--text)]">Kondisi Aset</h3>
               <p className="text-xs text-[var(--dim)]">Dari {assets.length} unit terdaftar.</p>
               <div className="relative mx-auto mt-2 h-44 w-44">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={perKondisi} dataKey="value" nameKey="name" innerRadius={52} outerRadius={78} paddingAngle={2} strokeWidth={0} isAnimationActive={false}>
-                      {perKondisi.map((k) => (
-                        <Cell key={k.name} fill={KONDISI_COLORS[k.name] ?? "#64748b"} />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(v, name) => [`${v} unit`, name]} />
-                  </PieChart>
-                </ResponsiveContainer>
+                {recharts ? (
+                  <recharts.ResponsiveContainer width="100%" height="100%">
+                    <recharts.PieChart>
+                      <recharts.Pie data={perKondisi} dataKey="value" nameKey="name" innerRadius={52} outerRadius={78} paddingAngle={2} strokeWidth={0} isAnimationActive={false}>
+                        {perKondisi.map((k) => (
+                          <recharts.Cell key={k.name} fill={KONDISI_COLORS[k.name] ?? "#64748b"} />
+                        ))}
+                      </recharts.Pie>
+                      <recharts.Tooltip formatter={(v, name) => [`${v} unit`, name]} />
+                    </recharts.PieChart>
+                  </recharts.ResponsiveContainer>
+                ) : (
+                  <div className="h-full animate-pulse rounded-full bg-[var(--surface2)]" aria-hidden="true" />
+                )}
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                   <span className="text-2xl font-extrabold text-[var(--text)]">{assets.length}</span>
                   <span className="text-[11px] font-semibold text-[var(--dim)]">total unit</span>
@@ -9668,6 +9700,9 @@ export function App() {
   const queryClient = useQueryClient();
 
   const data = useQuery({ queryKey: ["data", sesiEpoch()], queryFn: () => api.getData({ token: sesiToken() }), enabled: !!user });
+  /* Preload grafik dashboard paralel dengan getData sesudah login,
+     supaya chunk recharts sudah siap saat dashboard tampil. */
+  useEffect(() => { if (user) void muatRecharts(); }, [user]);
 
   /* Peran pengguna dari server (getData.pengguna): ADMIN = HRGA,
      WAKIL_DIVISI = wakil satu divisi. Wakil hanya melihat Permintaan

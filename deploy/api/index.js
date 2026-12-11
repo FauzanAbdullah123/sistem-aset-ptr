@@ -521,14 +521,18 @@ async function cekRateLimit(email, ipHash) {
 }
 
 async function catatPercobaan(email, ipHash, success) {
-  await db("login_attempts", {
-    method: "POST",
-    body: { email, ip_hash: ipHash, success },
-    headers: { prefer: "return=minimal" },
-  }).catch(() => {});
-  /* Bersihkan catatan lama supaya tabel tidak membengkak. */
+  /* Catat + bersihkan catatan lama paralel (latency, Zan 11 Des 2026):
+     DELETE hanya menyentuh baris >7 hari, tidak bisa menghapus baris
+     yang baru dicatat. */
   const batas = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  await db(`login_attempts?created_at=lt.${q(batas)}`, { method: "DELETE" }).catch(() => {});
+  await Promise.all([
+    db("login_attempts", {
+      method: "POST",
+      body: { email, ip_hash: ipHash, success },
+      headers: { prefer: "return=minimal" },
+    }).catch(() => {}),
+    db(`login_attempts?created_at=lt.${q(batas)}`, { method: "DELETE" }).catch(() => {}),
+  ]);
 }
 
 /* ---------------- Validasi input (sama dengan aplikasi) ---------------- */
@@ -935,7 +939,14 @@ const DEFAULT_MASTER = [
   { category: "ruangan", name: "Mess" },
 ];
 
+/* Cache per-instance: ensureMaster dipanggil di getData/createAsset,
+   padahal isinya hanya memastikan seed awal ada. Cek ulang maksimal
+   sekali per 60 detik per instance hangat (latency, Zan 11 Des 2026);
+   master yang dikosongkan manual akan ter-seed lagi sesudah jendela
+   itu / instance baru. */
+let masterTerakhirDicek = 0;
 async function ensureMaster() {
+  if (Date.now() - masterTerakhirDicek < 60_000) return;
   const existing = await db("master_items?select=id&limit=1");
   if (!existing || existing.length === 0) {
     await db("master_items?on_conflict=category,name", {
@@ -950,6 +961,7 @@ async function ensureMaster() {
       headers: { prefer: "resolution=ignore-duplicates,return=minimal" },
     });
   }
+  masterTerakhirDicek = Date.now();
 }
 
 /* Cascade edit Data Master (Zan, 11 Des 2026 15:34–15:38 WIB): nilai
@@ -999,24 +1011,17 @@ function ringkasCascadeMaster(cascade) {
   return bagian.length ? bagian.join(", ") : "belum ada data lain";
 }
 
-async function generateKode(divisi) {
+async function kodeDivisiDari(divisi) {
   const rows = await db("master_items?category=eq.divisi&select=name,code");
   const found = (rows || []).find((r) => r.name === divisi);
-  let kodeDivisi;
-  if (found?.code) {
-    kodeDivisi = found.code.toUpperCase().slice(0, 4);
-  } else {
-    const letters = divisi.replace(/[^A-Za-z]/g, "").toUpperCase();
-    kodeDivisi = (letters.slice(0, 3) || "PTR").padEnd(3, "X");
-  }
-  const prefix = `PTR${kodeDivisi}`;
-  for (let attempt = 0; attempt < 20; attempt++) {
-    const acak = crypto.getRandomValues(new Uint32Array(1))[0] % 90_000_000;
-    const kode = `${prefix}${10_000_000 + acak}`;
-    const clash = await db(`assets?kode=eq.${q(kode)}&select=id&limit=1`);
-    if (!clash || clash.length === 0) return kode;
-  }
-  throw new Error("Gagal membuat kode aset unik");
+  if (found?.code) return found.code.toUpperCase().slice(0, 4);
+  const letters = divisi.replace(/[^A-Za-z]/g, "").toUpperCase();
+  return (letters.slice(0, 3) || "PTR").padEnd(3, "X");
+}
+
+function buatKodeAcak(kodeDivisi) {
+  const acak = crypto.getRandomValues(new Uint32Array(1))[0] % 90_000_000;
+  return `PTR${kodeDivisi}${10_000_000 + acak}`;
 }
 
 /* ---------------- Foto (bucket privat + signed URL) ---------------- */
@@ -1084,6 +1089,34 @@ async function fotoSignedUrl(key) {
   } catch {
     return null;
   }
+}
+
+/* Signed URL banyak foto dalam SATU request (endpoint batch Storage),
+   bukan satu request per foto (latency, Zan 11 Des 2026). Bila batch
+   gagal, fallback per foto supaya perilaku tetap sama. */
+async function fotoSignedUrls(keys) {
+  const unik = [...new Set((keys || []).filter(Boolean))];
+  const hasil = new Map();
+  if (unik.length === 0) return hasil;
+  try {
+    const data = await supabaseFetch(`/storage/v1/object/sign/${BUCKET_FOTO}`, {
+      method: "POST",
+      body: { expiresIn: 3600, paths: unik },
+    });
+    for (const item of data || []) {
+      if (item?.path && item?.signedURL) {
+        hasil.set(item.path, `${SUPABASE_URL}/storage/v1${item.signedURL}`);
+      }
+    }
+  } catch {
+    /* lanjut fallback di bawah */
+  }
+  const sisa = unik.filter((k) => !hasil.has(k));
+  if (sisa.length > 0) {
+    const urls = await Promise.all(sisa.map((k) => fotoSignedUrl(k)));
+    sisa.forEach((k, i) => { if (urls[i]) hasil.set(k, urls[i]); });
+  }
+  return hasil;
 }
 
 /* ---------------- Validasi foto form bertanda tangan (Gemini Vision) ---------------- */
@@ -1195,7 +1228,7 @@ async function validasiFotoTtd(dataBase64, mimeType) {
 
 /* ---------------- Pemetaan baris aset ---------------- */
 
-async function mapAsset(r) {
+function mapAsset(r, fotoUrl = null) {
   return {
     id: r.id,
     kode: r.kode,
@@ -1214,7 +1247,7 @@ async function mapAsset(r) {
     keterangan: r.keterangan,
     status: r.status,
     catatan: r.catatan,
-    fotoUrl: await fotoSignedUrl(r.foto_key),
+    fotoUrl,
     hargaJual: r.harga_jual == null ? null : Number(r.harga_jual),
     tanggalJual: r.tanggal_jual,
     pembeli: r.pembeli,
@@ -1470,7 +1503,7 @@ function grupIdBaru() {
   return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-async function mapPengadaan(r, items) {
+function mapPengadaan(r, items, fotoTtdUrl = null) {
   const daftar = (items || []).map((it) => ({
     id: it.id,
     barangId: it.barang_id ?? null,
@@ -1490,7 +1523,7 @@ async function mapPengadaan(r, items) {
     pemohon: r.pemohon,
     status: r.status,
     keterangan: r.keterangan,
-    fotoTtdUrl: await fotoSignedUrl(r.foto_ttd_key),
+    fotoTtdUrl,
     verifikasiFoto: r.verifikasi_foto ?? null,
     alasanVerifikasi: r.alasan_verifikasi ?? null,
     items: daftar,
@@ -1700,10 +1733,14 @@ const actions = {
 
   async login(ctx, args) {
     const email = args.email;
-    await cekRateLimit(email, ctx.ipHash);
-    /* select=* supaya tetap jalan bila kolom aktif belum ada
+    /* Cek rate-limit + ambil pengguna paralel (latency, Zan 11 Des
+       2026); rate-limit tetap ditegakkan sebelum hash/sesi dibuat.
+       select=* supaya tetap jalan bila kolom aktif belum ada
        (migrasi 202612110001 belum dijalankan). */
-    const rows = await db(`users?email=eq.${q(email)}&select=*&limit=1`);
+    const [, rows] = await Promise.all([
+      cekRateLimit(email, ctx.ipHash),
+      db(`users?email=eq.${q(email)}&select=*&limit=1`),
+    ]);
     const user = rows?.[0];
     /* Tetap hash walau user tidak ada, supaya waktu respons tidak
        membocorkan email mana yang terdaftar. */
@@ -1717,8 +1754,10 @@ const actions = {
       await catatPercobaan(email, ctx.ipHash, false);
       return { result: { ok: false, nama: "", pesan: "Akun ini sudah dinonaktifkan, hubungi HRGA", token: "" } };
     }
-    await catatPercobaan(email, ctx.ipHash, true);
-    const cookie = await buatSesi(email, user.nama);
+    const [, cookie] = await Promise.all([
+      catatPercobaan(email, ctx.ipHash, true),
+      buatSesi(email, user.nama),
+    ]);
     return {
       result: { ok: true, nama: user.nama, pesan: "Login berhasil", token: "cookie-session" },
       headers: { "set-cookie": cookie },
@@ -1746,11 +1785,42 @@ const actions = {
   },
 
   async getData(ctx) {
-    const me = await penggunaDariSesi(ctx.event);
-    await ensureMaster();
-    /* Query master dan aset tidak saling tergantung, jadi dijalankan
-       paralel (satu round-trip hemat saat Function di US dan
-       Supabase di Singapore). Signed URL foto sudah paralel di bawah. */
+    /* ensureMaster paralel dengan cek sesi (tidak saling tergantung;
+       ter-cache 60 detik per instance). */
+    const [me] = await Promise.all([penggunaDariSesi(ctx.event), ensureMaster()]);
+    /* Wakil divisi hanya boleh melihat permintaan divisinya + katalog
+       barang (untuk picker): tabel lain TIDAK di-query sama sekali
+       (latency + penegakan di server, Zan 11 Des 2026) — sebelumnya
+       semua tabel diambil lalu dibuang. Permintaan disaring divisi
+       langsung di query. */
+    if (me.role === "WAKIL_DIVISI") {
+      const [barangRows, permintaanRows, userRows] = await Promise.all([
+        dbAman("stok_barang?select=*&order=nama_barang.asc"),
+        dbAman(`permintaan_barang?divisi=eq.${q(me.divisi ?? "")}&select=*&order=tanggal.desc,id.desc`),
+        db("users?select=id,nama"),
+      ]);
+      const namaById = new Map((userRows || []).map((u) => [u.id, u.nama]));
+      return {
+        result: {
+          pengguna: { id: me.id, nama: me.nama, email: me.email, role: me.role, divisi: me.divisi },
+          namaHrga: null,
+          masters: [],
+          assets: [],
+          kendaraan: [],
+          servis: [],
+          gudang: [],
+          stokBarang: (barangRows || []).map((r) => mapStokBarang(r, true)),
+          stokTransaksi: [],
+          permintaan: (permintaanRows || []).map((r) => mapPermintaan(r, namaById, true)),
+          pengadaan: [],
+          stats: { totalUnit: 0, totalHargaBeli: 0, totalHargaPasar: 0, jumlahDivisi: 0, kondisiBaik: 0, kondisiRusak: 0, berfoto: 0, terjual: 0, totalHargaJual: 0, rusakSiapJual: 0, jumlahKendaraan: 0 },
+        },
+      };
+    }
+    /* Semua query tabel paralel dalam satu gelombang. Nama pengaju +
+       nama HRGA diturunkan dari satu query users yang sama (sebelumnya
+       namaHrga() query terpisah sesudahnya). Signed URL semua foto
+       (aset + form pengadaan) diambil batch dalam satu request. */
     const [masters, rows, kendaraanRows, servisRows, gudangRows, barangRows, transaksiRows, permintaanRows, pengadaanRows, pengadaanItemRows, userRows] = await Promise.all([
       db("master_items?select=*&order=category.asc,name.asc"),
       db("assets?select=*&order=id.desc"),
@@ -1763,19 +1833,9 @@ const actions = {
       dbAman("permintaan_barang?select=*&order=tanggal.desc,id.desc"),
       dbAman("pengadaan?select=*&order=tanggal_pengajuan.desc,id.desc"),
       dbAman("pengadaan_item?select=*&order=id.asc"),
-      /* Nama pengaju — dihitung server-side saja; yang dikirim ke client
-         hanya nama per baris permintaan, bukan daftar pengguna. */
-      db("users?select=id,nama"),
+      db("users?select=id,nama,role,aktif&order=id.asc"),
     ]);
-    /* Wakil divisi hanya boleh melihat permintaan divisinya + katalog
-       barang (untuk picker): semua data lain dikosongkan di sini,
-       sebelum dikirim ke client (penegakan di server, bukan di UI). */
-    const isWakil = me.role === "WAKIL_DIVISI";
     const namaById = new Map((userRows || []).map((u) => [u.id, u.nama]));
-    const permintaanTampil = isWakil
-      ? (permintaanRows || []).filter((r) => r.divisi === me.divisi)
-      : (permintaanRows || []);
-    const assets = isWakil ? [] : await Promise.all((rows || []).map(mapAsset));
     const list = rows || [];
     const itemRowsByPengadaan = new Map();
     for (const it of pengadaanItemRows || []) {
@@ -1783,15 +1843,18 @@ const actions = {
       itemRowsByPengadaan.get(it.pengadaan_id).push(it);
     }
     /* Nama HRGA untuk default kolom pemohon pengadaan (Zan, 11 Des
-       2026): dihitung server-side dari akun ADMIN yang aktif — client
-       tidak perlu menebak. Wakil tidak menerima nama ini (tidak
-       membuat pengadaan). */
-    const namaHrgaValue = isWakil ? null : await namaHrga();
+       2026): akun ADMIN aktif id terkecil, sama seperti namaHrga(). */
+    const namaHrgaValue =
+      (userRows || []).find((u) => (u.role ?? "ADMIN") === "ADMIN" && u.aktif !== false)?.nama ?? null;
+    const fotoUrls = await fotoSignedUrls([
+      ...list.map((r) => r.foto_key),
+      ...(pengadaanRows || []).map((p) => p.foto_ttd_key),
+    ]);
     return {
       result: {
         pengguna: { id: me.id, nama: me.nama, email: me.email, role: me.role, divisi: me.divisi },
         namaHrga: namaHrgaValue,
-        masters: isWakil ? [] : (masters || []).map((m) => ({
+        masters: (masters || []).map((m) => ({
           id: m.id,
           category: m.category,
           name: m.name,
@@ -1799,17 +1862,16 @@ const actions = {
           extra: m.extra,
           harga: m.harga == null ? null : Number(m.harga),
         })),
-        assets,
-        kendaraan: isWakil ? [] : (kendaraanRows || []).map(mapKendaraan),
-        servis: isWakil ? [] : (servisRows || []).map(mapServis),
-        gudang: isWakil ? [] : (gudangRows || []).map(mapStokGudang),
-        stokBarang: (barangRows || []).map((r) => mapStokBarang(r, isWakil)),
-        stokTransaksi: isWakil ? [] : (transaksiRows || []).map(mapStokTransaksi),
-        permintaan: permintaanTampil.map((r) => mapPermintaan(r, namaById, isWakil)),
-        pengadaan: isWakil ? [] : await Promise.all((pengadaanRows || []).map((p) => mapPengadaan(p, itemRowsByPengadaan.get(p.id) || []))),
-        stats: isWakil
-          ? { totalUnit: 0, totalHargaBeli: 0, totalHargaPasar: 0, jumlahDivisi: 0, kondisiBaik: 0, kondisiRusak: 0, berfoto: 0, terjual: 0, totalHargaJual: 0, rusakSiapJual: 0, jumlahKendaraan: 0 }
-          : {
+        assets: list.map((r) => mapAsset(r, fotoUrls.get(r.foto_key) ?? null)),
+        kendaraan: (kendaraanRows || []).map(mapKendaraan),
+        servis: (servisRows || []).map(mapServis),
+        gudang: (gudangRows || []).map(mapStokGudang),
+        stokBarang: (barangRows || []).map((r) => mapStokBarang(r, false)),
+        stokTransaksi: (transaksiRows || []).map(mapStokTransaksi),
+        permintaan: (permintaanRows || []).map((r) => mapPermintaan(r, namaById, false)),
+        pengadaan: (pengadaanRows || []).map((p) =>
+          mapPengadaan(p, itemRowsByPengadaan.get(p.id) || [], fotoUrls.get(p.foto_ttd_key) ?? null)),
+        stats: {
           totalUnit: list.length,
           totalHargaBeli: list.reduce((s, r) => s + Number(r.harga_beli), 0),
           totalHargaPasar: list.reduce((s, r) => s + Number(r.harga_pasar ?? 0), 0),
@@ -1828,24 +1890,39 @@ const actions = {
 
   async createAsset(ctx, args) {
     await requireAdmin(ctx.event);
-    await ensureMaster();
-    const fotoKey = await saveFoto(args.foto);
-    const kodes = [];
+    /* Foto, kode divisi, dan ensureMaster paralel; kode semua unit
+       dicek bentrok dalam satu query lalu di-insert SEKALIGUS
+       (latency, Zan 11 Des 2026) — sebelumnya 3 round-trip berurutan
+       per unit. Insert massal PostgREST bersifat atomik: semua unit
+       masuk atau tidak sama sekali. */
+    const [fotoKey, kodeDivisi] = await Promise.all([
+      saveFoto(args.foto),
+      kodeDivisiDari(args.divisi),
+      ensureMaster(),
+    ]);
     try {
-      for (let i = 0; i < args.jumlah; i++) {
-        const kode = await generateKode(args.divisi);
-        await db("assets", {
-          method: "POST",
-          body: assetRow(args, { kode, foto_key: fotoKey }),
-          headers: { prefer: "return=minimal" },
-        });
-        kodes.push(kode);
+      const kodes = [];
+      for (let attempt = 0; attempt < 20 && kodes.length < args.jumlah; attempt++) {
+        const kandidat = [];
+        while (kandidat.length < args.jumlah - kodes.length) {
+          const kode = buatKodeAcak(kodeDivisi);
+          if (!kodes.includes(kode) && !kandidat.includes(kode)) kandidat.push(kode);
+        }
+        const bentrok = await db(`assets?kode=in.(${kandidat.join(",")})&select=kode`);
+        const terpakai = new Set((bentrok || []).map((r) => r.kode));
+        kodes.push(...kandidat.filter((k) => !terpakai.has(k)));
       }
+      if (kodes.length < args.jumlah) throw new Error("Gagal membuat kode aset unik");
+      await db("assets", {
+        method: "POST",
+        body: kodes.map((kode) => assetRow(args, { kode, foto_key: fotoKey })),
+        headers: { prefer: "return=minimal" },
+      });
+      return { result: { kodes } };
     } catch (e) {
-      if (kodes.length === 0) await hapusFotoStorage(fotoKey);
+      await hapusFotoStorage(fotoKey);
       throw e;
     }
-    return { result: { kodes } };
   },
 
   async updateAsset(ctx, args) {
@@ -2772,7 +2849,7 @@ const actions = {
        tanpa daftar aset dan tanpa sesi. */
     const row = await ambilAset(args.id);
     if (!row) return { result: { asset: null } };
-    return { result: { asset: await mapAsset(row) } };
+    return { result: { asset: mapAsset(row, await fotoSignedUrl(row.foto_key)) } };
   },
 
 };

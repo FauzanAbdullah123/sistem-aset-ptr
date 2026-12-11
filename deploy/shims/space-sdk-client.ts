@@ -9,7 +9,9 @@ import { QueryClient } from "@tanstack/react-query";
 
 export const spaceQueryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, refetchOnWindowFocus: false },
+    /* staleTime 30 detik: pindah menu/remount tidak refetch sia-sia;
+       mutasi tetap invalidate + refetch seperti sebelumnya. */
+    queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 },
     mutations: { retry: false },
   },
 });

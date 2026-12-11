@@ -76,14 +76,20 @@ const deployShims = {
   },
 };
 
+/* splitting: ExcelJS + recharts jadi chunk terpisah yang dimuat lazy
+   (latency, Zan 11 Des 2026) — bundle awal turun dari ±2MB. Nama
+   file ber-hash bawaan esbuild untuk cache jangka panjang. */
 const jsResult = await esbuild.build({
   entryPoints: [join(clientDir, "src", "main.tsx")],
   bundle: true,
+  splitting: true,
   minify: true,
   format: "esm",
   target: ["es2022"],
   jsx: "automatic",
-  outfile: join(assetsDir, "app.js"),
+  outdir: assetsDir,
+  entryNames: "app-[hash]",
+  chunkNames: "chunk-[hash]",
   /* Paket dicari di deploy/node_modules, bukan root. */
   nodePaths: [join(deployDir, "node_modules")],
   loader: { ".jpg": "file", ".jpeg": "file", ".png": "file", ".webp": "file" },
@@ -95,13 +101,10 @@ const jsResult = await esbuild.build({
   logLevel: "info",
 });
 
-/* Nama file JS ber-hash untuk cache jangka panjang. */
-const jsOutput = Object.keys(jsResult.metafile.outputs).find((p) => p.endsWith("app.js"));
+/* Entry JS = output yang punya entryPoint di metafile. */
+const jsOutput = Object.entries(jsResult.metafile.outputs).find(([, o]) => o.entryPoint)?.[0];
 if (!jsOutput) throw new Error("Output JS tidak ditemukan");
-const jsText = await readFile(jsOutput, "utf8");
-const jsName = `app-${hash(jsText)}.js`;
-await writeFile(join(assetsDir, jsName), jsText);
-await rm(jsOutput);
+const jsName = jsOutput.split("/").pop();
 
 /* --- Favicon: logo PTR sebagai ikon tab browser ---
    Logo (client/src/assets/logo-ptr.png, 230x230, TRANSPARAN) disalin

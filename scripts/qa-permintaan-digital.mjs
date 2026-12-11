@@ -1086,7 +1086,7 @@ console.log("== 15. Wakil tanpa harga: payload getData + harga diisi server ==")
   cek("UI kiriman wakil: harga tidak dikirim dari client", permViewWakil.includes("const harga = isWakil || it.hargaSatuan"));
   const vercelWakil = readFileSync(join(ROOT, "deploy", "api", "index.js"), "utf-8");
   const netlifyWakil = readFileSync(join(ROOT, "deploy", "netlify", "functions", "api.mjs"), "utf-8");
-  for (const pola of ["hargaPermintaanWakil", "mapStokBarang(r, isWakil)", "mapPermintaan(r, namaById, isWakil)"]) {
+  for (const pola of ["hargaPermintaanWakil", "mapStokBarang(r, true)", "mapPermintaan(r, namaById, true)", "mapStokBarang(r, false)", "mapPermintaan(r, namaById, false)"]) {
     cek(`pola "${pola}" ada di KEDUA file API`, vercelWakil.includes(pola) && netlifyWakil.includes(pola));
   }
 }

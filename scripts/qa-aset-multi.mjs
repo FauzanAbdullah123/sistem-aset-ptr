@@ -117,7 +117,10 @@ const bersih = (s) => s
   .replace(/: \(items[^)]*\) => void/g, "")
   .replace(/\): Promise<\{[^}]*\}>/g, ")")
   .replace(/: HasilSimpanAsetItem\[\]/g, "")
-  .replace(/: GagalSimpanAsetItem\[\]/g, "");
+  .replace(/: GagalSimpanAsetItem\[\]/g, "")
+  .replace(/: Promise<HasilSimpanAsetItem \| GagalSimpanAsetItem>/g, "")
+  .replace(/\(h\): h is HasilSimpanAsetItem/g, "(h)")
+  .replace(/\(h\): h is GagalSimpanAsetItem/g, "(h)");
 
 const srcStandar = ekstrak(app, "terapkanStandarMaster");
 const srcSimpan = ekstrak(app, "simpanAsetMulti");
@@ -159,8 +162,8 @@ if (simpanAsetMulti) {
   cek("simpan 3 item sekali jalan -> semua berhasil", r.berhasil.length === 3 && r.gagal.length === 0);
   cek("qty>1 menghasilkan unit sebanyak qty (2+3+1=6 kode)",
     r.berhasil.flatMap((b) => b.kodes).length === 6);
-  cek("pengiriman berurutan per item (satu request selesai sebelum berikutnya)",
-    urutan.join(",") === "mulai-1,selesai-1,mulai-2,selesai-2,mulai-3,selesai-3", urutan.join(","));
+  cek("pengiriman paralel per item (semua mulai sebelum ada yang selesai; latency Zan 11 Des 2026)",
+    urutan.slice(0, 3).join(",") === "mulai-1,mulai-2,mulai-3", urutan.join(","));
   cek("nama duplikat (item 1 & 3) sama-sama tersimpan",
     items[0].tersimpanKodes?.length === 2 && items[2].tersimpanKodes?.length === 1);
 
