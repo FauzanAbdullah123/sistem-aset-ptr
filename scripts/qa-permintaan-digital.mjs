@@ -285,9 +285,11 @@ console.log("== 1. getData: wakil hanya lihat divisinya, admin lihat semua ==");
   cek("wakil tetap dapat katalog barang (picker)", (r.body.result?.stokBarang || []).length === 3);
   cek("diajukanOleh terisi dari user_id", (r.body.result?.permintaan || []).every((p) => p.diajukanOleh === "Wakil UFS"), JSON.stringify(r.body.result?.permintaan?.map((p) => p.diajukanOleh)));
   cek("respons wakil tidak berisi password_hash", !JSON.stringify(r.body).includes("password_hash"));
+  cek("wakil getData namaHrga null (tidak membuat pengadaan)", r.body.result?.namaHrga === null, JSON.stringify(r.body.result?.namaHrga));
 
   const ra = await panggilNetlify(modNetlify.handler, "getData", { token: "x" }, "token-admin");
   cek("admin getData 200", ra.status === 200);
+  cek("admin getData namaHrga = nama akun ADMIN", ra.body.result?.namaHrga === "Admin GA", JSON.stringify(ra.body.result?.namaHrga));
   cek("admin lihat semua divisi permintaan", new Set((ra.body.result?.permintaan || []).map((p) => p.divisi)).size === 4, JSON.stringify((ra.body.result?.permintaan || []).map((p) => p.divisi)));
   cek("admin lihat pengadaan + stok", (ra.body.result?.stokBarang || []).length === 3);
   cek("pengguna admin dikenali", ra.body.result?.pengguna?.role === "ADMIN");
@@ -310,9 +312,11 @@ console.log("== 2. createPermintaan wakil: divisi/pemohon/status dipaksa dari ak
   const ra = await panggilNetlify(modNetlify.handler, "createPermintaan", ARGS_PERMINTAAN, "token-admin");
   cek("admin create 200", ra.status === 200, JSON.stringify(ra.body));
   const kirimA = tulis.find((t) => t.tabel === "permintaan_barang" && t.method === "POST");
-  cek("admin: divisi/status dari form dipertahankan", kirimA?.body?.divisi === "FFI" && kirimA?.body?.status === "DISETUJUI", JSON.stringify(kirimA?.body));
+  /* Zan, 11 Des 2026: permintaan baru SELALU DIAJUKAN — status dari
+     form diabaikan untuk semua peran, termasuk admin. */
+  cek("admin: divisi dari form dipertahankan, status dipaksa DIAJUKAN", kirimA?.body?.divisi === "FFI" && kirimA?.body?.status === "DIAJUKAN", JSON.stringify(kirimA?.body));
   cek("admin: user_id tercatat", kirimA?.body?.user_id === 1);
-  cek("admin DISETUJUI -> baris KELUAR dibuat", tulis.some((t) => t.tabel === "stok_transaksi" && t.method === "POST" && t.body?.jenis === "KELUAR"));
+  cek("admin kirim DISETUJUI -> tersimpan DIAJUKAN, tidak ada baris KELUAR", !tulis.some((t) => t.tabel === "stok_transaksi" && t.method === "POST" && t.body?.jenis === "KELUAR"));
 }
 
 /* ================= 3. createPermintaan tanpa kolom user_id (pra-migrasi) ================= */
@@ -449,6 +453,22 @@ console.log("== 6. gabungPermintaanKePengadaan: qty dijumlah, DITOLAK/DALAM dito
   const items5 = (tulis.find((t) => t.tabel === "pengadaan_item")?.body) || [];
   cek("hanya Pulpen yang jadi item (qty 2)", items5.length === 1 && items5[0]?.nama_barang === "Pulpen", JSON.stringify(items5));
   cek("permintaan null-qty tetap ditandai DALAM PENGADAAN", tulis.filter((t) => t.tabel === "permintaan_barang" && t.method === "PATCH").length === 2);
+
+  /* Pemohon pengadaan gabungan SELALU HRGA (Zan, 11 Des 2026): nama
+     dari akun ADMIN yang aktif, bukan isian client / nama akun login. */
+  reset();
+  const r6 = await panggilNetlify(
+    modNetlify.handler,
+    "gabungPermintaanKePengadaan",
+    { token: "x", permintaanIds: [10, 11], tanggalPengajuan: "2026-12-11", periodeKebutuhan: "Desember 2026", divisi: "Semua Divisi", pemohon: "Fauzan Abdullah" },
+    "token-admin",
+  );
+  cek("gabung pemohon akun login -> 200", r6.status === 200, JSON.stringify(r6.body));
+  const postPengadaan6 = tulis.find((t) => t.tabel === "pengadaan" && t.method === "POST");
+  /* "Admin GA" jadi "Admin Ga" karena titleCaseID (quirk lama: GA
+     belum ada di daftar akronim) — yang penting namanya dari akun
+     ADMIN, bukan dari isian client. */
+  cek("gabung pemohon = nama akun ADMIN, bukan Fauzan Abdullah", postPengadaan6?.body?.pemohon === "Admin Ga", JSON.stringify(postPengadaan6?.body));
 }
 
 /* ================= 7. Kelola Pengguna ================= */
@@ -728,6 +748,16 @@ const ARGS_MULTI = {
   cek("item manual tertaut ke master baru", rows.find((p) => p.nama_barang === "Spidol Baru")?.barang_id === masterBaru?.id, JSON.stringify(rows.find((p) => p.nama_barang === "Spidol Baru")));
   cek("DIAJUKAN -> tidak ada baris KELUAR", !tulis.some((t) => t.tabel === "stok_transaksi" && t.method === "POST"));
 
+  /* Zan, 11 Des 2026: status DISETUJUI dari client diabaikan — multi
+     buatan admin pun tersimpan DIAJUKAN (perilaku: diabaikan, bukan
+     400, sama seperti createPengadaan). */
+  reset();
+  const rDisetujui = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", { ...ARGS_MULTI, status: "DISETUJUI" }, "token-admin");
+  cek("admin multi kirim DISETUJUI -> 200 (diabaikan, bukan 400)", rDisetujui.status === 200, JSON.stringify(rDisetujui.body));
+  const rowsD = DB.permintaan_barang.filter((p) => (rDisetujui.body.result?.ids || []).includes(p.id));
+  cek("admin multi kirim DISETUJUI -> tersimpan DIAJUKAN", rowsD.length === 3 && rowsD.every((p) => p.status === "DIAJUKAN"), JSON.stringify(rowsD.map((p) => p.status)));
+  cek("admin multi kirim DISETUJUI -> tidak ada baris KELUAR", !tulis.some((t) => t.tabel === "stok_transaksi" && t.method === "POST"));
+
   reset();
   const rw = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", { ...ARGS_MULTI, divisi: "FFI", pemohon: "Orang Lain", status: "DISETUJUI" }, "token-wakil");
   cek("wakil multi 200 (dipaksa, bukan 403)", rw.status === 200, JSON.stringify(rw.body));
@@ -754,13 +784,16 @@ const ARGS_MULTI = {
   const rowsPra = DB.permintaan_barang.filter((p) => (pra.body.result?.ids || []).includes(p.id));
   cek("pra-migrasi: 3 baris tersimpan tanpa grup_id", rowsPra.length === 3 && rowsPra.every((p) => p.grup_id === undefined), JSON.stringify(rowsPra.map((p) => p.grup_id)));
 
+  /* Zan, 11 Des 2026: status DISETUJUI dari client diabaikan — multi
+     tersimpan DIAJUKAN dan TIDAK ada baris KELUAR. KELUAR baru dibuat
+     saat HRGA menyetujui lewat updatePermintaan (diuji di seksi 5). */
   reset();
   const rj = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", { ...ARGS_MULTI, status: "DISETUJUI", items: ARGS_MULTI.items.slice(0, 2) }, "token-admin");
-  cek("admin multi DISETUJUI 200", rj.status === 200, JSON.stringify(rj.body));
+  cek("admin multi DISETUJUI 200 (diabaikan, bukan 400)", rj.status === 200, JSON.stringify(rj.body));
+  const rowsJ = DB.permintaan_barang.filter((p) => (rj.body.result?.ids || []).includes(p.id));
+  cek("admin multi DISETUJUI -> tersimpan DIAJUKAN", rowsJ.length === 2 && rowsJ.every((p) => p.status === "DIAJUKAN"), JSON.stringify(rowsJ.map((p) => p.status)));
   const keluar = tulis.filter((t) => t.tabel === "stok_transaksi" && t.method === "POST");
-  cek("DISETUJUI multi -> 2 baris KELUAR (satu per item)", keluar.length === 2 && keluar.every((t) => t.body?.jenis === "KELUAR"), JSON.stringify(keluar.map((t) => t.body?.nama_barang)));
-  cek("KELUAR tertaut ke ids hasil multi", keluar.every((t) => (rj.body.result?.ids || []).includes(t.body?.permintaan_id)));
-  cek("KELUAR Kertas A4 qty 2", keluar.find((t) => t.body?.nama_barang === "Kertas A4")?.body?.jumlah === 2);
+  cek("admin multi DISETUJUI -> tidak ada baris KELUAR", keluar.length === 0, JSON.stringify(keluar.map((t) => t.body?.nama_barang)));
 
   reset();
   const rv = await panggilVercel(modVercel.default, "createPermintaanMulti", ARGS_MULTI, "token-admin");

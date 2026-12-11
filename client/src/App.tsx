@@ -6454,11 +6454,14 @@ const ITEM_PERMINTAAN_KOSONG: PermintaanItemForm = { barangId: null, namaBarang:
 
 /* Picker barang dari katalog stok untuk form permintaan multi-item
    (Zan, 11 Des 2026) — pola yang sama dengan FormPengadaanFields:
-   cari + filter jenis, ketuk baris untuk menambahkannya sebagai item. */
-function FormPermintaanPicker({ form, barang, tambahDariPicker }: {
+   cari + filter jenis, ketuk baris untuk menambahkannya sebagai item.
+   Nama yang tidak ada di katalog bisa ditambah manual lewat tombol ＋
+   di samping kotak cari (Zan, 11 Des 2026). */
+function FormPermintaanPicker({ form, barang, tambahDariPicker, tambahManual }: {
   form: PermintaanFormState;
   barang: StokBarang[];
   tambahDariPicker: (b: StokBarang) => void;
+  tambahManual: (nama: string) => void;
 }) {
   const [cariPicker, setCariPicker] = useState("");
   const [filterJenisPicker, setFilterJenisPicker] = useState("");
@@ -6468,12 +6471,25 @@ function FormPermintaanPicker({ form, barang, tambahDariPicker }: {
     if (qPicker && ![b.kodeBarang, b.namaBarang].join(" ").toLowerCase().includes(qPicker)) return false;
     return true;
   });
+  /* Nama tidak ketemu di katalog SAMA SEKALI (abaikan filter jenis,
+     supaya barang yang ada di jenis lain tidak diduplikasi manual) dan
+     belum ada di daftar sebagai item manual — baru tampilkan tombol ＋. */
+  const adaDiKatalog = qPicker !== "" && barang.some((b) => [b.kodeBarang, b.namaBarang].join(" ").toLowerCase().includes(qPicker));
+  const sudahManual = qPicker !== "" && form.items.some((it) => it.barangId == null && it.namaBarang.trim().toLowerCase() === qPicker);
+  const tidakKetemu = qPicker !== "" && !adaDiKatalog && !sudahManual;
   return (
     <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3">
       <h4 className="font-extrabold text-[var(--text)]">Pilih Barang dari Katalog Stok</h4>
-      <p className="mt-0.5 text-xs text-[var(--dim)]">Ketuk baris untuk menambahkannya ke daftar di bawah. Barang yang sudah ada di daftar tidak bisa dipilih dua kali.</p>
+      <p className="mt-0.5 text-xs text-[var(--dim)]">Ketuk baris untuk menambahkannya ke daftar di bawah. Barang yang sudah ada di daftar tidak bisa dipilih dua kali. Nama yang tidak ada di katalog bisa ditambah manual lewat tombol ＋ di samping kotak cari.</p>
       <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_180px]">
-        <input aria-label="Cari barang katalog" value={cariPicker} onChange={(e) => setCariPicker(e.target.value)} placeholder="Cari nama / kode barang…" className={inputCls} />
+        <div className="flex min-w-0 gap-2">
+          <input aria-label="Cari barang katalog" value={cariPicker} onChange={(e) => setCariPicker(e.target.value)} placeholder="Cari nama / kode barang…" className={`${inputCls} min-w-0 flex-1`} />
+          {tidakKetemu && (
+            <button type="button" onClick={() => tambahManual(cariPicker.trim())} title={`Tambah "${cariPicker.trim()}" sebagai barang manual`} aria-label={`Tambah ${cariPicker.trim()} sebagai barang manual`} className={`flex shrink-0 items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-2 text-sm font-bold text-white ${btnAksi}`}>
+              <Plus size={15} /> Manual
+            </button>
+          )}
+        </div>
         <select aria-label="Filter jenis barang" value={filterJenisPicker} onChange={(e) => setFilterJenisPicker(e.target.value)} className={inputCls}>
           <option value="">Semua Jenis</option>
           {JENIS_BARANG.map((j) => (
@@ -6483,7 +6499,7 @@ function FormPermintaanPicker({ form, barang, tambahDariPicker }: {
       </div>
       <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)]">
         {barangPicker.length === 0 ? (
-          <p className="p-3 text-sm text-[var(--dim)]">Tidak ada barang yang cocok.</p>
+          <p className="p-3 text-sm text-[var(--dim)]">{tidakKetemu ? "Tidak ada barang yang cocok — ketuk tombol ＋ Manual di samping kotak cari untuk menambahkannya sebagai barang manual." : sudahManual ? "Barang manual itu sudah ada di daftar di bawah." : "Tidak ada barang yang cocok."}</p>
         ) : (
           <ul className="divide-y divide-[var(--border)]">
             {barangPicker.map((b) => {
@@ -6535,21 +6551,6 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
      dari SELURUH permintaan (bukan `dasar` yang sudah terfilter minggu),
      minggu terbaru di atas. */
   const semuaMinggu = useMemo(() => ringkasanSemuaMinggu(permintaan), [permintaan]);
-
-  /* Pemohon yang paling sering mengajukan per divisi (dari data yang ada)
-     — dipakai untuk mengisi otomatis nama pemohon saat divisi dipilih. */
-  const pemohonPerDivisi = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const d of DIVISI_STOK) {
-      const hitung = new Map<string, number>();
-      for (const p of permintaan) if (p.divisi === d && p.pemohon) hitung.set(p.pemohon, (hitung.get(p.pemohon) ?? 0) + 1);
-      let terbanyak = "";
-      let maks = 0;
-      for (const [nama, jml] of hitung) if (jml > maks) { maks = jml; terbanyak = nama; }
-      if (terbanyak) map.set(d, terbanyak);
-    }
-    return map;
-  }, [permintaan]);
 
   /* Minggu yang sedang dilihat (Senin awal minggu) — dipakai BERSAMA
      oleh seksi Minggu Berjalan, kartu ringkasan, dan tabel grup; default
@@ -6607,7 +6608,6 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
   /* Ubah field item yang bukan string (barangId / simpanKeMaster /
      jenisBarang). */
   const setItemField = (i: number, patch: Partial<PermintaanItemForm>) => setForm((f) => (f ? { ...f, items: f.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) } : f));
-  const tambahItem = () => setForm((f) => (f ? { ...f, items: [...f.items, { ...ITEM_PERMINTAAN_KOSONG }] } : f));
   const hapusItem = (i: number) => setForm((f) => (f ? { ...f, items: f.items.filter((_, j) => j !== i) } : f));
   function pilihBarangItem(i: number, nama: string) {
     /* Ketik nama yang cocok persis dengan katalog -> tautkan barangId-nya
@@ -6637,12 +6637,33 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       ],
     });
   }
-  function pilihDivisi(divisi: string) {
-    setForm((f) => {
-      if (!f) return f;
-      const pemohon = f.pemohon.trim() ? f.pemohon : (pemohonPerDivisi.get(divisi) ?? "");
-      return { ...f, divisi, pemohon };
+  /* Pemohon SELALU akun yang login (Zan, 11 Des 2026) — memilih divisi
+     tidak lagi mengisi/mengubah nama pemohon. */
+  /* Tambah barang MANUAL lewat tombol ＋ di samping kotak cari picker
+     (Zan, 11 Des 2026): nama yang tidak ada di katalog langsung jadi
+     item manual di pengajuan yang sama — lalu isi jumlah/satuan/harga +
+     opsi simpan-ke-master di Daftar Item seperti biasa. Duplikat nama
+     ditolak seperti tambahDariPicker. Tombol "Tambah Barang Manual"
+     terpisah dihapus — satu jalan saja lewat search bar. */
+  function tambahManualDariPicker(nama: string) {
+    if (!form) return;
+    const kunci = nama.trim().toLowerCase();
+    if (!kunci) return;
+    if (form.items.some((it) => it.namaBarang.trim().toLowerCase() === kunci)) {
+      setError(`"${nama.trim()}" sudah ada di daftar — ubah jumlahnya saja.`);
+      return;
+    }
+    setError("");
+    setForm({
+      ...form,
+      items: [
+        ...form.items.filter((it) => it.namaBarang.trim() !== ""),
+        { ...ITEM_PERMINTAAN_KOSONG, barangId: null, namaBarang: nama.trim(), jumlah: "1" },
+      ],
     });
+  }
+  function pilihDivisi(divisi: string) {
+    setForm((f) => (f ? { ...f, divisi } : f));
   }
 
   const simpan = useMutation({
@@ -6687,11 +6708,12 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       if (items.some((it) => it.simpanKeMaster && !it.jenisBarang)) throw new Error("Pilih jenis barang untuk item yang disimpan ke master");
       const idsTerpilih = items.map((it) => it.barangId).filter((x): x is number => x != null);
       if (new Set(idsTerpilih).size !== idsTerpilih.length) throw new Error("Ada barang yang dipilih dua kali — hapus salah satunya, lalu ubah jumlahnya.");
+      /* Status TIDAK dikirim — server selalu menyimpan DIAJUKAN (Zan,
+         11 Des 2026); pemohon tidak boleh memasang status sendiri. */
       await api.createPermintaanMulti({
         token: sesiToken(),
         tanggal: form.tanggal, divisi: form.divisi,
         pemohon: form.pemohon.trim() || undefined,
-        status: form.status === "DALAM PENGADAAN" ? "DIAJUKAN" : form.status,
         items,
       });
       return items.length;
@@ -6873,7 +6895,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
             <button onClick={() => void ekspor()} disabled={dasar.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
-            <button onClick={() => { setEditingId(null); setError(""); setForm({ tanggal: new Date().toISOString().slice(0, 10), divisi: isWakil ? (pengguna?.divisi ?? "") : "", pemohon: isWakil ? (pengguna?.nama ?? "") : "", status: "DIAJUKAN", items: [{ ...ITEM_PERMINTAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
+            <button onClick={() => { setEditingId(null); setError(""); setForm({ tanggal: new Date().toISOString().slice(0, 10), divisi: isWakil ? (pengguna?.divisi ?? "") : "", pemohon: pengguna?.nama ?? "", status: "DIAJUKAN", items: [{ ...ITEM_PERMINTAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
               <Plus size={16} /> Catat Permintaan
             </button>
           </>
@@ -7114,21 +7136,12 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                   </select>
                 )}
               </Field>
+              {/* Pemohon SELALU akun yang login (Zan, 11 Des 2026) —
+                  kolom ini read-only supaya tidak bisa diketik lalu
+                  diabaikan; yang tampil = yang tercatat. */}
               <Field label="Nama Pemohon">
-                <input value={form.pemohon} onChange={(e) => set("pemohon")(e.target.value)} disabled={isWakil} placeholder="Nama staff yang meminta" title={isWakil ? "Pemohon mengikuti nama akun Anda" : undefined} className={inputCls} />
+                <input value={form.pemohon} readOnly aria-readonly placeholder="Nama akun yang login" title="Pemohon mengikuti nama akun yang login" className={`${inputCls} bg-[var(--surface)]`} />
               </Field>
-              {!isWakil && (
-                <Field label="Status (berlaku untuk semua item)">
-                  <select value={form.status} onChange={(e) => set("status")(e.target.value as "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DALAM PENGADAAN")} className={inputCls}>
-                    <option value="DIAJUKAN">Diajukan</option>
-                    <option value="DISETUJUI">Disetujui</option>
-                    <option value="DITOLAK">Ditolak</option>
-                    {/* Baris yang sudah digabung: tampilkan statusnya, tapi
-                        tidak bisa dipilih manual (server memaksa tetap). */}
-                    <option value="DALAM PENGADAAN" disabled>Dalam Pengadaan</option>
-                  </select>
-                </Field>
-              )}
             </div>
             <datalist id="daftar-barang-stok">
               {barang.map((b) => (
@@ -7145,7 +7158,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                 saat buat baru: ketuk baris untuk menambahkannya sebagai
                 item permintaan. Pola yang sama dengan form pengadaan. */}
             {editingId == null && (
-              <FormPermintaanPicker form={form} barang={barang} tambahDariPicker={tambahDariPicker} />
+              <FormPermintaanPicker form={form} barang={barang} tambahDariPicker={tambahDariPicker} tambahManual={tambahManualDariPicker} />
             )}
 
             <h4 className="mt-5 font-extrabold text-[var(--text)]">Daftar Item</h4>
@@ -7207,17 +7220,10 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                 );
               })}
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              {editingId == null ? (
-                <button type="button" onClick={tambahItem} className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
-                  <Plus size={15} /> Tambah Barang Manual
-                </button>
-              ) : <span />}
-              <p className="text-sm text-[var(--dim)]">
-                Total <strong className="text-[var(--text)]">{rupiah(totalForm)}</strong>
-              </p>
-            </div>
-            <p className="mt-2 text-xs text-[var(--dim)]">Menyimpan dengan status “Disetujui” langsung membuat baris KELUAR di Keluar Masuk Barang dan mengurangi sisa stok.</p>
+            <p className="mt-3 text-right text-sm text-[var(--dim)]">
+              Total <strong className="text-[var(--text)]">{rupiah(totalForm)}</strong>
+            </p>
+            <p className="mt-2 text-xs text-[var(--dim)]">Permintaan baru selalu berstatus Diajukan. Setelah disetujui HRGA, baris KELUAR dibuat otomatis di Keluar Masuk Barang dan sisa stok berkurang.</p>
             {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
             <div className="mt-4 flex gap-2">
               <button type="submit" disabled={simpan.isPending} className={`rounded-xl bg-[var(--accent)] px-5 py-2.5 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
@@ -7843,7 +7849,7 @@ async function kompresFotoForm(file: File): Promise<{ dataBase64: string; mimeTy
   }
 }
 
-function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { pengadaan: Pengadaan[]; barang: StokBarang[]; permintaan: Permintaan[]; namaAdmin: string; notify: (m: string) => void }) {
+function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pengadaan: Pengadaan[]; barang: StokBarang[]; permintaan: Permintaan[]; namaHrga: string; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
@@ -7885,7 +7891,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
     setGabungTerpilih(new Set(layak.map((p) => p.id)));
     setGabungPeriode(labelMinggu(senin));
     setGabungDivisi("Semua Divisi");
-    setGabungPemohon(namaAdmin);
+    setGabungPemohon(namaHrga);
     setGabungError("");
     setGabungTerbuka(true);
   }
@@ -7964,13 +7970,20 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
   });
 
   /* Cetak: setelah form cetak ter-render, buka dialog print browser.
-     afterprint menutup kembali form cetak. */
+     afterprint menutup kembali form cetak. Di beberapa browser dialog
+     print tidak selalu memicu afterprint (mis. ditutup paksa) — event
+     focus saat kembali ke halaman dipakai sebagai cadangan supaya state
+     cetak tidak nyangkut dan tombol "Kembali ke Daftar" tetap bisa
+     ditekan (Zan, 11 Des 2026). */
   useEffect(() => {
     if (!cetak) return;
-    const t = setTimeout(() => window.print(), 150);
     const selesai = () => setCetak(null);
+    const t = setTimeout(() => {
+      window.addEventListener("focus", selesai);
+      window.print();
+    }, 150);
     window.addEventListener("afterprint", selesai);
-    return () => { clearTimeout(t); window.removeEventListener("afterprint", selesai); };
+    return () => { clearTimeout(t); window.removeEventListener("afterprint", selesai); window.removeEventListener("focus", selesai); };
   }, [cetak]);
 
   const q = search.trim().toLowerCase();
@@ -8224,12 +8237,21 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
     });
   }
 
+  /* Kembali ke daftar pengadaan (Zan, 11 Des 2026): bersihkan juga
+     state cetak yang nyangkut (mis. dialog print ditutup tanpa
+     afterprint) dan gulir ke atas supaya daftar terlihat dari awal. */
+  function kembaliKeDaftar() {
+    setCetak(null);
+    setDetailId(null);
+    window.scrollTo({ top: 0 });
+  }
+
   /* ----- Tampilan detail satu pengajuan ----- */
   if (detail) {
     return (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setDetailId(null)} className={`flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
+          <button type="button" onClick={kembaliKeDaftar} className={`flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
             <ArrowRight size={16} className="rotate-180" /> Kembali ke Daftar
           </button>
         </div>
@@ -8413,7 +8435,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
             <button onClick={bukaGabung} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
               <ArrowLeftRight size={16} /> Gabung Permintaan
             </button>
-            <button onClick={() => { setEditingId(null); setError(""); setDetailId(null); setForm({ tanggalPengajuan: new Date().toISOString().slice(0, 10), periodeKebutuhan: "", divisi: "", pemohon: "", keterangan: "", items: [{ ...ITEM_PENGADAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
+            <button onClick={() => { setEditingId(null); setError(""); setDetailId(null); setForm({ tanggalPengajuan: new Date().toISOString().slice(0, 10), periodeKebutuhan: "", divisi: "", pemohon: namaHrga, keterangan: "", items: [{ ...ITEM_PENGADAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
               <Plus size={16} /> Buat Pengajuan
             </button>
           </>
@@ -8505,8 +8527,10 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
               <Field label="Divisi / Departemen">
                 <input value={gabungDivisi} onChange={(e) => setGabungDivisi(e.target.value)} className={inputCls} />
               </Field>
+              {/* Pemohon pengadaan SELALU HRGA (Zan, 11 Des 2026) —
+                  read-only; server memaksa nama akun ADMIN yang aktif. */}
               <Field label="Nama Pemohon">
-                <input value={gabungPemohon} onChange={(e) => setGabungPemohon(e.target.value)} className={inputCls} />
+                <input value={gabungPemohon} readOnly aria-readonly title="Pemohon pengadaan selalu HRGA" className={`${inputCls} bg-[var(--surface)]`} />
               </Field>
             </div>
             <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">Centang permintaan yang mau digabung. Yang sudah disetujui dan yang masih menunggu ikut; yang ditolak dan yang sudah digabung tidak bisa dipilih. Barang yang sama dari beberapa divisi qty-nya dijumlah jadi satu item.</p>
@@ -8735,8 +8759,10 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
             ))}
           </datalist>
         </Field>
+        {/* Pemohon pengadaan SELALU HRGA (Zan, 11 Des 2026) — read-only;
+            server memaksa nama akun ADMIN yang aktif. */}
         <Field label="Nama Pemohon">
-          <input value={form.pemohon} onChange={(e) => set("pemohon")(e.target.value)} placeholder="Rifa Alya Yunizar" className={inputCls} />
+          <input value={form.pemohon} readOnly aria-readonly placeholder="Rifa Alya Yunizar" title="Pemohon pengadaan selalu HRGA" className={`${inputCls} bg-[var(--surface)]`} />
         </Field>
         <Field label="Keterangan">
           <input value={form.keterangan} onChange={(e) => set("keterangan")(e.target.value)} className={inputCls} />
@@ -10360,7 +10386,7 @@ export function App() {
             <SummaryMingguanView permintaan={data.data.permintaan ?? []} pengadaan={data.data.pengadaan ?? []} />
           )}
           {data.data && viewAktif === "stok-pengadaan" && (
-            <PengadaanView pengadaan={data.data.pengadaan ?? []} barang={data.data.stokBarang ?? []} permintaan={data.data.permintaan ?? []} namaAdmin={user} notify={setNotice} />
+            <PengadaanView pengadaan={data.data.pengadaan ?? []} barang={data.data.stokBarang ?? []} permintaan={data.data.permintaan ?? []} namaHrga={data.data.namaHrga ?? user} notify={setNotice} />
           )}
           {data.data && viewAktif === "kartu-service" && kartuPlat && (
             <KartuServiceView plat={kartuPlat} kendaraan={data.data.kendaraan} servis={data.data.servis} onKembali={() => go("monitoring-service")} notify={setNotice} />

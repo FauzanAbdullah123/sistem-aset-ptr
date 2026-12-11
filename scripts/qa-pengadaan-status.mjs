@@ -40,6 +40,15 @@ function jsonRes(status, obj) {
   };
 }
 
+/* Akun tiruan: sesi tes memakai email tes@contoh.com (Super Admin
+   Fauzan Abdullah); akun ADMIN yang aktif adalah Rifa Alya Yunizar —
+   nama inilah yang harus jadi pemohon pengadaan (Zan, 11 Des 2026).
+   `let` supaya tes fallback bisa menyembunyikan akun ADMIN. */
+let USERS_STUB = [
+  { id: 1, nama: "Fauzan Abdullah", email: "tes@contoh.com", role: "SUPER_ADMIN", divisi: null, aktif: true },
+  { id: 2, nama: "Rifa Alya Yunizar", email: "yunizarrifa@gmail.com", role: "ADMIN", divisi: null, aktif: true },
+];
+
 globalThis.fetch = async (url, opts = {}) => {
   const method = opts.method || "GET";
   const u = String(url);
@@ -48,9 +57,15 @@ globalThis.fetch = async (url, opts = {}) => {
   }
   /* Sejak Permintaan Digital (11 Des 2026), penggunaDariSesi memuat baris
      user lengkap (select=*) untuk memeriksa peran/aktif — stub harus
-     menjawab lookup ini supaya aksi admin bisa jalan. */
+     menjawab lookup ini supaya aksi admin bisa jalan. Lookup by email
+     disaring; query tanpa email (namaHrga) mengembalikan semua akun. */
   if (u.includes("/rest/v1/users?")) {
-    return jsonRes(200, [{ id: 1, nama: "Tes", email: "tes@contoh.com", role: "ADMIN", divisi: null, aktif: true }]);
+    const m = /email=eq\.([^&]*)/.exec(u);
+    if (m) {
+      const email = decodeURIComponent(m[1]).replace(/^"|"$/g, "");
+      return jsonRes(200, USERS_STUB.filter((x) => x.email === email));
+    }
+    return jsonRes(200, USERS_STUB);
   }
   /* Perhatian: "/rest/v1/pengadaan_item" mengandung "/rest/v1/pengadaan",
      jadi cek item DULU. POST create/update tidak membawa query string
@@ -189,9 +204,39 @@ console.log("== 5. Handler Vercel: create + status DISETUJUI ==");
   const { readFileSync } = await import("node:fs");
   const vercel = readFileSync(join(DIR, "..", "deploy", "api", "index.js"), "utf-8");
   const netlify = readFileSync(join(DIR, "..", "deploy", "netlify", "functions", "api.mjs"), "utf-8");
-  const pola = /body: \{ \.\.\.pengadaanRow\(args\), status: "DIAJUKAN" \}/;
-  cek("baris paksa DIAJUKAN ada di deploy/api/index.js", pola.test(vercel));
-  cek("baris paksa DIAJUKAN ada di deploy/netlify/functions/api.mjs", pola.test(netlify));
+  const pola = /body: \{ \.\.\.pengadaanRow\(args\), pemohon: titleCaseID\(pemohon\), status: "DIAJUKAN" \}/;
+  cek("baris paksa DIAJUKAN + pemohon HRGA ada di deploy/api/index.js", pola.test(vercel));
+  cek("baris paksa DIAJUKAN + pemohon HRGA ada di deploy/netlify/functions/api.mjs", pola.test(netlify));
+}
+
+console.log("== 7. Pemohon pengadaan SELALU HRGA (Zan, 11 Des 2026) ==");
+{
+  const mod = await import(pathToFileURL(join(DIR, "..", "deploy", "netlify", "functions", "api.mjs")).href + "?uji=status7");
+  postPengadaan.length = 0;
+  const r1 = await panggilNetlify(mod.handler, "createPengadaan", { ...ARGS_DASAR, pemohon: "Fauzan Abdullah" });
+  cek("create pemohon akun login -> 200", r1.status === 200, JSON.stringify(r1.body));
+  cek("POST pengadaan pemohon = Rifa Alya Yunizar (HRGA, bukan akun login)", postPengadaan[0]?.pemohon === "Rifa Alya Yunizar", JSON.stringify(postPengadaan[0]));
+  postPengadaan.length = 0;
+  const r2 = await panggilNetlify(mod.handler, "createPengadaan", { ...ARGS_DASAR, pemohon: "Orang Lain" });
+  cek("create pemohon 'Orang Lain' -> 200", r2.status === 200, JSON.stringify(r2.body));
+  cek("POST pengadaan pemohon tetap Rifa Alya Yunizar", postPengadaan[0]?.pemohon === "Rifa Alya Yunizar", JSON.stringify(postPengadaan[0]));
+  /* Fallback: tidak ada akun ADMIN aktif -> isian client dipakai. */
+  const simpanUsers = USERS_STUB;
+  USERS_STUB = [USERS_STUB[0]];
+  postPengadaan.length = 0;
+  const r3 = await panggilNetlify(mod.handler, "createPengadaan", { ...ARGS_DASAR, pemohon: "Orang Lain" });
+  cek("tanpa ADMIN aktif -> 200", r3.status === 200, JSON.stringify(r3.body));
+  cek("tanpa ADMIN aktif -> pemohon = isian client", postPengadaan[0]?.pemohon === "Orang Lain", JSON.stringify(postPengadaan[0]));
+  USERS_STUB = simpanUsers;
+}
+
+console.log("== 8. Handler Vercel: pemohon pengadaan = HRGA ==");
+{
+  const mod = await import(pathToFileURL(join(DIR, "..", "deploy", "api", "index.js")).href + "?uji=status-vercel2");
+  postPengadaan.length = 0;
+  const r = await panggilVercel(mod.default, "createPengadaan", { ...ARGS_DASAR, pemohon: "Fauzan Abdullah" });
+  cek("Vercel create 200", r.status === 200, JSON.stringify(r.body));
+  cek("Vercel POST pengadaan pemohon = Rifa Alya Yunizar", postPengadaan[0]?.pemohon === "Rifa Alya Yunizar", JSON.stringify(postPengadaan[0]));
 }
 
 console.log(`\nRINGKASAN: ${lolos} lolos, ${gagal} gagal`);

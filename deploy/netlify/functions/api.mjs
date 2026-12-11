@@ -437,6 +437,18 @@ async function jumlahAktifPeran(role) {
   return (semua || []).filter((u) => (u.role ?? "ADMIN") === role && u.aktif !== false).length;
 }
 
+/* Nama HRGA (Zan, 11 Des 2026): pemohon pengadaan adalah HRGA — nama
+   diambil dari akun ADMIN yang aktif (id terkecil bila ada lebih dari
+   satu), BUKAN hardcode dan BUKAN nama akun yang login. Dipakai
+   createPengadaan, gabungPermintaanKePengadaan, dan getData (default
+   kolom pemohon pengadaan di client). null bila tidak ada akun ADMIN
+   aktif — pemanggil memakai fallback (isian client / nama sesi). */
+async function namaHrga() {
+  const semua = await db("users?select=id,nama,role,aktif&order=id.asc");
+  const hrga = (semua || []).find((u) => (u.role ?? "ADMIN") === "ADMIN" && u.aktif !== false);
+  return hrga?.nama ?? null;
+}
+
 /* ---------------- Rate limit login / daftar ---------------- */
 
 async function ipHashDari(event) {
@@ -1645,9 +1657,15 @@ const actions = {
       if (!itemRowsByPengadaan.has(it.pengadaan_id)) itemRowsByPengadaan.set(it.pengadaan_id, []);
       itemRowsByPengadaan.get(it.pengadaan_id).push(it);
     }
+    /* Nama HRGA untuk default kolom pemohon pengadaan (Zan, 11 Des
+       2026): dihitung server-side dari akun ADMIN yang aktif — client
+       tidak perlu menebak. Wakil tidak menerima nama ini (tidak
+       membuat pengadaan). */
+    const namaHrgaValue = isWakil ? null : await namaHrga();
     return {
       result: {
         pengguna: { id: me.id, nama: me.nama, email: me.email, role: me.role, divisi: me.divisi },
+        namaHrga: namaHrgaValue,
         masters: isWakil ? [] : (masters || []).map((m) => ({
           id: m.id,
           category: m.category,
@@ -2006,15 +2024,19 @@ const actions = {
 
   async createPermintaan(ctx, args) {
     const me = await penggunaDariSesi(ctx.event);
-    /* Wakil divisi: divisi + pemohon + status dipaksa dari akunnya —
-       input client diabaikan supaya wakil tidak bisa mengajukan atas
-       nama divisi lain atau langsung menyetujui. Admin: seperti biasa
-       (divisi/pemohon/status dari form). user_id selalu tercatat. */
+    /* Permintaan baru SELALU DIAJUKAN (Zan, 11 Des 2026) — status dari
+       client diabaikan untuk SEMUA peran, termasuk admin: pemohon tidak
+       boleh memasang status sendiri (bisa menyetujui permintaannya
+       sendiri). Status hanya berubah lewat Setujui/Tolak HRGA, tombol
+       setujui/tolak semua, dan Gabung ke Pengadaan. Wakil divisi: divisi
+       + pemohon dipaksa dari akunnya — input client diabaikan supaya
+       wakil tidak bisa mengajukan atas nama divisi lain. user_id selalu
+       tercatat. */
     const baris = permintaanRow(args);
+    baris.status = "DIAJUKAN";
     if (me.role === "WAKIL_DIVISI") {
       baris.divisi = me.divisi;
       baris.pemohon = me.nama;
-      baris.status = "DIAJUKAN";
     }
     baris.user_id = me.id;
     let inserted;
@@ -2040,9 +2062,9 @@ const actions = {
   },
 
   /* Satu pengajuan berisi N item dalam satu kali simpan (Zan, 11 Des
-     2026): semua baris berbagi grup_id + tanggal/divisi/pemohon/status
-     yang sama, satu status untuk keseluruhan pengajuan. Wakil divisi:
-     divisi + pemohon + status dipaksa dari akunnya (seperti
+     2026): semua baris berbagi grup_id + tanggal/divisi/pemohon yang
+     sama, status selalu DIAJUKAN untuk keseluruhan pengajuan. Wakil
+     divisi: divisi + pemohon dipaksa dari akunnya (seperti
      createPermintaan). Item manual yang dicentang "Simpan ke master"
      dibuatkan/ditautkan master dulu (kode otomatis dari jenisnya) —
      pola yang sama dengan createPengadaan. */
@@ -2050,7 +2072,9 @@ const actions = {
     const me = await penggunaDariSesi(ctx.event);
     const divisi = me.role === "WAKIL_DIVISI" ? me.divisi : titleCaseID(args.divisi);
     const pemohon = me.role === "WAKIL_DIVISI" ? me.nama : (args.pemohon ? titleCaseID(args.pemohon) : null);
-    const status = me.role === "WAKIL_DIVISI" ? "DIAJUKAN" : (args.status || "DIAJUKAN");
+    /* Status SELALU DIAJUKAN (Zan, 11 Des 2026) — args.status dari
+       client diabaikan untuk semua peran (lihat createPermintaan). */
+    const status = "DIAJUKAN";
     const grupId = grupIdBaru();
     const baris = [];
     for (const it of args.items) {
@@ -2126,7 +2150,12 @@ const actions = {
   },
 
   async createPengadaan(ctx, args) {
-    await requireAdmin(ctx.event);
+    const me = await requireAdmin(ctx.event);
+    /* Pemohon pengadaan SELALU HRGA (Zan, 11 Des 2026) — nama diambil
+       dari akun ADMIN yang aktif (namaHrga), BUKAN dari akun yang login
+       (mis. Fauzan Abdullah) atau isian client. Fallback bila tidak ada
+       akun ADMIN aktif: isian client, lalu nama sesi. */
+    const pemohon = (await namaHrga()) || args.pemohon?.trim() || me.nama;
     /* Pengajuan baru SELALU berstatus DIAJUKAN — status apa pun dari
        client diabaikan (Zan, 11 Des 2026 09:17 WIB). Tanpa ini client
        bisa membuat pengajuan langsung DISETUJUI, celah yang sama polanya
@@ -2135,7 +2164,7 @@ const actions = {
        atau validasi foto form (DISETUJUI). */
     const inserted = await db("pengadaan", {
       method: "POST",
-      body: { ...pengadaanRow(args), status: "DIAJUKAN" },
+      body: { ...pengadaanRow(args), pemohon: titleCaseID(pemohon), status: "DIAJUKAN" },
       headers: { prefer: "return=representation" },
     });
     const id = inserted?.[0]?.id ?? 0;
@@ -2441,7 +2470,7 @@ const actions = {
      master. Permintaan yang ikut jadi DALAM PENGADAAN + tertaut
      pengadaan_id, supaya tidak bisa digabung dua kali. */
   async gabungPermintaanKePengadaan(ctx, args) {
-    await requireAdmin(ctx.event);
+    const me = await requireAdmin(ctx.event);
     /* Prasyarat: kolom pengadaan_id (migrasi 202612110001). Dicek dulu
        SEBELUM pengadaan dibuat supaya tidak ada setengah jalan. */
     const probe = await db("permintaan_barang?select=pengadaan_id,status_sebelum_gabung&limit=1").catch(() => null);
@@ -2464,6 +2493,10 @@ const actions = {
     if (items.length === 0) {
       throw new UserError("Tidak ada item dengan jumlah yang bisa digabung (semua jumlah kosong/nol)");
     }
+    /* Pemohon pengadaan gabungan juga HRGA (Zan, 11 Des 2026) — sama
+       seperti buat manual: nama dari akun ADMIN yang aktif, bukan nama
+       akun yang login atau isian client. */
+    const pemohon = (await namaHrga()) || args.pemohon?.trim() || me.nama;
     const inserted = await db("pengadaan", {
       method: "POST",
       body: {
@@ -2471,7 +2504,7 @@ const actions = {
           tanggalPengajuan: args.tanggalPengajuan,
           periodeKebutuhan: args.periodeKebutuhan,
           divisi: args.divisi,
-          pemohon: args.pemohon,
+          pemohon,
           keterangan: args.keterangan || `Gabungan ${ids.length} permintaan divisi`,
         }),
         status: "DIAJUKAN",
