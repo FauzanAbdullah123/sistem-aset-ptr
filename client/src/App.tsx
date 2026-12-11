@@ -7188,22 +7188,22 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
         </table>
         <div className="mt-10 grid grid-cols-3 gap-6 text-center">
           <div>
-            <p className="text-left">Diajukan oleh,</p>
+            <p className="text-center">Diajukan oleh,</p>
             <div className="h-16" />
-            <p className="border-t border-neutral-900 pt-1 font-semibold">( {pengadaan.pemohon} )</p>
-            <p>Staff / Pemohon</p>
+            <p className="border-t border-neutral-900 pt-1 text-center font-semibold">( {pengadaan.pemohon} )</p>
+            <p className="text-center">Staff / Pemohon</p>
           </div>
           <div>
-            <p className="text-left">Diperiksa oleh,</p>
+            <p className="text-center">Diperiksa oleh,</p>
             <div className="h-16" />
-            <p className="border-t border-neutral-900 pt-1 font-semibold">( Nama Admin / GA )</p>
-            <p>General Affairs</p>
+            <p className="border-t border-neutral-900 pt-1 text-center font-semibold">( Nama Admin / GA )</p>
+            <p className="text-center">General Affairs</p>
           </div>
           <div>
-            <p className="text-left">Disetujui oleh,</p>
+            <p className="text-center">Disetujui oleh,</p>
             <div className="h-16" />
-            <p className="border-t border-neutral-900 pt-1 font-semibold">( Nama Manager / Finance )</p>
-            <p>Manager / Finance</p>
+            <p className="border-t border-neutral-900 pt-1 text-center font-semibold">( Nama Manager / Finance )</p>
+            <p className="text-center">Manager / Finance</p>
           </div>
         </div>
         <p className="mt-8 text-center text-[10px] text-neutral-500">Dicetak dari Sistem Manajemen GA — PT Pintu Tiga Raharja · {tanggalID(new Date().toISOString().slice(0, 10))}</p>
