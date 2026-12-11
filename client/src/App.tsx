@@ -1546,7 +1546,7 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
       <div className="flex items-center justify-center px-4 pb-10 lg:w-[600px] lg:px-12 lg:pb-0 lg:pr-32">
         <form
           onSubmit={submit}
-          className="w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl"
+          className="animasi-panel-modal w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl"
         >
           <h2 className="mt-1 text-xl font-bold text-[var(--text)]">
             Masuk
@@ -2361,8 +2361,8 @@ function AssetDetail({
       : []),
   ];
   return (
-    <div className="fixed inset-0 z-40 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Detail aset ${asset.kode}`}>
-      <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-lg sm:rounded-3xl">
+    <div className="animasi-backdrop fixed inset-0 z-40 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Detail aset ${asset.kode}`}>
+      <div className="animasi-panel-modal max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-lg sm:rounded-3xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="inline-flex items-center gap-1.5 rounded-full bg-[var(--navy)] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-white">
@@ -2915,7 +2915,7 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
           </button>
         </div>
         {panelFilterTerbuka && (
-          <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
+          <div className="animasi-buka mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               <select aria-label="Filter kategori kendaraan" value={filterKategori} onChange={(e) => setFilterKategori(e.target.value)} className={inputCls}>
                 <option value="">Semua Kategori</option>
@@ -3162,8 +3162,8 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
       </div>
 
       {hapusTarget && (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus kendaraan ${hapusTarget.nomorPolisi}`}>
-          <div className="w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
+        <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus kendaraan ${hapusTarget.nomorPolisi}`}>
+          <div className="animasi-panel-modal w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
               <Trash2 size={19} className="text-red-600" /> Hapus Kendaraan?
             </h2>
@@ -3783,7 +3783,7 @@ function MonitoringServiceView({
           </button>
         </div>
         {panelFilterTerbuka && (
-          <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
+          <div className="animasi-buka mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <select aria-label="Filter divisi monitoring service" value={filterDivisi} onChange={(e) => setFilterDivisi(e.target.value)} className={inputCls}>
                 <option value="">Semua Divisi</option>
@@ -4283,8 +4283,8 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
       </div>
 
       {hapusTarget && (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label="Konfirmasi hapus item service">
-          <div className="w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
+        <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label="Konfirmasi hapus item service">
+          <div className="animasi-panel-modal w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
               <Trash2 size={19} className="text-red-600" /> Hapus Item Service?
             </h2>
@@ -5186,7 +5186,7 @@ function MenuGrup({
               <ChevronDown size={15} aria-hidden className={`shrink-0 transition-transform ${terbuka ? "" : "-rotate-90"}`} />
             </button>
             {terbuka && (
-              <div className="space-y-1">
+              <div className="animasi-buka space-y-1">
                 {items.map((n) => (
                   <button
                     key={n.view}
@@ -5298,8 +5298,8 @@ function KartuRingkasan({ icon, label, value }: { icon: ReactNode; label: string
 /* Modal konfirmasi hapus generik untuk halaman Stok. */
 function ModalHapusStok({ judul, isi, pending, onYa, onBatal }: { judul: string; isi: ReactNode; pending: boolean; onYa: () => void; onBatal: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={judul}>
-      <div className="w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
+    <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={judul}>
+      <div className="animasi-panel-modal w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
         <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
           <Trash2 size={19} className="text-red-600" /> {judul}
         </h2>
@@ -5329,11 +5329,25 @@ const LEBAR_MODAL: Record<"sm" | "md" | "lg" | "xl", string> = {
   xl: "sm:max-w-4xl",
 };
 function ModalForm({ judul, onClose, lebar = "md", children }: { judul: string; onClose: () => void; lebar?: "sm" | "md" | "lg" | "xl"; children: ReactNode }) {
+  /* Tutup halus (Zan, 11 Des 2026): klik backdrop / tombol X / Escape
+     memutar animasi keluar 150 ms dulu baru benar-benar menutup.
+     Reduced motion atau klik ganda: langsung tutup. Tombol Batal/Simpan
+     di dalam form menutup lewat parent seperti sebelumnya (seketika,
+     diikuti toast yang muncul halus). */
+  const [keluar, setKeluar] = useState(false);
+  const timerKeluar = useRef<number | null>(null);
+  const tutupHalus = () => {
+    if (keluar) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { onClose(); return; }
+    setKeluar(true);
+    timerKeluar.current = window.setTimeout(onClose, 150);
+  };
+  useEffect(() => () => { if (timerKeluar.current != null) window.clearTimeout(timerKeluar.current); }, []);
   useEffect(() => {
-    const tutup = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const tutup = (e: KeyboardEvent) => { if (e.key === "Escape") tutupHalus(); };
     window.addEventListener("keydown", tutup);
     return () => window.removeEventListener("keydown", tutup);
-  }, [onClose]);
+  });
   /* Kunci scroll halaman di belakang modal supaya scroll hanya terjadi
      di dalam modal (penting di HP). */
   useEffect(() => {
@@ -5342,14 +5356,14 @@ function ModalForm({ judul, onClose, lebar = "md", children }: { judul: string; 
     return () => { document.body.style.overflow = lama; };
   }, []);
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center sm:p-4" role="dialog" aria-modal="true" aria-label={judul} onClick={onClose}>
+    <div className={`${keluar ? "animasi-backdrop-keluar" : "animasi-backdrop"} fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center sm:p-4`} role="dialog" aria-modal="true" aria-label={judul} onClick={tutupHalus}>
       <div
-        className={`flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-[var(--surface)] pb-safe shadow-2xl sm:rounded-3xl ${LEBAR_MODAL[lebar]}`}
+        className={`${keluar ? "animasi-panel-keluar" : "animasi-panel-modal"} flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-[var(--surface)] pb-safe shadow-2xl sm:rounded-3xl ${LEBAR_MODAL[lebar]}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
           <h2 className="min-w-0 truncate text-lg font-extrabold text-[var(--text)]">{judul}</h2>
-          <button type="button" onClick={onClose} aria-label="Tutup" title="Tutup (Esc)" className={`shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] ${btnOutline}`}>
+          <button type="button" onClick={tutupHalus} aria-label="Tutup" title="Tutup (Esc)" className={`shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] ${btnOutline}`}>
             <X size={18} />
           </button>
         </div>
@@ -5591,7 +5605,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
           </button>
         </div>
         {panelFilterTerbuka && (
-          <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
+          <div className="animasi-buka mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
             <div className="grid gap-2 sm:grid-cols-2">
               <select aria-label="Filter status stok" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className={inputCls}>
                 <option value="">Semua Status</option>
@@ -6255,7 +6269,7 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
           </button>
         </div>
         {panelFilterTerbuka && (
-          <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
+          <div className="animasi-buka mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               <select aria-label="Filter jenis transaksi" value={filterJenis} onChange={(e) => setFilterJenis(e.target.value)} className={inputCls}>
                 <option value="">Semua Jenis</option>
@@ -7330,7 +7344,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                         {terbuka && (
                           <tr className="bg-[var(--surface2)]">
                             <td colSpan={10} className="px-3 py-3">
-                              <table className="w-full text-left text-[13px]">
+                              <table className="animasi-buka w-full text-left text-[13px]">
                                 <thead>
                                   <tr className="text-xs uppercase tracking-wide text-[var(--dim)]">
                                     <th className="py-1 pr-2">Divisi</th>
@@ -7407,7 +7421,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
           </button>
         </div>
         {panelFilterTerbuka && (
-          <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
+          <div className="animasi-buka mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {!isWakil && (
                 <select aria-label="Filter divisi permintaan" value={filterDivisi} onChange={(e) => setFilterDivisi(e.target.value)} className={inputCls}>
@@ -7583,7 +7597,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                       </span>
                     </button>
                     {terbuka && (
-                      <div className="space-y-3 border-t border-[var(--border)] px-4 pb-4 pt-3">
+                      <div className="animasi-buka space-y-3 border-t border-[var(--border)] px-4 pb-4 pt-3">
                         {!isWakil && g.diajukan > 0 && (
                           <div className="flex flex-wrap gap-2">
                             <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({g.diajukan})</button>
@@ -7672,12 +7686,12 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                           <tr className="bg-[var(--surface2)]">
                             <td colSpan={isWakil ? 9 : 10} className="px-3 py-3">
                               {!isWakil && g.diajukan > 0 && (
-                                <div className="mb-2 flex flex-wrap gap-2">
+                                <div className="animasi-buka mb-2 flex flex-wrap gap-2">
                                   <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({g.diajukan})</button>
                                   <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DITOLAK")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak semua ({g.diajukan})</button>
                                 </div>
                               )}
-                              <table className="w-full text-left text-[13px]">
+                              <table className="animasi-buka w-full text-left text-[13px]">
                                 <thead>
                                   <tr className="text-xs uppercase tracking-wide text-[var(--dim)]">
                                     <th className="py-1 pr-2">Tanggal</th>
@@ -8801,7 +8815,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
           </button>
         </div>
         {panelFilterTerbuka && (
-          <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
+          <div className="animasi-buka mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
             <div className="grid gap-2 sm:grid-cols-2">
               <select aria-label="Filter status pengadaan" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className={inputCls}>
                 <option value="">Semua Status</option>
@@ -9587,6 +9601,7 @@ export function App() {
   const [detail, setDetail] = useState<Asset | null>(null);
   const [hapusTarget, setHapusTarget] = useState<Asset | null>(null);
   const [notice, setNotice] = useState("");
+  const [noticeKeluar, setNoticeKeluar] = useState(false);
   const [search, setSearch] = useState("");
   const [filterDivisi, setFilterDivisi] = useState("");
   const [filterLokasi, setFilterLokasi] = useState("");
@@ -9626,8 +9641,23 @@ export function App() {
   /* Grup menu sidebar/drawer yang dibuka manual (true/false eksplisit).
      Bila belum pernah di-toggle, grup halaman aktif yang terbuka. */
   const [grupTerbuka, setGrupTerbuka] = useState<Record<string, boolean>>({});
-  /* Drawer menu di HP (di dalamnya menu grup yang sama dengan sidebar). */
+  /* Drawer menu di HP (di dalamnya menu grup yang sama dengan sidebar).
+     Buka/tutup halus (Zan, 11 Des 2026): geser masuk/keluar + backdrop
+     fade; reduced motion langsung buka/tutup. */
   const [drawerTerbuka, setDrawerTerbuka] = useState(false);
+  const [drawerKeluar, setDrawerKeluar] = useState(false);
+  const timerDrawer = useRef<number | null>(null);
+  const bukaDrawer = () => {
+    if (timerDrawer.current != null) window.clearTimeout(timerDrawer.current);
+    setDrawerKeluar(false);
+    setDrawerTerbuka(true);
+  };
+  const tutupDrawer = () => {
+    if (drawerKeluar) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { setDrawerTerbuka(false); return; }
+    setDrawerKeluar(true);
+    timerDrawer.current = window.setTimeout(() => { setDrawerTerbuka(false); setDrawerKeluar(false); }, 200);
+  };
   /* Pesan di layar login setelah auto-logout idle / sesi berakhir. */
   const [pesanLogin, setPesanLogin] = useState("");
   const [peringatanIdle, setPeringatanIdle] = useState(false);
@@ -9687,12 +9717,17 @@ export function App() {
     setKartuPlat(null);
     setGrupTerbuka({});
     setDrawerTerbuka(false);
+    setDrawerKeluar(false);
   }
 
+  /* Toast/notice: muncul halus, memudar keluar sesaat sebelum hilang
+     (total tetap 5 detik seperti sebelumnya). */
   useEffect(() => {
     if (!notice) return;
+    setNoticeKeluar(false);
+    const tKeluar = setTimeout(() => setNoticeKeluar(true), 4820);
     const t = setTimeout(() => setNotice(""), 5000);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(tKeluar); clearTimeout(t); };
   }, [notice]);
 
   /* Pencarian/filter/urutan berubah → kembali ke halaman 1. */
@@ -10265,7 +10300,7 @@ export function App() {
             <div className="flex items-center gap-2 pt-2">
               <button
                 aria-label="Buka menu"
-                onClick={() => setDrawerTerbuka(true)}
+                onClick={bukaDrawer}
                 className={`rounded-lg border border-white/20 p-2 ${btnOutline}`}
               >
                 <Menu size={17} />
@@ -10290,12 +10325,12 @@ export function App() {
 
         <main className="mx-auto max-w-6xl px-4 pb-28 pt-4 sm:px-6 lg:pb-10 lg:pt-6">
           {notice && (
-            <p role="status" className="mb-4 rounded-xl bg-green-100 px-4 py-3 text-sm font-semibold text-green-900 dark:bg-green-950 dark:text-green-200">
+            <p role="status" className={`${noticeKeluar ? "animasi-toast-keluar" : "animasi-toast"} mb-4 rounded-xl bg-green-100 px-4 py-3 text-sm font-semibold text-green-900 dark:bg-green-950 dark:text-green-200`}>
               {notice}
             </p>
           )}
           {data.isFetching && data.data && (
-            <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+            <p role="status" className="animasi-toast mb-4 rounded-xl bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
               Memuat ulang data…
             </p>
           )}
@@ -10310,7 +10345,12 @@ export function App() {
             </div>
           )}
 
-                    {data.data && viewAktif === "dashboard" && (
+          {/* Perpindahan menu: konten masuk halus (fade + geser naik
+              ringan). Key per view memutar ulang animasi tiap ganti menu;
+              "tambah" disamakan dengan "aset" supaya daftar aset di
+              belakang modal tidak ter-remount. */}
+          <div key={viewAktif === "tambah" ? "aset" : viewAktif} className="animasi-konten">
+          {data.data && viewAktif === "dashboard" && (
             <DashboardView
               assets={assets}
               stats={stats}
@@ -10388,7 +10428,7 @@ export function App() {
                   </button>
                 </div>
                 {panelFilterTerbuka && (
-                  <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
+                  <div className="animasi-buka mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-4">
                       <select aria-label="Filter divisi" value={filterDivisi} onChange={(e) => setFilterDivisi(e.target.value)} className={inputCls}>
                         <option value="">Semua Divisi</option>
@@ -10710,7 +10750,7 @@ export function App() {
                                 {terbuka && (
                                   <tr className="bg-[var(--surface2)]">
                                     <td colSpan={9} className="px-3 py-3">
-                                      <table className="w-full text-left text-[13px]">
+                                      <table className="animasi-buka w-full text-left text-[13px]">
                                         <thead>
                                           <tr className="text-xs uppercase tracking-wide text-[var(--dim)]">
                                             <th className="w-10 py-1 pr-2" aria-label="Pilih unit">
@@ -10821,7 +10861,7 @@ export function App() {
                               </button>
                             </div>
                             {terbuka && (
-                              <ul className="mt-1.5 space-y-1.5 pl-9">
+                              <ul className="animasi-buka mt-1.5 space-y-1.5 pl-9">
                                 {g.units.map((a) => (
                                   <li key={a.id}>
                                     <div className={`flex items-center gap-2 rounded-xl border p-2.5 ${terpilihPrint.includes(a.id) ? "border-[var(--accent)] bg-orange-50 dark:bg-orange-950/40" : "border-[var(--border)] bg-[var(--surface)]"}`}>
@@ -10926,6 +10966,7 @@ export function App() {
           {data.data && viewAktif === "kelola-pengguna" && !isWakil && (
             <KelolaPenggunaView penggunaSaya={pengguna} notify={setNotice} />
           )}
+          </div>
         </main>
 
         {/* Nav bawah mobile */}
@@ -10961,8 +11002,8 @@ export function App() {
           juga bisa dibuka dari HP. */}
       {drawerTerbuka && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu utama">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setDrawerTerbuka(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[var(--navy)] text-white shadow-2xl">
+          <div className={`${drawerKeluar ? "animasi-backdrop-keluar" : "animasi-backdrop"} absolute inset-0 bg-black/50`} onClick={tutupDrawer} />
+          <div className={`${drawerKeluar ? "animasi-drawer-keluar" : "animasi-drawer"} absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[var(--navy)] text-white shadow-2xl`}>
             <div className="flex items-center justify-between gap-2 px-5 py-4">
               <div className="flex min-w-0 items-center gap-3">
                 <LogoPtr className="h-10 w-10 shrink-0" />
@@ -10973,14 +11014,14 @@ export function App() {
               </div>
               <button
                 aria-label="Tutup menu"
-                onClick={() => setDrawerTerbuka(false)}
+                onClick={tutupDrawer}
                 className={`shrink-0 rounded-lg border border-white/20 p-2 ${btnOutline}`}
               >
                 <X size={17} />
               </button>
             </div>
             <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu utama">
-              <MenuGrup nav={navTampil} view={viewAktif} go={go} grupTerbuka={grupTerbuka} toggleGrup={toggleGrup} onNavigasi={() => setDrawerTerbuka(false)} />
+              <MenuGrup nav={navTampil} view={viewAktif} go={go} grupTerbuka={grupTerbuka} toggleGrup={toggleGrup} onNavigasi={tutupDrawer} />
             </nav>
             <div className="border-t border-white/10 px-6 py-4">
               <div className="flex items-center gap-2.5">
@@ -11004,8 +11045,8 @@ export function App() {
       )}
 
       {hapusTarget && (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus ${hapusTarget.kode}`}>
-          <div className="w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
+        <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus ${hapusTarget.kode}`}>
+          <div className="animasi-panel-modal w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
               <Trash2 size={19} className="text-red-600" /> Hapus Aset?
             </h2>
@@ -11023,8 +11064,8 @@ export function App() {
       )}
 
       {konfirmasiHapusTerpilih && asetTerpilih.length > 0 && (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus ${asetTerpilih.length} aset terpilih`}>
-          <div className="w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
+        <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus ${asetTerpilih.length} aset terpilih`}>
+          <div className="animasi-panel-modal w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
               <Trash2 size={19} className="text-red-600" /> Hapus {asetTerpilih.length} Aset Terpilih?
             </h2>
@@ -11067,8 +11108,8 @@ export function App() {
           hilang tiba-tiba. Aktivitas apa pun (termasuk klik tombol
           ini) mereset timer; diabaikan -> logout di menit ke-20. */}
       {peringatanIdle && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" role="alertdialog" aria-modal="true" aria-label="Sesi akan berakhir">
-          <div className="w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl">
+        <div className="animasi-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" role="alertdialog" aria-modal="true" aria-label="Sesi akan berakhir">
+          <div className="animasi-panel-modal w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl">
             <h2 className="text-lg font-extrabold text-[var(--text)]">Sesi akan berakhir</h2>
             <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
               Tidak ada aktivitas terdeteksi. Kamu akan logout otomatis karena tidak ada
