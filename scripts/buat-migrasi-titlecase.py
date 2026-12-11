@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Generate migrasi Title Case (0006) + mapping markdown dari seed HEAD.
+"""Generate migrasi Title Case (0006) + mapping markdown dari seed LAMA.
 
-Sumber nilai LAMA: seed di git HEAD (sebelum Title Case). Nilai BARU =
+Sumber nilai LAMA: seed di commit 30e9924 (sebelum Title Case). Nilai BARU =
 title_case(nilai lama) dari scripts/normalisasi_titlecase.py. Hanya
-nilai yang berubah yang masuk migrasi (UPDATE per nilai, WHERE old exact)
+nilai yang berubah yang masuk migrasi (UPDATE per nilai, WHERE old exact
+dengan btrim — spasi di ujung nilai live tidak menggagalkan pencocokan)
 sehingga migrasi IDEMPOTEN dan aman diulang.
+
+Setelah regenerate 0006, jalankan scripts/buat-diagnostik-titlecase.py
+untuk memperbarui supabase/diagnostik-title-case.sql (query yang
+menemukan nilai lama yang masih tersisa bila ada UPDATE yang terlewat).
 
 Cakupan (Zan, 11 Des 2026 07:47 WIB):
 - master_items.name
@@ -36,12 +41,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from normalisasi_titlecase import title_case
 
 REPO = Path(__file__).resolve().parent.parent
+# Commit terakhir SEBELUM Title Case (seed masih berisi nilai lama).
+# Dipakai sebagai sumber nilai lama; git HEAD kini berisi seed BARU.
+SEED_LAMA_REF = "30e9924"
 OUT_SQL = REPO / "supabase" / "migrations" / "202612100006_title_case.sql"
 OUT_MD = REPO / "supabase" / "mapping-title-case-2026-12-11.md"
 
 
 def head(nama_file):
-    r = subprocess.run(["git", "show", f"HEAD:{nama_file}"],
+    r = subprocess.run(["git", "show", f"{SEED_LAMA_REF}:{nama_file}"],
                        capture_output=True, text=True, cwd=REPO)
     assert r.returncode == 0, f"git show {nama_file} gagal: {r.stderr}"
     return r.stdout
@@ -176,12 +184,17 @@ def main():
     out = []
     out.append("-- Migrasi Title Case (Zan, 11 Des 2026 07:47 WIB): semua data")
     out.append("-- aset, kendaraan, service, dan stok ditulis Title Case + typo")
-    out.append("-- yang jelas dibetulkan. UPDATE per nilai (WHERE old exact) —")
+    out.append("-- yang jelas dibetulkan. UPDATE per nilai (WHERE old exact dengan")
+    out.append("-- btrim — spasi di ujung nilai live tidak menggagalkan pencocokan).")
     out.append("-- IDEMPOTEN, aman diulang; jalankan kedua tidak mengubah apa-apa.")
     out.append("-- JANGAN jalankan sebelum membaca mapping-title-case-2026-12-11.md.")
     out.append("-- Urutan yang dianjurkan: 0005 dulu, baru 0006 (konvergen bila dibalik).")
     out.append("-- Nilai yang SENGAJA dibiarkan (kode/plat/nomor/model/akronim)")
     out.append("-- tidak ada di file ini — lihat mapping untuk daftar pengecualian.")
+    out.append("-- SETELAH migrasi jalan, jalankan supabase/diagnostik-title-case.sql:")
+    out.append("-- hasilnya HARUS 0 baris; tiap baris yang muncul = nilai lama yang")
+    out.append("-- masih tersisa karena UPDATE-nya terlewat (mis. salah ketik saat")
+    out.append("-- pengetikan manual ke SQL Editor) — jalankan UPDATE itu satu per satu.")
     out.append("")
     tabel_saat_ini = None
     for (tabel, kolom, lama, baru), n in perubahan:
@@ -189,7 +202,7 @@ def main():
             out.append(f"-- ---------- {tabel} ({sum(v for (t, c, l, b), v in perubahan if t == tabel)} baris terdampak) ----------")
             tabel_saat_ini = tabel
         out.append(f"-- {kolom}: {lama!r} -> {baru!r} ({n} baris)")
-        out.append(f"update public.{tabel} set {kolom} = {sql_str(baru)} where {kolom} = {sql_str(lama)};")
+        out.append(f"update public.{tabel} set {kolom} = {sql_str(baru)} where btrim({kolom}) = {sql_str(lama)};")
     out.append("")
     out.append("-- Verifikasi (angka yang diharapkan ada di komentar tiap baris):")
     out.append("select 'master_items' as tabel, count(*) as jumlah from public.master_items;")

@@ -407,7 +407,11 @@ karena kolom belum ada) dan Data Gudang tetap tampil di tab Data Master.
    lama → baru per nilai (213 nilai, 1.831 kemunculan) di master, aset,
    kendaraan, servis, stok, dan divisi permintaan/transaksi/pengadaan.
    Idempoten, aman diulang. Urutan 0005 lalu 0006 dianjurkan (konvergen
-   bila dibalik).
+   bila dibalik). Setelah 0006 jalan, jalankan
+   `supabase/diagnostik-title-case.sql` — hasilnya harus 0 baris; tiap
+   baris yang muncul = nilai lama yang masih tersisa karena UPDATE-nya
+   terlewat, perbaiki dengan UPDATE itu satu per satu (nilai baru ada di
+   `supabase/mapping-title-case-2026-12-11.md`).
 3. Setelah migrasi jalan, jalankan ulang seed yang diperbarui bila perlu
    reset data contoh: `supabase/seed-stok.sql` (kode + jenis baru,
    `barang_id` pengadaan tertaut bila nama cocok master),

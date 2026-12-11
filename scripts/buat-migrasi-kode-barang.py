@@ -8,12 +8,23 @@ menulis:
 - supabase/mapping-kode-barang-2026-12-11.md (tabel lengkap lama -> baru)
 
 Migrasi IDEMPOTEN dan aman diulang:
-- Fase 1: kode lama dipindah ke 'TMP-<kode lama>' (hanya baris yang kodenya
-  masih kode lama) supaya tidak bentrok unique saat ganti kode.
+- Fase 1: SEMUA kode lama dipindah ke 'TMP-<kode lama>' dalam SATU
+  statement (`like 'ATK-%' and jenis_barang is null`) — TANPA mencocokkan
+  nama. Nama di database live bisa berbeda satu karakter dari seed
+  (huruf O vs angka 0, spasi di ujung); pencocokan nama persis pernah
+  membuat migrasi GAGAL di live 11 Des 2026 (ATK-009 tidak pindah ke TMP
+  lalu Fase 2 tabrakan unique constraint). Penjaga idempotensi adalah
+  `jenis_barang is null`: setelah migrasi sukses semua baris punya jenis,
+  jadi jalankan ulang = no-op; seed BARU (jenis sudah terisi) juga tidak
+  tersentuh. Baris TMP dari run yang terputus di tengah tidak cocok
+  `like 'ATK-%'` sehingga Fase 2 tetap bisa menyelesaikannya.
 - Fase 2: tiap baris di-UPDATE (kode baru + nama standar + jenis) dengan
   pencocokan 'TMP-<kode lama>'. Dijalankan 2x -> fase 1 & 2 tidak menemukan
   apa-apa (kode lama sudah habis), jadi no-op.
 - Riwayat (permintaan/transaksi/pengadaan_item) TIDAK disentuh.
+
+Sumber katalog LAMA: commit 30e9924 (sebelum standardisasi). JANGAN baca
+dari git HEAD — HEAD kini berisi seed BARU (kode/jenis baru).
 
 Jalankan: python3 scripts/buat-migrasi-kode-barang.py
 """
@@ -29,6 +40,9 @@ from standardisasi_barang import (  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 SEED = REPO / "supabase" / "seed-stok.sql"
+# Commit terakhir SEBELUM standardisasi (seed masih berisi kode/nama lama).
+# Dipakai sebagai sumber nilai lama; git HEAD kini berisi seed BARU.
+SEED_LAMA_REF = "30e9924"
 OUT_SQL = REPO / "supabase" / "migrations" / "202612100005_kode_barang_jenis.sql"
 OUT_MD = REPO / "supabase" / "mapping-kode-barang-2026-12-11.md"
 
@@ -40,12 +54,11 @@ def sql_str(v):
 
 
 def baca_katalog():
-    """Parse baris katalog dari seed-stok.sql di git HEAD (SEED LAMA,
-    sebelum standardisasi) -> list dict. Sengaja dari HEAD, bukan dari
-    working tree: seed working tree sudah berisi kode/nama BARU, jadi
-    tidak bisa lagi jadi sumber nilai lama (regenerasi 11 Des 2026)."""
+    """Parse baris katalog dari seed-stok.sql di SEED_LAMA_REF (sebelum
+    standardisasi) -> list dict. Sengaja dari ref yang dipin, bukan dari
+    git HEAD: HEAD kini berisi seed BARU (kode/nama sudah standar)."""
     import subprocess
-    r = subprocess.run(["git", "show", "HEAD:supabase/seed-stok.sql"],
+    r = subprocess.run(["git", "show", f"{SEED_LAMA_REF}:supabase/seed-stok.sql"],
                        capture_output=True, text=True, cwd=REPO)
     assert r.returncode == 0, f"git show seed-stok.sql gagal: {r.stderr}"
     text = r.stdout
@@ -75,6 +88,10 @@ def baca_katalog():
 def main():
     items = baca_katalog()
     assert len(items) == 181, f"katalog: {len(items)} (harap 181)"
+    # Semua kode lama harus berpola ATK-NNN supaya Fase 1 (LIKE 'ATK-%')
+    # memindahkan semuanya tanpa kecuali.
+    assert all(re.fullmatch(r"ATK-\d+", b["kode_lama"]) for b in items), \
+        "ada kode lama di luar pola ATK-NNN — Fase 1 tidak akan memindahkannya"
     for b in items:
         b["nama"] = nama_standar(b["nama_lama"])
         b["jenis"] = jenis_untuk(b["nama"])
@@ -117,19 +134,23 @@ def main():
     out.append("  references public.stok_barang(id) on delete set null;")
     out.append("create index if not exists pengadaan_item_barang_idx on public.pengadaan_item (barang_id);")
     out.append("")
-    out.append("-- Fase 1: pindahkan kode lama ke kode sementara supaya tidak bentrok")
-    out.append("-- unique constraint saat ganti kode (mis. ATK-001 lama vs ATK-001 baru).")
-    out.append("-- PENJAGA IDEMPOTENSI (QA lokal 11 Des 2026): kode baru (ATK-001..)")
-    out.append("-- tumpang tindih dengan kode lama, jadi pencocokan HANYA kode bisa")
-    out.append("-- salah sasaran bila migrasi dijalankan ulang SETELAH seed baru (kode")
-    out.append("-- baru ikut di-TMP lalu ditimpa nama barang lain -> unique violation).")
-    out.append("-- Karena itu tiap baris dicocokkan kode lama + nama lama ATAU nama")
-    out.append("-- baru; baris yang kodenya sudah baru tidak tersentuh (fase 1 & 2 no-op).")
-    for b in items:
-        out.append(
-            f"update public.stok_barang set kode_barang = 'TMP-' || kode_barang "
-            f"where kode_barang = {sql_str(b['kode_lama'])} and nama_barang in "
-            f"({sql_str(b['nama_lama'])}, {sql_str(b['nama'])});")
+    out.append("-- Fase 1: pindahkan SEMUA kode lama ke kode sementara dalam SATU")
+    out.append("-- statement, supaya tidak bentrok unique constraint saat ganti kode")
+    out.append("-- (mis. ATK-001 lama vs ATK-001 baru). SENGAJA tanpa mencocokkan")
+    out.append("-- nama: nama di database live bisa berbeda satu karakter dari seed")
+    out.append("-- (huruf O vs angka 0, spasi di ujung) dan pencocokan nama persis")
+    out.append("-- pernah membuat migrasi GAGAL di live 11 Des 2026 (ATK-009 tidak")
+    out.append("-- pindah ke TMP lalu Fase 2 tabrakan unique constraint).")
+    out.append("-- Penjaga idempotensi: hanya baris yang jenis_barang-nya masih NULL")
+    out.append("-- yang dipindah. Setelah migrasi sukses semua baris punya jenis,")
+    out.append("-- jadi jalankan ulang = no-op; seed BARU (jenis sudah terisi) juga")
+    out.append("-- tidak tersentuh. Baris TMP dari run yang terputus di tengah tidak")
+    out.append("-- cocok LIKE 'ATK-%' sehingga Fase 2 di bawah tetap bisa")
+    out.append("-- menyelesaikannya. Baris yang ditambah admin setelah seed (jenis")
+    out.append("-- sudah terisi lewat aplikasi) tidak tersentuh; baris lama yang")
+    out.append("-- tidak ada di pemetaan akan tertinggal sebagai TMP-... dan ketahuan")
+    out.append("-- di query verifikasi 'kode TMP tersisa' di akhir file.")
+    out.append("update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang like 'ATK-%' and jenis_barang is null;")
     out.append("")
     out.append("-- Fase 2: kode baru + nama standar + jenis (dicocokkan kode sementara).")
     for b in sorted(items, key=lambda x: (x["jenis"], x["kode_baru"])):

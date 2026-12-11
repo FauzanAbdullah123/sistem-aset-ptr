@@ -3,7 +3,8 @@
 
 Jalur yang diuji (Zan, 11 Des 2026):
 - FASE A (jalur live): migrasi 0001+0002 + seed FFI/kendaraan/servis, lalu
-  0003 + SEED STOK LAMA (dari git HEAD) + 0004 + 0005 + 0006.
+  0003 + SEED STOK LAMA (dari commit 30e9924, sebelum standardisasi) +
+  0004 + 0005 + 0006.
   -> membuktikan migrasi 0005/0006 mengubah data lama dengan benar.
 - FASE B (jalur fresh): seed-stok.sql baru -> hasil harus KONVERGEN
   dengan fase A (kode/jenis/nama sama, total sama).
@@ -24,6 +25,9 @@ Memverifikasi:
   yang dicakup (sisa harus 0 di luar pengecualian).
 
 Pakai: python3 scripts/qa-stok-local.py
+Butuh env (pgserver/psycopg ada di user site-packages):
+  PYTHONPATH=/home/hatch/.local/lib/python3.12/site-packages
+  LD_LIBRARY_PATH=/home/hatch/.local/lib/python3.12/site-packages/pgserver.libs:/home/hatch/.local/lib/python3.12/site-packages/pgserver/pginstall/lib
 """
 import subprocess
 import sys
@@ -232,10 +236,13 @@ def main():
     import shutil
     shutil.rmtree("/tmp/pg-qa-stok", ignore_errors=True)
     mig = REPO / "supabase" / "migrations"
-    # Seed stok LAMA dari git HEAD (sebelum standardisasi) untuk jalur live.
+    # Seed stok LAMA dari commit 30e9924 (sebelum standardisasi) untuk jalur
+    # live. JANGAN dari git HEAD — HEAD kini berisi seed BARU (kode/jenis
+    # baru), jadi Fase A tidak lagi menguji jalur live bila pakai HEAD.
+    SEED_LAMA_REF = "30e9924"
     seed_lama = Path("/tmp/seed-stok-lama-qa.sql")
     seed_lama.write_text(subprocess.run(
-        ["git", "-C", str(REPO), "show", "HEAD:supabase/seed-stok.sql"],
+        ["git", "-C", str(REPO), "show", f"{SEED_LAMA_REF}:supabase/seed-stok.sql"],
         check=True, capture_output=True, text=True).stdout, encoding="utf-8")
 
     server = pgserver.get_server("/tmp/pg-qa-stok")

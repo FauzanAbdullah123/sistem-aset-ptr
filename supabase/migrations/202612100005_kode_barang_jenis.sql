@@ -26,195 +26,23 @@ alter table public.pengadaan_item add column if not exists barang_id bigint
   references public.stok_barang(id) on delete set null;
 create index if not exists pengadaan_item_barang_idx on public.pengadaan_item (barang_id);
 
--- Fase 1: pindahkan kode lama ke kode sementara supaya tidak bentrok
--- unique constraint saat ganti kode (mis. ATK-001 lama vs ATK-001 baru).
--- PENJAGA IDEMPOTENSI (QA lokal 11 Des 2026): kode baru (ATK-001..)
--- tumpang tindih dengan kode lama, jadi pencocokan HANYA kode bisa
--- salah sasaran bila migrasi dijalankan ulang SETELAH seed baru (kode
--- baru ikut di-TMP lalu ditimpa nama barang lain -> unique violation).
--- Karena itu tiap baris dicocokkan kode lama + nama lama ATAU nama
--- baru; baris yang kodenya sudah baru tidak tersentuh (fase 1 & 2 no-op).
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-022' and nama_barang in ('AE7 Bolben Merah', 'AE7 Bolpen Merah');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-021' and nama_barang in ('AE7 Bolpen Biru', 'AE7 Bolpen Biru');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-020' and nama_barang in ('AE7 Bolpen Hitam', 'AE7 Bolpen Hitam');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-060' and nama_barang in ('Amplop Coklat Panjang kecil', 'Amplop Coklat Panjang Kecil');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-059' and nama_barang in ('Amplop Coklat uk. 1/2 Folio', 'Amplop Coklat Uk. 1/2 Folio');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-058' and nama_barang in ('Amplop Coklat uk.Folio', 'Amplop Coklat Uk. Folio');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-071' and nama_barang in ('Amplop Putih Kecil', 'Amplop Putih Kecil');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-070' and nama_barang in ('Amplop Putih Panjang', 'Amplop Putih Panjang');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-108' and nama_barang in ('BABR', 'BABR');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-147' and nama_barang in ('Baterai AA', 'Baterai AA');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-146' and nama_barang in ('Baterai AAA', 'Baterai AAA');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-118' and nama_barang in ('Betadine 5ml', 'Betadine 5ml');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-080' and nama_barang in ('Binder Clips No.105', 'Binder Clips No. 105');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-082' and nama_barang in ('Binder Clips No.107', 'Binder Clips No. 107');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-083' and nama_barang in ('Binder Clips No.155', 'Binder Clips No. 155');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-084' and nama_barang in ('Binder Clips No.200', 'Binder Clips No. 200');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-081' and nama_barang in ('Binder Clips No.260', 'Binder Clips No. 260');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-148' and nama_barang in ('Bindex Besar', 'Bindex Besar');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-149' and nama_barang in ('Bindex Faktur', 'Bindex Faktur');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-053' and nama_barang in ('Buku Batik Besar', 'Buku Batik Besar');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-052' and nama_barang in ('Buku Batik Folio', 'Buku Batik Folio');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-050' and nama_barang in ('Buku Bigg Boss', 'Buku Bigg Boss');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-051' and nama_barang in ('Buku Campus', 'Buku Campus');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-056' and nama_barang in ('Buku Nota 2PLY', 'Buku Nota 2 Ply');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-057' and nama_barang in ('Buku Nota 3PLY', 'Buku Nota 3 Ply');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-049' and nama_barang in ('Buku Tulis Sidu 58 Lembar', 'Buku Tulis Sidu 58 Lembar');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-171' and nama_barang in ('CAP PTR', 'Cap PTR');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-136' and nama_barang in ('Cling Botol', 'Cling Botol');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-137' and nama_barang in ('Cling Refill', 'Cling Refill');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-077' and nama_barang in ('Cloth Tape Hitam', 'Cloth Tape Hitam');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-089' and nama_barang in ('Cutter Besar', 'Cutter Besar');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-115' and nama_barang in ('Diapet', 'Diapet');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-069' and nama_barang in ('Document Tray', 'Document Tray');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-076' and nama_barang in ('Double tape Kecil', 'Double Tape Kecil');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-106' and nama_barang in ('Form Batalan', 'Form Batalan');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-107' and nama_barang in ('Form Kas/Parkir', 'Form Kas/Parkir');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-154' and nama_barang in ('Gembok Gudang Haston uk.60', 'Gembok Gudang Haston Uk. 60');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-153' and nama_barang in ('Gembok Mobil', 'Gembok Mobil');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-088' and nama_barang in ('Gunting Sedang', 'Gunting Sedang');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-135' and nama_barang in ('Handwash', 'Handwash');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-120' and nama_barang in ('Hansaplast', 'Hansaplast');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-091' and nama_barang in ('Hekter Besar', 'Hekter Besar');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-093' and nama_barang in ('Hekter Kecil', 'Hekter Kecil');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-092' and nama_barang in ('Isi Hekter Besar', 'Isi Hekter Besar');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-094' and nama_barang in ('Isi Hekter Kecil', 'Isi Hekter Kecil');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-168' and nama_barang in ('Kabel HDMI VENTION AACBH 2m 4K 60hz', 'Kabel HDMI Vention AACBH 2m 4K 60Hz');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-151' and nama_barang in ('Kalkulator', 'Kalkulator');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-164' and nama_barang in ('Kamper Dahlia', 'Kamper Dahlia');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-159' and nama_barang in ('Kamper Swallow', 'Kamper Swallow');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-169' and nama_barang in ('Kanebo Kobe', 'Kanebo Kobe');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-128' and nama_barang in ('Karet', 'Karet');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-131' and nama_barang in ('Karung', 'Karung');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-119' and nama_barang in ('Kayu Putih 60ml', 'Kayu Putih 60ml');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-007' and nama_barang in ('Kertas 2 PLY Normal', 'Kertas 2 Ply Normal');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-004' and nama_barang in ('Kertas 2 Ply PRS', 'Kertas 2 Ply PRS');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-006' and nama_barang in ('Kertas 3 PLY Normal', 'Kertas 3 Ply Normal');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-005' and nama_barang in ('Kertas 3 Ply PRS', 'Kertas 3 Ply PRS');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-008' and nama_barang in ('Kertas 4 PLY PRS', 'Kertas 4 Ply PRS');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-001' and nama_barang in ('Kertas A4', 'Kertas A4');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-003' and nama_barang in ('Kertas Buram', 'Kertas Buram');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-002' and nama_barang in ('Kertas F4', 'Kertas F4');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-165' and nama_barang in ('Keset Karet', 'Keset Karet');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-104' and nama_barang in ('Keyboard', 'Keyboard');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-117' and nama_barang in ('Komix', 'Komix');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-126' and nama_barang in ('Kresek Uk.24', 'Kresek Uk. 24');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-125' and nama_barang in ('Kresek Uk.28', 'Kresek Uk. 28');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-124' and nama_barang in ('Kresek uk.30', 'Kresek Uk. 30');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-130' and nama_barang in ('Kresek Uk.35', 'Kresek Uk. 35');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-054' and nama_barang in ('Kwitansi Besar', 'Kwitansi Besar');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-055' and nama_barang in ('Kwitansi Kecil', 'Kwitansi Kecil');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-074' and nama_barang in ('Lakban 2 Jari', 'Lakban 2 Jari');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-072' and nama_barang in ('Lakban 3 Jari Bening', 'Lakban 3 Jari Bening');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-073' and nama_barang in ('Lakban 3 Jari Coklat', 'Lakban 3 Jari Coklat');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-141' and nama_barang in ('Lampu inLite 12WATT', 'Lampu Inlite 12 Watt');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-140' and nama_barang in ('Lampu inLite 15WATT', 'Lampu Inlite 15 Watt');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-078' and nama_barang in ('Lem Kertas Cair', 'Lem Kertas Cair');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-079' and nama_barang in ('Lem Kertas Stick', 'Lem Kertas Stick');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-066' and nama_barang in ('Map Biola', 'Map Biola');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-065' and nama_barang in ('Map Bussines File', 'Map Business File');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-064' and nama_barang in ('Map Kancing', 'Map Kancing');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-063' and nama_barang in ('Map L Carinex', 'Map L Carinex');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-062' and nama_barang in ('Map Sneil Hecter', 'Map Snelhecter');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-102' and nama_barang in ('Materai 10.000', 'Materai 10.000');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-116' and nama_barang in ('Mixagrif', 'Mixagrif');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-103' and nama_barang in ('Mouse', 'Mouse');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-105' and nama_barang in ('Mouse Set Keyboard', 'Mouse Set Keyboard');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-161' and nama_barang in ('Nikiko Box file', 'Nikiko Box File');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-111' and nama_barang in ('Panadol Hijau', 'Panadol Hijau');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-112' and nama_barang in ('Panadol Merah', 'Panadol Merah');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-152' and nama_barang in ('Papan Dada', 'Papan Dada');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-085' and nama_barang in ('Paper Clips No.5', 'Paper Clips No. 5');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-087' and nama_barang in ('Paper Fastener', 'Paper Fastener');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-032' and nama_barang in ('Penggaris ZRM', 'Penggaris ZRM');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-034' and nama_barang in ('Penghapus Joyko', 'Penghapus Joyko');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-139' and nama_barang in ('Pengharum Ruangan gantung', 'Pengharum Ruangan Gantung');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-019' and nama_barang in ('Penjepit Pita', 'Penjepit Pita');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-027' and nama_barang in ('Pensil Faber Castle', 'Pensil Faber Castle');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-028' and nama_barang in ('Pensil Joyko', 'Pensil Joyko');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-010' and nama_barang in ('Pita E-print SO10031', 'Pita E-Print SO10031');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-009' and nama_barang in ('Pita Epson SO15531/15086', 'Pita Epson SO15531/15086');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-121' and nama_barang in ('Plastik Koin 15x30', 'Plastik Koin 15x30');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-150' and nama_barang in ('Plastik Nametag uk.B5', 'Plastik Nametag Uk. B5');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-122' and nama_barang in ('Plastik ukuran 10x20', 'Plastik Ukuran 10x20');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-127' and nama_barang in ('Plastik ukuran 40x60', 'Plastik Ukuran 40x60');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-156' and nama_barang in ('PO Cibaduyut', 'PO Cibaduyut');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-157' and nama_barang in ('PO Cinunuk', 'PO Cinunuk');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-158' and nama_barang in ('PO Cipadung', 'PO Cipadung');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-155' and nama_barang in ('PO Dakota', 'PO Dakota');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-113' and nama_barang in ('Promagh', 'Promagh');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-095' and nama_barang in ('Push PIN', 'Push Pin');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-129' and nama_barang in ('Rafia', 'Rafia');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-090' and nama_barang in ('Refill Cutter Besar', 'Refill Cutter Besar');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-109' and nama_barang in ('Salonpas /Koyo', 'Salonpas/Koyo');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-114' and nama_barang in ('Sanmol', 'Sanmol');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-144' and nama_barang in ('Sapu Lantai', 'Sapu Lantai');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-145' and nama_barang in ('Sapu Lidi', 'Sapu Lidi');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-166' and nama_barang in ('Sapu Plafon/Rakbol Dragon Bulat', 'Sapu Plafon/Rakbol Dragon Bulat');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-075' and nama_barang in ('Selotip', 'Selotip');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-035' and nama_barang in ('Serutan Pensil', 'Serutan Pensil');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-025' and nama_barang in ('Snowman Refill Bolpen Biru', 'Snowman Refill Bolpen Biru');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-026' and nama_barang in ('Snowman Refill Bolpen Hitam', 'Snowman Refill Bolpen Hitam');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-024' and nama_barang in ('Snowman Refill Bolpen Merah', 'Snowman Refill Bolpen Merah');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-133' and nama_barang in ('Soklin Lantai', 'Soklin Lantai');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-042' and nama_barang in ('Spidol Marker Biru', 'Spidol Marker Biru');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-041' and nama_barang in ('Spidol Marker Hitam', 'Spidol Marker Hitam');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-043' and nama_barang in ('Spidol Marker Merah', 'Spidol Marker Merah');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-045' and nama_barang in ('Spidol Permanen Biru', 'Spidol Permanen Biru');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-044' and nama_barang in ('Spidol Permanen Hitam', 'Spidol Permanen Hitam');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-046' and nama_barang in ('Spidol Permanen Merah', 'Spidol Permanen Merah');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-029' and nama_barang in ('Spidol Snowman Kecil Hitam', 'Spidol Snowman Kecil Hitam');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-030' and nama_barang in ('Stabilo Boss', 'Stabilo Boss');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-031' and nama_barang in ('Stabilo Kenko', 'Stabilo Kenko');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-040' and nama_barang in ('Stamp Date', 'Stamp Date');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-036' and nama_barang in ('Stamp Pad', 'Stamp Pad');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-138' and nama_barang in ('Stella Spray', 'Stella Spray');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-098' and nama_barang in ('Sticky Notes 6301', 'Sticky Notes 6301');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-100' and nama_barang in ('Sticky Notes 6306', 'Sticky Notes 6306');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-099' and nama_barang in ('Sticky Notes 6307', 'Sticky Notes 6307');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-096' and nama_barang in ('Sticky Notes 6542', 'Sticky Notes 6542');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-097' and nama_barang in ('Sticky Notes 6561', 'Sticky Notes 6561');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-061' and nama_barang in ('Stopmap Folio', 'Stopmap Folio');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-101' and nama_barang in ('Styrofoam', 'Styrofoam');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-134' and nama_barang in ('Sunlight', 'Sunlight');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-167' and nama_barang in ('Tempat sampah Yutaka 10 Liter', 'Tempat Sampah Yutaka 10 Liter');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-160' and nama_barang in ('Terminal 5 colokan Torch', 'Terminal 5 Colokan Torch');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-011' and nama_barang in ('Tinta Epson 003 Black', 'Tinta Epson 003 Black');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-014' and nama_barang in ('Tinta Epson 003 Cyan', 'Tinta Epson 003 Cyan');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-012' and nama_barang in ('Tinta Epson 003 Magenta', 'Tinta Epson 003 Magenta');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-013' and nama_barang in ('Tinta Epson 003 Yellow', 'Tinta Epson 003 Yellow');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-015' and nama_barang in ('Tinta Epson 664 Black', 'Tinta Epson 664 Black');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-018' and nama_barang in ('Tinta Epson 664 Cyan', 'Tinta Epson 664 Cyan');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-016' and nama_barang in ('Tinta Epson 664 Magenta', 'Tinta Epson 664 Magenta');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-017' and nama_barang in ('Tinta Epson 664 Yellow', 'Tinta Epson 664 Yellow');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-048' and nama_barang in ('Tinta Spidol Non Permanen', 'Tinta Spidol Non Permanen');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-047' and nama_barang in ('Tinta Spidol Permanen', 'Tinta Spidol Permanen');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-037' and nama_barang in ('Tinta Stamp pad', 'Tinta Stamp Pad');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-039' and nama_barang in ('Tinta stempel Merah', 'Tinta Stempel Merah');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-038' and nama_barang in ('Tinta stempel Violet', 'Tinta Stempel Violet');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-033' and nama_barang in ('Tipe-x Roll Joyko', 'Tipe-x Roll Joyko');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-143' and nama_barang in ('Tissue Toilet', 'Tissue Toilet');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-142' and nama_barang in ('Tissue Wajah', 'Tissue Wajah');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-110' and nama_barang in ('Tolak Angin', 'Tolak Angin');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-170' and nama_barang in ('Tong Biru ukuran 60 Liter', 'Tong Biru Ukuran 60 Liter');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-068' and nama_barang in ('Topla File Bag Mini', 'Topla File Bag Mini');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-123' and nama_barang in ('Trashbag uk.60', 'Trashbag Uk. 60');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-086' and nama_barang in ('Trigonal Clips No.3', 'Trigonal Clips No. 3');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-132' and nama_barang in ('Vixal Botol', 'Vixal Botol');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-162' and nama_barang in ('WPC', 'WPC');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-023' and nama_barang in ('Zebra Gel Pen Kokoro Red', 'Zebra Gel Pen Kokoro Red');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-067' and nama_barang in ('Zipper bag A5', 'Zipper Bag A5');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-204' and nama_barang in ('Kanebo', 'Kanebo');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-212' and nama_barang in ('Tolak Linu', 'Tolak Linu');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-210' and nama_barang in ('Stapler Remover', 'Stapler Remover');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-211' and nama_barang in ('Tas Setor', 'Tas Setor');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-205' and nama_barang in ('Kemoceng', 'Kemoceng');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-209' and nama_barang in ('Slip Bank', 'Slip Bank');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-203' and nama_barang in ('Cap Lunas', 'Cap Lunas');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-207' and nama_barang in ('Map Zipper ukuran B5', 'Map Zipper Ukuran B5');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-206' and nama_barang in ('Laci Meja', 'Laci Meja');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-202' and nama_barang in ('Ban uang semua nominall', 'Ban Uang Semua Nominal');
-update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang = 'ATK-208' and nama_barang in ('Orbit wifi', 'Orbit WiFi');
+-- Fase 1: pindahkan SEMUA kode lama ke kode sementara dalam SATU
+-- statement, supaya tidak bentrok unique constraint saat ganti kode
+-- (mis. ATK-001 lama vs ATK-001 baru). SENGAJA tanpa mencocokkan
+-- nama: nama di database live bisa berbeda satu karakter dari seed
+-- (huruf O vs angka 0, spasi di ujung) dan pencocokan nama persis
+-- pernah membuat migrasi GAGAL di live 11 Des 2026 (ATK-009 tidak
+-- pindah ke TMP lalu Fase 2 tabrakan unique constraint).
+-- Penjaga idempotensi: hanya baris yang jenis_barang-nya masih NULL
+-- yang dipindah. Setelah migrasi sukses semua baris punya jenis,
+-- jadi jalankan ulang = no-op; seed BARU (jenis sudah terisi) juga
+-- tidak tersentuh. Baris TMP dari run yang terputus di tengah tidak
+-- cocok LIKE 'ATK-%' sehingga Fase 2 di bawah tetap bisa
+-- menyelesaikannya. Baris yang ditambah admin setelah seed (jenis
+-- sudah terisi lewat aplikasi) tidak tersentuh; baris lama yang
+-- tidak ada di pemetaan akan tertinggal sebagai TMP-... dan ketahuan
+-- di query verifikasi 'kode TMP tersisa' di akhir file.
+update public.stok_barang set kode_barang = 'TMP-' || kode_barang where kode_barang like 'ATK-%' and jenis_barang is null;
 
 -- Fase 2: kode baru + nama standar + jenis (dicocokkan kode sementara).
 update public.stok_barang set kode_barang = 'AKB-001', nama_barang = 'Cling Botol', jenis_barang = 'AKB' where kode_barang = 'TMP-ATK-136';
