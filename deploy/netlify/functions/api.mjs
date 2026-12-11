@@ -1112,15 +1112,17 @@ async function fotoSignedUrls(keys) {
 /* ---------------- Validasi foto form bertanda tangan (Gemini Vision) ---------------- */
 
 /* Prompt mengacu pada layout form cetak aplikasi (FormCetakPengadaan):
-   kop "FORMULIR PENGAJUAN & BELANJA ATK", tabel item, lalu dua kotak
-   tanda tangan di bawah: "Diajukan oleh (Staff/Pemohon)" dan
-   "Disetujui oleh (Manager/Finance)" di kanan bawah. */
-const PROMPT_VALIDASI_TTD = `Kamu memeriksa foto sebuah formulir pengajuan belanja ATK.
+   kop "FORMULIR PENGADAAN BARANG" (judul lama "FORMULIR PENGAJUAN &
+   BELANJA ATK" tetap diterima — form cetakan lama bisa saja yang
+   ditandatangani), tabel item, lalu dua kotak tanda tangan di bawah:
+   "Diajukan oleh (HRGA)" dan "Disetujui oleh (Manager/Finance)" di
+   kanan bawah. */
+const PROMPT_VALIDASI_TTD = `Kamu memeriksa foto sebuah formulir pengadaan barang.
 
-Formulir yang benar berjudul "FORMULIR PENGAJUAN & BELANJA ATK", dengan kop berisi Tanggal Pengajuan, Periode Kebutuhan, Divisi / Departemen, dan Nama Pemohon, lalu tabel item barang (No, Nama Barang, Merk/Spesifikasi, Satuan, Qty, Harga Satuan, Total Harga), lalu di bagian bawah ada dua kotak tanda tangan: "Diajukan oleh (Staff/Pemohon)" dan "Disetujui oleh (Manager/Finance)" di kanan bawah.
+Formulir yang benar berjudul "FORMULIR PENGADAAN BARANG" (cetakan lama bisa berjudul "FORMULIR PENGAJUAN & BELANJA ATK" — keduanya diterima), dengan kop berisi Tanggal Pengajuan, Periode Kebutuhan, Divisi / Departemen, dan Nama Pemohon, lalu tabel item barang (No, Nama Barang, Merk/Spesifikasi, Satuan, Qty, Harga Satuan, Total Harga), lalu di bagian bawah ada dua kotak tanda tangan: "Diajukan oleh (HRGA)" dan "Disetujui oleh (Manager/Finance)" di kanan bawah.
 
 Periksa dua hal:
-1. isForm: apakah foto ini menampilkan formulir pengajuan belanja ATK tersebut? Foto barang, foto orang, atau gambar lain BUKAN form.
+1. isForm: apakah foto ini menampilkan formulir pengadaan barang tersebut? Foto barang, foto orang, atau gambar lain BUKAN form.
 2. hasFinanceSignature: kalau memang form, apakah di dalam kotak "Disetujui oleh (Manager/Finance)" ada tanda tangan tangan (coretan tinta tulisan tangan)? Nama yang tercetak atau kotak yang kosong berarti TIDAK ada tanda tangan.
 
 Jawab HANYA dengan JSON persis seperti contoh ini, tanpa teks lain:
