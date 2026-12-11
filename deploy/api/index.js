@@ -655,7 +655,7 @@ const pengadaanFields = {
   periodeKebutuhan: z.string().trim().min(1, "Periode kebutuhan wajib diisi").max(80),
   divisi: z.string().trim().min(1, "Divisi wajib diisi").max(80),
   pemohon: z.string().trim().min(1, "Nama pemohon wajib diisi").max(120),
-  status: z.enum(["DIAJUKAN", "DIPERIKSA", "DISETUJUI", "DITOLAK"]).optional(),
+  status: z.enum(["DIAJUKAN", "DISETUJUI", "DITOLAK"]).optional(),
   keterangan: z.string().trim().max(500).optional(),
   items: z.array(pengadaanItemFields).min(1, "Minimal satu item").max(100),
 };
@@ -764,7 +764,7 @@ const schemas = {
   updateStatusPengadaan: z.object({
     token: tokenField,
     id: z.number().int().positive(),
-    status: z.enum(["DIAJUKAN", "DIPERIKSA", "DITOLAK"]),
+    status: z.enum(["DIAJUKAN", "DITOLAK"]),
   }),
   deletePengadaan: z.object({ token: tokenField, id: z.number().int().positive() }),
   uploadFotoTtdPengadaan: z.object({
@@ -968,12 +968,12 @@ async function fotoSignedUrl(key) {
 /* ---------------- Validasi foto form bertanda tangan (Gemini Vision) ---------------- */
 
 /* Prompt mengacu pada layout form cetak aplikasi (FormCetakPengadaan):
-   kop "FORMULIR PENGAJUAN & BELANJA ATK", tabel item, lalu tiga kotak
-   tanda tangan di bawah: "Diajukan oleh (Staff/Pemohon)", "Diperiksa oleh
-   (Admin/GA)", "Disetujui oleh (Manager/Finance)" di kanan bawah. */
+   kop "FORMULIR PENGAJUAN & BELANJA ATK", tabel item, lalu dua kotak
+   tanda tangan di bawah: "Diajukan oleh (Staff/Pemohon)" dan
+   "Disetujui oleh (Manager/Finance)" di kanan bawah. */
 const PROMPT_VALIDASI_TTD = `Kamu memeriksa foto sebuah formulir pengajuan belanja ATK.
 
-Formulir yang benar berjudul "FORMULIR PENGAJUAN & BELANJA ATK", dengan kop berisi Tanggal Pengajuan, Periode Kebutuhan, Divisi / Departemen, dan Nama Pemohon, lalu tabel item barang (No, Nama Barang, Merk/Spesifikasi, Satuan, Qty, Harga Satuan, Total Harga), lalu di bagian bawah ada tiga kotak tanda tangan: "Diajukan oleh (Staff/Pemohon)", "Diperiksa oleh (Admin/GA)", dan "Disetujui oleh (Manager/Finance)" di kanan bawah.
+Formulir yang benar berjudul "FORMULIR PENGAJUAN & BELANJA ATK", dengan kop berisi Tanggal Pengajuan, Periode Kebutuhan, Divisi / Departemen, dan Nama Pemohon, lalu tabel item barang (No, Nama Barang, Merk/Spesifikasi, Satuan, Qty, Harga Satuan, Total Harga), lalu di bagian bawah ada dua kotak tanda tangan: "Diajukan oleh (Staff/Pemohon)" dan "Disetujui oleh (Manager/Finance)" di kanan bawah.
 
 Periksa dua hal:
 1. isForm: apakah foto ini menampilkan formulir pengajuan belanja ATK tersebut? Foto barang, foto orang, atau gambar lain BUKAN form.
@@ -2051,7 +2051,7 @@ const actions = {
        client diabaikan (Zan, 11 Des 2026 09:17 WIB). Tanpa ini client
        bisa membuat pengajuan langsung DISETUJUI, celah yang sama polanya
        dengan bug edit yang diperbaiki di updatePengadaan. Status hanya
-       berubah lewat updateStatusPengadaan (DIPERIKSA/DITOLAK manual)
+       berubah lewat updateStatusPengadaan (DITOLAK manual)
        atau validasi foto form (DISETUJUI). */
     const inserted = await db("pengadaan", {
       method: "POST",
@@ -2081,7 +2081,7 @@ const actions = {
     /* Edit TIDAK boleh mengubah status: pengajuan yang sudah DISETUJUI
        (atau status apa pun) harus tetap berstatus sama setelah diedit
        (Zan, 11 Des 2026). Status hanya berubah lewat updateStatusPengadaan
-       (DIPERIKSA/DITOLAK manual) atau validasi foto form (DISETUJUI).
+       (DITOLAK manual) atau validasi foto form (DISETUJUI).
        Form edit client memang tidak mengirim status, jadi tanpa ini
        pengadaanRow() selalu memaksa status kembali ke "DIAJUKAN". */
     const lama = await ambilPengadaan(args.id);

@@ -23,7 +23,7 @@ const FOTO_BUKAN_FORM = await b64("qa-foto-bukan-form.png");
 const BUKAN_GAMBAR = Buffer.from("halo ini bukan gambar").toString("base64");
 
 let geminiMode = "valid";
-let cannedPengadaan = { id: 1, status: "DIPERIKSA", foto_ttd_key: null };
+let cannedPengadaan = { id: 1, status: "DIAJUKAN", foto_ttd_key: null };
 let cannedPengadaanList = [];
 let cannedItemList = [];
 const geminiCalls = [];
@@ -62,6 +62,9 @@ globalThis.fetch = async (url, opts = {}) => {
   }
   if (u.includes("/rest/v1/sessions?")) {
     return jsonRes(200, [{ email: "tes@contoh.com", nama: "Tes", expires_at: new Date(Date.now() + 3600_000).toISOString() }]);
+  }
+  if (u.includes("/rest/v1/users?")) {
+    return jsonRes(200, [{ id: 1, nama: "Tes", email: "tes@contoh.com", role: "ADMIN", divisi: null, aktif: true }]);
   }
   if (u.includes("/rest/v1/pengadaan?") && method === "GET") {
     if (u.includes("select=id,status,foto_ttd_key")) return jsonRes(200, [cannedPengadaan]);
@@ -113,7 +116,7 @@ async function muatApi(denganKey, tag) {
 console.log("== 1. Upload foto form bertanda tangan (Gemini: valid) ==");
 {
   const handler = await muatApi(true, "kunci");
-  cannedPengadaan = { id: 1, status: "DIPERIKSA", foto_ttd_key: null };
+  cannedPengadaan = { id: 1, status: "DIAJUKAN", foto_ttd_key: null };
   geminiCalls.length = 0; patchCalls.length = 0; uploadCalls.length = 0;
   const r = await panggil(handler, "uploadFotoTtdPengadaan", { token: "token-tes", id: 1, foto: { dataBase64: FOTO_TTD, mimeType: "image/png" } });
   cek("status 200", r.status === 200, JSON.stringify(r.body));
@@ -122,7 +125,9 @@ console.log("== 1. Upload foto form bertanda tangan (Gemini: valid) ==");
   cek("fotoTtdUrl signed URL", typeof r.body.result?.fotoTtdUrl === "string" && r.body.result.fotoTtdUrl.includes("/storage/v1/object/sign/foto-aset/"));
   cek("Gemini dipanggil 1x", geminiCalls.length === 1);
   cek("payload Gemini bawa gambar", geminiCalls[0]?.body?.contents?.[0]?.parts?.[1]?.inlineData?.data === FOTO_TTD);
-  cek("payload Gemini sebut Manager/Finance", JSON.stringify(geminiCalls[0]?.body).includes("Manager/Finance"));
+  cek("payload Gemini sebut Manager/Finance", (JSON.stringify(geminiCalls[0]?.body) || "").includes("Manager/Finance"));
+  cek("prompt Gemini sebut dua kotak tanda tangan", (JSON.stringify(geminiCalls[0]?.body) || "").includes("dua kotak tanda tangan"));
+  cek("prompt Gemini tidak sebut Diperiksa", !(JSON.stringify(geminiCalls[0]?.body) || "").includes("Diperiksa oleh"));
   cek("PATCH simpan status DISETUJUI", patchCalls[0]?.body?.status === "DISETUJUI" && patchCalls[0]?.body?.verifikasi_foto === "VALID");
   cek("file terunggah ke bucket foto-aset", uploadCalls.length === 1);
 }
@@ -131,11 +136,11 @@ console.log("== 2. Upload foto BUKAN form (Gemini: bukan form) ==");
 {
   const handler = await muatApi(true, "kunci2");
   geminiMode = "bukan-form";
-  cannedPengadaan = { id: 2, status: "DIPERIKSA", foto_ttd_key: null };
+  cannedPengadaan = { id: 2, status: "DIAJUKAN", foto_ttd_key: null };
   patchCalls.length = 0;
   const r = await panggil(handler, "uploadFotoTtdPengadaan", { token: "token-tes", id: 2, foto: { dataBase64: FOTO_BUKAN_FORM, mimeType: "image/png" } });
   cek("status 200", r.status === 200, JSON.stringify(r.body));
-  cek("status TETAP DIPERIKSA", r.body.result?.status === "DIPERIKSA");
+  cek("status TETAP DIAJUKAN", r.body.result?.status === "DIAJUKAN");
   cek("verifikasi TIDAK_VALID", r.body.result?.verifikasiFoto === "TIDAK_VALID");
   cek("alasan menyebut bukan form", (r.body.result?.alasanVerifikasi || "").includes("Foto bukan form pengajuan"));
   cek("PATCH tanpa status", patchCalls[0]?.body?.status === undefined && patchCalls[0]?.body?.verifikasi_foto === "TIDAK_VALID");
@@ -159,11 +164,11 @@ console.log("== 3. Upload foto form TANPA tanda tangan finance ==");
 console.log("== 4. Tanpa key Gemini (fallback aman) ==");
 {
   const handler = await muatApi(false, "tanpakunci");
-  cannedPengadaan = { id: 4, status: "DIPERIKSA", foto_ttd_key: null };
+  cannedPengadaan = { id: 4, status: "DIAJUKAN", foto_ttd_key: null };
   geminiCalls.length = 0; patchCalls.length = 0;
   const r = await panggil(handler, "uploadFotoTtdPengadaan", { token: "token-tes", id: 4, foto: { dataBase64: FOTO_TTD, mimeType: "image/png" } });
   cek("status 200", r.status === 200, JSON.stringify(r.body));
-  cek("status TETAP DIPERIKSA", r.body.result?.status === "DIPERIKSA");
+  cek("status TETAP DIAJUKAN", r.body.result?.status === "DIAJUKAN");
   cek("verifikasi MENUNGGU", r.body.result?.verifikasiFoto === "MENUNGGU");
   cek("alasan menyebut belum dikonfigurasi", (r.body.result?.alasanVerifikasi || "").includes("belum dikonfigurasi"));
   cek("Gemini TIDAK dipanggil", geminiCalls.length === 0);
@@ -175,13 +180,13 @@ console.log("== 5. Gemini error 500 / jawaban sampah -> MENUNGGU ==");
   const handler = await muatApi(true, "kunci5");
   for (const mode of ["error500", "sampah"]) {
     geminiMode = mode;
-    cannedPengadaan = { id: 5, status: "DIPERIKSA", foto_ttd_key: null };
+    cannedPengadaan = { id: 5, status: "DIAJUKAN", foto_ttd_key: null };
     const r = await panggil(handler, "uploadFotoTtdPengadaan", { token: "token-tes", id: 5, foto: { dataBase64: FOTO_TTD, mimeType: "image/png" } });
     cek(`mode ${mode}: verifikasi MENUNGGU`, r.body.result?.verifikasiFoto === "MENUNGGU", JSON.stringify(r.body.result));
-    cek(`mode ${mode}: status tetap`, r.body.result?.status === "DIPERIKSA");
+    cek(`mode ${mode}: status tetap`, r.body.result?.status === "DIAJUKAN");
   }
   geminiMode = "valid-pagar";
-  cannedPengadaan = { id: 5, status: "DIPERIKSA", foto_ttd_key: null };
+  cannedPengadaan = { id: 5, status: "DIAJUKAN", foto_ttd_key: null };
   const r = await panggil(handler, "uploadFotoTtdPengadaan", { token: "token-tes", id: 5, foto: { dataBase64: FOTO_TTD, mimeType: "image/png" } });
   cek("JSON berpagar markdown tetap terbaca (VALID)", r.body.result?.verifikasiFoto === "VALID" && r.body.result?.status === "DISETUJUI");
   geminiMode = "valid";
@@ -212,13 +217,13 @@ console.log("== 7. Hapus foto TTD (status tidak berubah) ==");
   cek("file lama dihapus dari storage", deleteCalls.some((u) => u.includes("lama-456.png")));
 }
 
-console.log("== 8. updateStatusPengadaan manual DISETUJUI harus ditolak ==");
+console.log("== 8. updateStatusPengadaan manual: hanya DITOLAK yang jalan ==");
 {
   const handler = await muatApi(true, "kunci8");
   const r1 = await panggil(handler, "updateStatusPengadaan", { token: "token-tes", id: 1, status: "DISETUJUI" });
   cek("DISETUJUI manual -> 400", r1.status === 400, JSON.stringify(r1.body));
   const r2 = await panggil(handler, "updateStatusPengadaan", { token: "token-tes", id: 1, status: "DIPERIKSA" });
-  cek("DIPERIKSA manual tetap jalan", r2.status === 200, JSON.stringify(r2.body));
+  cek("DIPERIKSA manual -> 400", r2.status === 400, JSON.stringify(r2.body));
   const r3 = await panggil(handler, "updateStatusPengadaan", { token: "token-tes", id: 1, status: "DITOLAK" });
   cek("DITOLAK manual tetap jalan", r3.status === 200, JSON.stringify(r3.body));
 }
@@ -229,7 +234,7 @@ console.log("== 9. Upload pada pengajuan DITOLAK / file bukan gambar ==");
   cannedPengadaan = { id: 9, status: "DITOLAK", foto_ttd_key: null };
   const r1 = await panggil(handler, "uploadFotoTtdPengadaan", { token: "token-tes", id: 9, foto: { dataBase64: FOTO_TTD, mimeType: "image/png" } });
   cek("DITOLAK -> 400", r1.status === 400, JSON.stringify(r1.body));
-  cannedPengadaan = { id: 9, status: "DIPERIKSA", foto_ttd_key: null };
+  cannedPengadaan = { id: 9, status: "DIAJUKAN", foto_ttd_key: null };
   const r2 = await panggil(handler, "uploadFotoTtdPengadaan", { token: "token-tes", id: 9, foto: { dataBase64: BUKAN_GAMBAR, mimeType: "image/jpeg" } });
   cek("file bukan gambar -> 400", r2.status === 400, JSON.stringify(r2.body));
 }
@@ -269,7 +274,7 @@ console.log("== 12. updatePengadaan (edit) harus MEMPERTAHANKAN status ==");
     items: [{ namaBarang: "Pulpen", qty: 2, hargaSatuan: 1500 }],
     ...extra,
   });
-  for (const statusAwal of ["DISETUJUI", "DIAJUKAN", "DIPERIKSA"]) {
+  for (const statusAwal of ["DISETUJUI", "DIAJUKAN"]) {
     cannedPengadaan = { id: 1, status: statusAwal, foto_ttd_key: statusAwal === "DISETUJUI" ? "ttd-1.png" : null };
     patchCalls.length = 0;
     const r = await panggil(handler, "updatePengadaan", argsEdit(1));
@@ -290,7 +295,7 @@ console.log("== 12. updatePengadaan (edit) harus MEMPERTAHANKAN status ==");
   const r404 = await panggil(handler, "updatePengadaan", argsEdit(99));
   cek("edit id tidak ada -> 404", r404.status === 404, JSON.stringify(r404.body));
   cek("edit id tidak ada -> tidak ada PATCH", patchCalls.length === 0);
-  cannedPengadaan = { id: 1, status: "DIPERIKSA", foto_ttd_key: null };
+  cannedPengadaan = { id: 1, status: "DIAJUKAN", foto_ttd_key: null };
 }
 
 console.log(`\nRINGKASAN: ${lolos} lolos, ${gagal} gagal`);

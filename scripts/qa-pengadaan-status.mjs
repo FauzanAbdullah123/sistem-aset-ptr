@@ -1,9 +1,11 @@
-/* QA pengerasan status pengadaan (Zan, 11 Des 2026 09:17 WIB):
+/* QA pengerasan status pengadaan (Zan, 11 Des 2026 09:17 WIB; alur
+   disederhanakan jadi 2 langkah, Zan 11 Des 2026 11:16 WIB — langkah
+   "Diperiksa" dihapus, alur baru DIAJUKAN -> DISETUJUI/DITOLAK):
    - createPengadaan harus MENGABAIKAN status dari client dan selalu
      menyimpan DIAJUKAN (celah yang sama polanya dengan bug edit 30e9924).
    - updatePengadaan tetap mempertahankan status lama (regresi 30e9924).
-   - updateStatusPengadaan manual (DIPERIKSA/DITOLAK) dan penolakan
-     DISETUJUI manual tidak berubah.
+   - updateStatusPengadaan manual hanya DITOLAK; DIPERIKSA dan DISETUJUI
+     manual ditolak (400).
    Menjalankan handler Netlify DAN Vercel ASLI dengan fetch di-stub
    (pura-pura Supabase), jadi tidak butuh database sungguhan.
    Jalankan: node scripts/qa-pengadaan-status.mjs
@@ -151,15 +153,28 @@ console.log("== 3. updatePengadaan mempertahankan status lama (regresi 30e9924) 
   cek("PATCH status tetap DIAJUKAN", patchPengadaan[0]?.status === "DIAJUKAN", JSON.stringify(patchPengadaan[0]));
 }
 
-console.log("== 4. updateStatusPengadaan manual tidak berubah ==");
+console.log("== 4. updateStatusPengadaan manual: hanya DITOLAK yang jalan ==");
 {
   const mod = await import(pathToFileURL(join(DIR, "..", "deploy", "netlify", "functions", "api.mjs")).href + "?uji=status4");
   const r1 = await panggilNetlify(mod.handler, "updateStatusPengadaan", { token: "token-tes", id: 1, status: "DIPERIKSA" });
-  cek("DIPERIKSA manual tetap jalan", r1.status === 200, JSON.stringify(r1.body));
+  cek("DIPERIKSA manual ditolak (400)", r1.status === 400, JSON.stringify(r1.body));
   const r2 = await panggilNetlify(mod.handler, "updateStatusPengadaan", { token: "token-tes", id: 1, status: "DITOLAK" });
   cek("DITOLAK manual tetap jalan", r2.status === 200, JSON.stringify(r2.body));
   const r3 = await panggilNetlify(mod.handler, "updateStatusPengadaan", { token: "token-tes", id: 1, status: "DISETUJUI" });
   cek("DISETUJUI manual tetap ditolak (400)", r3.status === 400, JSON.stringify(r3.body));
+}
+
+console.log("== 6. Status DIPERIKSA ditolak di create/update pengadaan ==");
+{
+  const mod = await import(pathToFileURL(join(DIR, "..", "deploy", "netlify", "functions", "api.mjs")).href + "?uji=status6");
+  postPengadaan.length = 0;
+  const r1 = await panggilNetlify(mod.handler, "createPengadaan", { ...ARGS_DASAR, status: "DIPERIKSA" });
+  cek("create kirim DIPERIKSA -> 400", r1.status === 400, JSON.stringify(r1.body));
+  cek("create DIPERIKSA -> tidak ada POST pengadaan", postPengadaan.length === 0);
+  patchPengadaan.length = 0;
+  const r2 = await panggilNetlify(mod.handler, "updatePengadaan", { ...ARGS_UPDATE, status: "DIPERIKSA" });
+  cek("update kirim DIPERIKSA -> 400", r2.status === 400, JSON.stringify(r2.body));
+  cek("update DIPERIKSA -> tidak ada PATCH", patchPengadaan.length === 0);
 }
 
 console.log("== 5. Handler Vercel: create + status DISETUJUI ==");

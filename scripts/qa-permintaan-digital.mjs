@@ -4,8 +4,10 @@
      stok/aset/kendaraan/master/pengguna (403 di server, bukan cuma UI).
    - Matematika gabung: qty barang sama dijumlah lintas divisi, DITOLAK
      tidak ikut, gabung kedua ditolak, cocok-nama bila barang_id NULL.
-   - Rekap bulan berjalan: hitung per divisi benar, divisi tanpa
-     permintaan terdeteksi (baris 0).
+   - Rekap minggu berjalan (Zan, 11 Des 2026 11:19 WIB — permintaan
+     divisi itu PERMINGGU, bukan perbulan): hitung per divisi benar,
+     divisi tanpa permintaan terdeteksi (baris 0); minggu lalu tidak
+     ikut; definisi minggu sama dengan Summary Mingguan (Senin–Minggu).
    - Kelola Pengguna: tidak bisa hapus/nonaktifkan diri sendiri,
      password lemah ditolak, akun nonaktif tidak bisa login.
      Hierarki peran (Zan, 11 Des 2026, lihat qa-super-admin.mjs):
@@ -15,8 +17,10 @@
      yang sudah disetujui tetap ada setelah digabung.
    Menjalankan handler Netlify DAN Vercel ASLI dengan fetch di-stub
    (Supabase tiruan di memori), jadi tidak butuh database sungguhan,
-   plus mengekstrak helper ASLI rekapBulanBerjalan &
-   gabungPratinjauPermintaan dari client/src/App.tsx.
+   plus mengekstrak helper ASLI rekapMingguBerjalan (+ helper minggu:
+   seninMinggu, akhirMinggu, mingguISO, rentangMinggu, labelMinggu,
+   permintaanDalamMinggu) & gabungPratinjauPermintaan dari
+   client/src/App.tsx.
    Jalankan: node scripts/qa-permintaan-digital.mjs
    Keluar non-zero bila ada cek yang gagal. */
 import { createHash, pbkdf2Sync } from "node:crypto";
@@ -522,7 +526,7 @@ console.log("== 9. Handler Vercel: getData wakil + gabung + tolak wakil ==");
 }
 
 /* ================= 10. Helper client ASLI (ekstrak dari App.tsx) ================= */
-console.log("== 10. Helper client: rekapBulanBerjalan + gabungPratinjauPermintaan ==");
+console.log("== 10. Helper client: rekapMingguBerjalan + gabungPratinjauPermintaan ==");
 {
   const app = readFileSync(join(ROOT, "client/src/App.tsx"), "utf8");
   function ekstrak(src, nama) {
@@ -543,32 +547,46 @@ console.log("== 10. Helper client: rekapBulanBerjalan + gabungPratinjauPermintaa
     .replace(/: Permintaan\[\]/g, "")
     .replace(/: StokBarang\[\]/g, "")
     .replace(/: string/g, "")
+    .replace(/: number/g, "")
+    .replace(/: Date/g, "")
     .replace(/: Array<[^>]+>/g, "")
     .replace(/<string, \{[^}]+\}>/g, "")
     .replace(/ as number\[\]/g, "")
     .replace(/\} as number\[\]/g, "}")
     .replace(/: \{[^}]*\}/g, "");
-  let rekap = null;
-  let gabungPratinjau = null;
-  const srcRekap = ekstrak(app, "rekapBulanBerjalan");
-  const srcGabung = ekstrak(app, "gabungPratinjauPermintaan");
-  cek("rekapBulanBerjalan bisa diekstrak", srcRekap != null);
-  cek("gabungPratinjauPermintaan bisa diekstrak", srcGabung != null);
-  /* Helper rekap memakai konstanta module-level DIVISI_STOK — ekstrak
-     juga dari App.tsx supaya eval memakai daftar yang sama dengan UI. */
+  /* Helper rekap mingguan memakai konstanta module-level DIVISI_STOK +
+     NAMA_BULAN — ekstrak juga dari App.tsx supaya eval memakai daftar
+     yang sama dengan UI. */
   const mDivisi = /const DIVISI_STOK = (\[[^\]]+\]);/.exec(app);
   cek("DIVISI_STOK client bisa diekstrak", mDivisi != null);
   const divisiClient = mDivisi ? JSON.parse(mDivisi[1]) : [];
   const divisiApi = ["UFS", "Kino GT", "Kino MT", "FFI", "Head Office", "Unilever"];
   cek("DIVISI_STOK client = API (Title Case, bukan KINO GT capslock)", JSON.stringify(divisiClient) === JSON.stringify(divisiApi), JSON.stringify(divisiClient));
-  const awalan = mDivisi ? `const DIVISI_STOK = ${mDivisi[1]};\n` : "";
-  /* rekapBulanBerjalan membaca DIVISI_STOK module-level: suntikkan
-     sebagai parameter Function supaya eval memakai daftar yang sama. */
-  try { rekap = new Function("DIVISI_STOK", `return (${bersih(srcRekap)})`)(divisiClient); } catch (e) { console.log(`  FAIL eval rekap: ${e}`); gagal++; }
+  const mBulan = /const NAMA_BULAN = (\[[^\]]+\]);/.exec(app);
+  cek("NAMA_BULAN client bisa diekstrak", mBulan != null);
+  const namaBulan = mBulan ? JSON.parse(mBulan[1]) : [];
+  cek("NAMA_BULAN berisi 12 bulan", namaBulan.length === 12 && namaBulan[11] === "Desember");
+  /* Rekap mingguan adalah satu bundel helper yang saling memanggil
+     (rekapMingguBerjalan -> permintaanDalamMinggu -> akhirMinggu;
+     labelMinggu -> mingguISO + rentangMinggu -> NAMA_BULAN):
+     ekstrak semuanya, gabung, eval sekali. */
+  const namaHelper = ["seninMinggu", "akhirMinggu", "mingguISO", "rentangMinggu", "labelMinggu", "permintaanDalamMinggu", "rekapMingguBerjalan"];
+  const srcHelper = {};
+  for (const n of namaHelper) srcHelper[n] = ekstrak(app, n);
+  for (const n of namaHelper) cek(`helper ${n} bisa diekstrak`, srcHelper[n] != null);
+  let helper = null;
+  try {
+    const bundle = namaHelper.map((n) => bersih(srcHelper[n])).join("\n");
+    helper = new Function("DIVISI_STOK", "NAMA_BULAN", `${bundle}\nreturn { seninMinggu, akhirMinggu, mingguISO, rentangMinggu, labelMinggu, permintaanDalamMinggu, rekapMingguBerjalan };`)(divisiClient, namaBulan);
+  } catch (e) { console.log(`  FAIL eval helper minggu: ${e}`); gagal++; }
+  cek("bundel helper minggu bisa dievaluasi", helper != null && typeof helper?.rekapMingguBerjalan === "function");
+  let gabungPratinjau = null;
+  const srcGabung = ekstrak(app, "gabungPratinjauPermintaan");
+  cek("gabungPratinjauPermintaan bisa diekstrak", srcGabung != null);
   try { gabungPratinjau = eval(`(${bersih(srcGabung)})`); } catch (e) { console.log(`  FAIL eval gabung: ${e}`); gagal++; }
-  cek("kedua helper bisa dievaluasi", typeof rekap === "function" && typeof gabungPratinjau === "function");
+  cek("gabungPratinjau bisa dievaluasi", typeof gabungPratinjau === "function");
 
-  if (typeof rekap === "function") {
+  if (helper) {
     /* Bagian 9 tadi menggabung id 10+11 lewat handler Vercel, jadi
        reset dulu supaya rekap diuji dari data asli. Helper client
        memakai bentuk camelCase (barangId/namaBarang), bukan snake_case
@@ -576,19 +594,36 @@ console.log("== 10. Helper client: rekapBulanBerjalan + gabungPratinjauPermintaa
     reset();
     const keClient = (p) => ({ ...p, barangId: p.barang_id ?? null, namaBarang: p.nama_barang, hargaSatuan: p.harga_satuan });
     const data = DB.permintaan_barang.map(keClient);
-    const r = rekap(data, "2026-12");
+    const { seninMinggu, labelMinggu, permintaanDalamMinggu, rekapMingguBerjalan: rekap } = helper;
+    cek("seninMinggu(2026-12-09 Rabu) = 2026-12-07", seninMinggu("2026-12-09") === "2026-12-07", seninMinggu("2026-12-09"));
+    cek("seninMinggu(2026-12-13 Minggu) = 2026-12-07", seninMinggu("2026-12-13") === "2026-12-07", seninMinggu("2026-12-13"));
+    cek("seninMinggu(2026-12-06 Minggu) = 2026-11-30", seninMinggu("2026-12-06") === "2026-11-30", seninMinggu("2026-12-06"));
+    cek("labelMinggu(2026-12-07) = Minggu 50 (7 Des–13 Des 2026)", labelMinggu("2026-12-07") === "Minggu 50 (7 Des–13 Des 2026)", labelMinggu("2026-12-07"));
+    const mgg1 = permintaanDalamMinggu(data, "2026-11-30").map((p) => p.id).sort((a, b) => a - b);
+    cek("permintaanDalamMinggu 2026-11-30 = id 10-14", JSON.stringify(mgg1) === JSON.stringify([10, 11, 12, 13, 14]), JSON.stringify(mgg1));
+    const mgg2 = permintaanDalamMinggu(data, "2026-12-07").map((p) => p.id).sort((a, b) => a - b);
+    cek("permintaanDalamMinggu 2026-12-07 = id 16, 17", JSON.stringify(mgg2) === JSON.stringify([16, 17]), JSON.stringify(mgg2));
+    const r = rekap(data, "2026-11-30");
     cek("rekap punya 6 divisi", r.length === 6, JSON.stringify(r.map((x) => x.divisi)));
     const ufs = r.find((x) => x.divisi === "UFS");
-    cek("UFS Des: 3 baris (10, 11, 14)", ufs?.baris === 3, JSON.stringify(ufs));
-    cek("UFS Des: totalItem 5+2+10 = 17", ufs?.totalItem === 17, JSON.stringify(ufs));
-    cek("UFS Des: diajukan 2, ditolak 1", ufs?.diajukan === 2 && ufs?.ditolak === 1, JSON.stringify(ufs));
+    cek("UFS minggu 30 Nov: 3 baris (10, 11, 14)", ufs?.baris === 3, JSON.stringify(ufs));
+    cek("UFS minggu 30 Nov: totalItem 5+2+10 = 17", ufs?.totalItem === 17, JSON.stringify(ufs));
+    cek("UFS minggu 30 Nov: diajukan 2, ditolak 1", ufs?.diajukan === 2 && ufs?.ditolak === 1, JSON.stringify(ufs));
+    const ffi = r.find((x) => x.divisi === "FFI");
+    cek("FFI minggu 30 Nov: 2 baris (12, 13)", ffi?.baris === 2, JSON.stringify(ffi));
     const kinoGt = r.find((x) => x.divisi === "Kino GT");
-    cek("Kino GT Des: 0 baris -> terdeteksi belum mengajukan", kinoGt?.baris === 0, JSON.stringify(kinoGt));
+    cek("Kino GT minggu 30 Nov: 0 baris -> terdeteksi belum mengajukan", kinoGt?.baris === 0, JSON.stringify(kinoGt));
     const kinoMt = r.find((x) => x.divisi === "Kino MT");
-    cek("Kino MT Des: 1 baris (id 16, cocok-nama Title Case)", kinoMt?.baris === 1 && kinoMt?.totalItem === 6, JSON.stringify(kinoMt));
-    const rNov = rekap(data, "2026-11");
-    cek("rekap Nov: hanya id 15 (UFS 1 baris)", rNov.find((x) => x.divisi === "UFS")?.baris === 1 && rNov.filter((x) => x.baris > 0).length === 1);
-    const dalam = rekap([{ ...data[0], status: "DALAM PENGADAAN" }], "2026-12");
+    cek("Kino MT minggu 30 Nov: 0 baris (id 16 minggu depan)", kinoMt?.baris === 0, JSON.stringify(kinoMt));
+    const r2 = rekap(data, "2026-12-07");
+    const kinoMt2 = r2.find((x) => x.divisi === "Kino MT");
+    cek("Kino MT minggu 7 Des: 1 baris (id 16, totalItem 6)", kinoMt2?.baris === 1 && kinoMt2?.totalItem === 6, JSON.stringify(kinoMt2));
+    const uni = r2.find((x) => x.divisi === "Unilever");
+    cek("Unilever minggu 7 Des: 1 baris (id 17, jumlah null -> totalItem 0)", uni?.baris === 1 && uni?.totalItem === 0, JSON.stringify(uni));
+    cek("UFS minggu 7 Des: 0 baris (minggu lalu tidak ikut)", r2.find((x) => x.divisi === "UFS")?.baris === 0, JSON.stringify(r2.find((x) => x.divisi === "UFS")));
+    const rNov = rekap(data, "2026-11-16");
+    cek("rekap minggu 16 Nov: hanya id 15 (UFS 1 baris)", rNov.find((x) => x.divisi === "UFS")?.baris === 1 && rNov.filter((x) => x.baris > 0).length === 1);
+    const dalam = rekap([{ ...data[0], status: "DALAM PENGADAAN" }], "2026-11-30");
     cek("status DALAM PENGADAAN dihitung terpisah", dalam.find((x) => x.divisi === "UFS")?.dalamPengadaan === 1, JSON.stringify(dalam.find((x) => x.divisi === "UFS")));
   }
   if (typeof gabungPratinjau === "function") {
@@ -618,7 +653,12 @@ console.log("== 11. Cek statis: UI wakil, 1:1 API, migrasi ==");
   cek("nav difilter untuk wakil (hanya stok-permintaan)", app.includes('nav.filter((n) => n.view === "stok-permintaan")'));
   cek("nav bawah wakil hanya 1 kolom", app.includes('isWakil ? "grid-cols-1" : "grid-cols-5"'));
   cek("tombol Gabung Permintaan ada di PengadaanView", app.includes("Gabung Permintaan"));
-  cek("seksi Bulan Berjalan ada di PermintaanView", app.includes("Bulan Berjalan"));
+  cek("seksi Minggu Berjalan ada di PermintaanView", app.includes("Minggu Berjalan"));
+  cek("tidak ada lagi 'Bulan Berjalan' di App.tsx", !app.includes("Bulan Berjalan"));
+  cek("tidak ada lagi pemilih bulan (type=month) di App.tsx", !app.includes('type="month"'));
+  cek("rekap mingguan pakai rekapMingguBerjalan + mingguRekap", app.includes("rekapMingguBerjalan") && app.includes("mingguRekap"));
+  cek("gabung pakai mingguGabung + label Minggu Permintaan", app.includes("mingguGabung") && app.includes("Minggu Permintaan"));
+  cek("label periode gabung pakai labelMinggu", app.includes("labelMinggu"));
   cek("divisi wakil terkunci di form (readOnly)", app.includes('title="Divisi terkunci ke divisi akun Anda"'));
   for (const pola of [
     "function penggunaDariSesi", "function requireAdmin", "function gabungItemPermintaan",

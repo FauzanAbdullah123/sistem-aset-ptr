@@ -76,7 +76,7 @@ type StokBarang = { id: number; kodeBarang: string; jenisBarang: string | null; 
 type StokTransaksi = { id: number; tanggal: string; jenis: "MASUK" | "KELUAR"; barangId: number | null; namaBarang: string; noNota: string | null; jumlah: number; satuan: string | null; hargaSatuan: number | null; total: number | null; supplier: string | null; gudangId: number | null; divisi: string | null; dicatatOleh: string | null; permintaanId: number | null; keterangan: string | null };
 type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string | null; diajukanOleh: string | null; userId: number | null; pengadaanId: number | null; statusSebelumGabung: "DIAJUKAN" | "DISETUJUI" | null; barangId: number | null; namaBarang: string; spesifikasi: string | null; jumlah: number | null; satuan: string | null; hargaSatuan: number | null; total: number | null; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DALAM PENGADAAN" };
 type PengadaanItem = { id: number; barangId: number | null; namaBarang: string; merkSpesifikasi: string | null; satuan: string | null; qty: number; hargaSatuan: number | null; keterangan: string | null };
-type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; status: "DIAJUKAN" | "DIPERIKSA" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
+type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
 /* Pengguna Sistem Manajemen GA (Kelola Pengguna, Zan 11 Des 2026):
    SUPER_ADMIN = Super Admin (Zan — akses penuh + kelola akun ADMIN /
    SUPER_ADMIN); ADMIN = HRGA (akses penuh, kelola pengguna hanya
@@ -4927,7 +4927,7 @@ function PillStatus({ status }: { status: string }) {
         ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
         : status === "DALAM PENGADAAN"
           ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
-        : status === "DIPERIKSA" || status === "Perlu Restock"
+        : status === "Perlu Restock"
           ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
           : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
   return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${kelas}`}>{status}</span>;
@@ -6197,16 +6197,45 @@ function rentangMinggu(iso: string): string {
   return `${fmt(senin)}–${fmt(minggu)} ${minggu.getFullYear()}`;
 }
 
+/* Senin (tanggal ISO) dari minggu yang mengandung tanggal ini. */
+function seninMinggu(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const t = new Date(y, m - 1, d);
+  const hari = (t.getDay() + 6) % 7;
+  const senin = new Date(y, m - 1, d - hari);
+  return `${senin.getFullYear()}-${String(senin.getMonth() + 1).padStart(2, "0")}-${String(senin.getDate()).padStart(2, "0")}`;
+}
+
+/* Minggu (tanggal ISO) dari Senin awal minggu. */
+function akhirMinggu(senin: string): string {
+  const [y, m, d] = senin.split("-").map(Number);
+  const t = new Date(y, m - 1, d + 6);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+}
+
+/* Label minggu untuk periode kebutuhan: "Minggu 50 (8 Des–14 Des 2026)"
+   — nomor + rentang sama dengan label Summary Mingguan. */
+function labelMinggu(senin: string): string {
+  return `Minggu ${mingguISO(senin)} (${rentangMinggu(senin)})`;
+}
+
+/* Permintaan yang tanggalnya masuk minggu (Senin–Minggu) yang berawal
+   pada `senin` — dipakai rekap mingguan dan modal Gabung Permintaan. */
+function permintaanDalamMinggu(permintaan: Permintaan[], senin: string): Permintaan[] {
+  const akhir = akhirMinggu(senin);
+  return permintaan.filter((p) => p.tanggal >= senin && p.tanggal <= akhir);
+}
+
 /* ---------------- Rekapitulasi Permintaan Divisi ---------------- */
 
-/* Rekap permintaan per divisi untuk satu bulan ("YYYY-MM") — dipakai
-   seksi Bulan Berjalan di PermintaanView. Semua 6 divisi stok selalu
-   muncul, supaya divisi yang BELUM mengajukan bulan itu ketahuan. */
-function rekapBulanBerjalan(permintaan: Permintaan[], bulan: string): Array<{ divisi: string; baris: number; totalItem: number; diajukan: number; disetujui: number; ditolak: number; dalamPengadaan: number }> {
+/* Rekap permintaan per divisi untuk satu minggu (Senin–Minggu, `senin`
+   = tanggal ISO hari Senin awal minggu) — dipakai seksi Minggu Berjalan
+   di PermintaanView. Semua 6 divisi stok selalu muncul, supaya divisi
+   yang BELUM mengajukan minggu itu ketahuan. */
+function rekapMingguBerjalan(permintaan: Permintaan[], senin: string): Array<{ divisi: string; baris: number; totalItem: number; diajukan: number; disetujui: number; ditolak: number; dalamPengadaan: number }> {
   const hasil = DIVISI_STOK.map((divisi) => ({ divisi, baris: 0, totalItem: 0, diajukan: 0, disetujui: 0, ditolak: 0, dalamPengadaan: 0 }));
   const byDivisi = new Map(hasil.map((r) => [r.divisi, r]));
-  for (const p of permintaan) {
-    if (!p.tanggal.startsWith(bulan)) continue;
+  for (const p of permintaanDalamMinggu(permintaan, senin)) {
     const r = byDivisi.get(p.divisi);
     if (!r) continue;
     r.baris += 1;
@@ -6333,9 +6362,9 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [hapusTarget, setHapusTarget] = useState<Permintaan | null>(null);
-  /* Rekap Bulan Berjalan (admin): bulan yang dipilih, default bulan ini. */
-  const [bulanRekap, setBulanRekap] = useState(() => new Date().toISOString().slice(0, 7));
-  const rekapBulan = useMemo(() => rekapBulanBerjalan(permintaan, bulanRekap), [permintaan, bulanRekap]);
+  /* Rekap Minggu Berjalan (admin): minggu yang dipilih, default minggu ini (Senin awal minggu). */
+  const [mingguRekap, setMingguRekap] = useState(() => seninMinggu(new Date().toISOString().slice(0, 10)));
+  const rekapMinggu = useMemo(() => rekapMingguBerjalan(permintaan, mingguRekap), [permintaan, mingguRekap]);
 
   /* Pemohon yang paling sering mengajukan per divisi (dari data yang ada)
      — dipakai untuk mengisi otomatis nama pemohon saat divisi dipilih. */
@@ -6575,23 +6604,23 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
         <KartuRingkasan icon={<X size={20} />} label="Ditolak" value={String(jmlDitolak)} />
       </div>
 
-      {/* Rekap Bulan Berjalan (admin saja, Zan 11 Des 2026): per divisi
-          pada bulan yang dipilih — divisi yang belum mengajukan bulan
+      {/* Rekap Minggu Berjalan (admin saja, Zan 11 Des 2026): per divisi
+          pada minggu yang dipilih — divisi yang belum mengajukan minggu
           itu ditandai "Belum ada permintaan" supaya HRGA langsung
           tahu. Wakil divisi tidak melihat rekap ini. */}
       {!isWakil && (
-        <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" aria-label="Rekap permintaan bulan berjalan">
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" aria-label="Rekap permintaan minggu berjalan">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="text-[var(--accent)]"><CalendarDays size={18} /></span>
-              <h2 className="text-lg font-extrabold text-[var(--text)]">Bulan Berjalan</h2>
+              <h2 className="text-lg font-extrabold text-[var(--text)]">Minggu Berjalan</h2>
             </div>
             <label className="flex items-center gap-2 text-sm font-bold text-[var(--text)]">
-              Bulan
-              <input type="month" aria-label="Pilih bulan rekap" value={bulanRekap} onChange={(e) => setBulanRekap(e.target.value)} className={inputCls} />
+              Minggu
+              <input type="date" aria-label="Pilih minggu rekap" value={mingguRekap} onChange={(e) => { if (e.target.value) setMingguRekap(seninMinggu(e.target.value)); }} className={inputCls} />
             </label>
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">Permintaan tiap divisi pada bulan yang dipilih. Divisi yang belum mengajukan bulan itu ditandai supaya HRGA langsung tahu.</p>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">Permintaan tiap divisi pada minggu yang dipilih ({labelMinggu(mingguRekap)}). Divisi yang belum mengajukan minggu itu ditandai supaya HRGA langsung tahu.</p>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-[13px]">
               <thead>
@@ -6606,7 +6635,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
-                {rekapBulan.map((r) => (
+                {rekapMinggu.map((r) => (
                   <tr key={r.divisi} className="hover:bg-[var(--surface2)]">
                     <td className="py-2.5 pr-2 font-bold text-[var(--text)]">
                       {r.divisi}{" "}
@@ -7209,15 +7238,16 @@ function SummaryMingguanView({ permintaan, pengadaan }: { permintaan: Permintaan
 }
 
 /* ---------------- Pengadaan Barang ----------------
-   Alur (Zan, 10 Des 2026 22:41 WIB): input biasa lewat form CRUD — satu
-   pengajuan berisi header (Tanggal Pengajuan, Periode Kebutuhan, Divisi,
-   Pemohon) + daftar item. Status mengikuti form Excel: DIAJUKAN ->
-   DIPERIKSA (GA) -> DISETUJUI (Manager/Finance), atau DITOLAK. Saat mau
-   mengajukan, form bisa DICETAK (tombol "Cetak Form Pengajuan") meniru
-   layout sheet 6 "Form Belanja ATK": kop, tabel item + total (PPN
-   dihapus Zan, 11 Des 2026 — total = subtotal saja), dan blok tanda
-   tangan 3 kolom. Form cetak dihasilkan dari data yang sudah
-   diinput (bukan diketik ulang). */
+   Alur (Zan, 10 Des 2026 22:41 WIB; disederhanakan jadi 2 langkah,
+   Zan 11 Des 2026 11:16 WIB — langkah pemeriksaan dihapus): input
+   biasa lewat form CRUD — satu pengajuan berisi header (Tanggal
+   Pengajuan, Periode Kebutuhan, Divisi, Pemohon) + daftar item.
+   Status: DIAJUKAN -> DISETUJUI (Manager/Finance), atau DITOLAK.
+   Saat mau mengajukan, form bisa DICETAK (tombol "Cetak Form
+   Pengajuan") meniru layout sheet 6 "Form Belanja ATK": kop, tabel
+   item + total (PPN dihapus Zan, 11 Des 2026 — total = subtotal
+   saja), dan blok tanda tangan 2 kolom. Form cetak dihasilkan dari
+   data yang sudah diinput (bukan diketik ulang). */
 
 interface PengadaanItemForm {
   namaBarang: string;
@@ -7289,7 +7319,7 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
             </tr>
           </tfoot>
         </table>
-        <div className="mt-10 grid grid-cols-3 gap-6 text-center">
+        <div className="mt-10 grid grid-cols-2 gap-6 text-center">
           <div>
             <p className="text-center">Diajukan oleh,</p>
             <div className="h-16" />
@@ -7297,15 +7327,9 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
             <p className="text-center">Staff / Pemohon</p>
           </div>
           <div>
-            <p className="text-center">Diperiksa oleh,</p>
-            <div className="h-16" />
-            <p className="border-t border-neutral-900 pt-1 text-center font-semibold">( Nama HRGA )</p>
-            <p className="text-center">HRGA</p>
-          </div>
-          <div>
             <p className="text-center">Disetujui oleh,</p>
             <div className="h-16" />
-            <p className="border-t border-neutral-900 pt-1 text-center font-semibold">( Nama Manager / Finance )</p>
+            <p className="border-t border-neutral-900 pt-1 text-center font-semibold">( …… )</p>
             <p className="text-center">Manager / Finance</p>
           </div>
         </div>
@@ -7361,41 +7385,43 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
   const [unggahFoto, setUnggahFoto] = useState(false);
   const [errorFoto, setErrorFoto] = useState("");
   const [confirmHapusFotoTtd, setConfirmHapusFotoTtd] = useState(false);
-  /* Gabung Permintaan ke Pengadaan (Zan, 11 Des 2026): pilih bulan +
+  /* Gabung Permintaan ke Pengadaan (Zan, 11 Des 2026): pilih minggu +
      centang permintaan, barang yang sama qty-nya dijumlah jadi satu
      pengadaan baru. */
   const [gabungTerbuka, setGabungTerbuka] = useState(false);
-  const [bulanGabung, setBulanGabung] = useState(() => new Date().toISOString().slice(0, 7));
+  const [mingguGabung, setMingguGabung] = useState(() => seninMinggu(new Date().toISOString().slice(0, 10)));
   const [gabungTerpilih, setGabungTerpilih] = useState<Set<number>>(new Set());
   const [gabungPeriode, setGabungPeriode] = useState("");
   const [gabungDivisi, setGabungDivisi] = useState("Semua Divisi");
   const [gabungPemohon, setGabungPemohon] = useState("");
   const [gabungError, setGabungError] = useState("");
 
-  const labelBulanGabung = (bulan: string) => `${NAMA_BULAN[Number(bulan.slice(5, 7)) - 1] ?? ""} ${bulan.slice(0, 4)}`;
-  const permintaanBulan = useMemo(() => permintaan.filter((p) => p.tanggal.startsWith(bulanGabung)), [permintaan, bulanGabung]);
-  const gabungDipilih = useMemo(() => permintaanBulan.filter((p) => gabungTerpilih.has(p.id)), [permintaanBulan, gabungTerpilih]);
+  const permintaanMinggu = useMemo(() => permintaanDalamMinggu(permintaan, mingguGabung), [permintaan, mingguGabung]);
+  const gabungDipilih = useMemo(() => permintaanMinggu.filter((p) => gabungTerpilih.has(p.id)), [permintaanMinggu, gabungTerpilih]);
   const gabungPratinjau = useMemo(() => gabungPratinjauPermintaan(gabungDipilih, barang), [gabungDipilih, barang]);
 
-  /* Buka modal gabung: bulan berjalan, semua permintaan yang layak
+  /* Buka modal gabung: minggu berjalan, semua permintaan yang layak
      (Diajukan + Disetujui) langsung tercentang. */
   function bukaGabung() {
-    const bulan = new Date().toISOString().slice(0, 7);
-    const layak = permintaan.filter((p) => p.tanggal.startsWith(bulan) && (p.status === "DIAJUKAN" || p.status === "DISETUJUI"));
-    setBulanGabung(bulan);
+    const senin = seninMinggu(new Date().toISOString().slice(0, 10));
+    const layak = permintaanDalamMinggu(permintaan, senin).filter((p) => p.status === "DIAJUKAN" || p.status === "DISETUJUI");
+    setMingguGabung(senin);
     setGabungTerpilih(new Set(layak.map((p) => p.id)));
-    setGabungPeriode(labelBulanGabung(bulan));
+    setGabungPeriode(labelMinggu(senin));
     setGabungDivisi("Semua Divisi");
     setGabungPemohon(namaAdmin);
     setGabungError("");
     setGabungTerbuka(true);
   }
-  /* Ganti bulan di dalam modal: centang ulang yang layak bulan itu. */
-  function aturBulanGabung(bulan: string) {
-    const layak = permintaan.filter((p) => p.tanggal.startsWith(bulan) && (p.status === "DIAJUKAN" || p.status === "DISETUJUI"));
-    setBulanGabung(bulan);
+  /* Ganti minggu di dalam modal (tanggal apa pun dijepit ke Senin awal
+     minggu): centang ulang yang layak minggu itu. */
+  function aturMingguGabung(tanggal: string) {
+    if (!tanggal) return;
+    const senin = seninMinggu(tanggal);
+    const layak = permintaanDalamMinggu(permintaan, senin).filter((p) => p.status === "DIAJUKAN" || p.status === "DISETUJUI");
+    setMingguGabung(senin);
     setGabungTerpilih(new Set(layak.map((p) => p.id)));
-    setGabungPeriode(labelBulanGabung(bulan));
+    setGabungPeriode(labelMinggu(senin));
   }
   function toggleGabung(id: number) {
     setGabungTerpilih((prev) => {
@@ -7494,7 +7520,6 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
   const tampilSampai = Math.min(halamanAktif * perHalaman, tampil.length);
 
   const jmlDiajukan = dasar.filter((g) => g.status === "DIAJUKAN").length;
-  const jmlDiperiksa = dasar.filter((g) => g.status === "DIPERIKSA").length;
   const totalDisetujui = dasar.filter((g) => g.status === "DISETUJUI").reduce((s, g) => s + g.grandTotal, 0);
   const detail = detailId == null ? null : pengadaan.find((g) => g.id === detailId) ?? null;
 
@@ -7599,15 +7624,15 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
   /* DISETUJUI tidak bisa diubah manual: hanya foto form bertanda tangan
      yang lolos validasi server yang menyetujui (Zan, 11 Des 2026). */
   const ubahStatus = useMutation({
-    mutationFn: ({ id, status }: { id: number; status: "DIAJUKAN" | "DIPERIKSA" | "DITOLAK" }) =>
+    mutationFn: ({ id, status }: { id: number; status: "DIAJUKAN" | "DITOLAK" }) =>
       api.updateStatusPengadaan({ token: sesiToken(), id, status }),
-    onMutate: (v: { id: number; status: "DIAJUKAN" | "DIPERIKSA" | "DITOLAK" }) => {
+    onMutate: (v: { id: number; status: "DIAJUKAN" | "DITOLAK" }) => {
       const sebelumnya = queryClient.getQueryData<Data>(["data"]);
       queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "ubah", id: v.id, patch: { status: v.status } }) : lama));
       return { sebelumnya };
     },
-    onSuccess: (_d, v) => {
-      notify(v.status === "DIPERIKSA" ? "Pengadaan ditandai sudah diperiksa GA" : "Pengadaan ditolak");
+    onSuccess: () => {
+      notify("Pengadaan ditolak");
     },
     onError: (e, _v, ctx) => {
       if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
@@ -7859,12 +7884,6 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
               <Printer size={16} /> Cetak Form Pengajuan
             </button>
             {detail.status === "DIAJUKAN" && (
-              <>
-                <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ id: detail.id, status: "DIPERIKSA" })} className="rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-60">Tandai Diperiksa GA</button>
-                <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ id: detail.id, status: "DITOLAK" })} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">Tolak</button>
-              </>
-            )}
-            {detail.status === "DIPERIKSA" && (
               <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ id: detail.id, status: "DITOLAK" })} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">Tolak</button>
             )}
             <button type="button" onClick={() => { setEditingId(detail.id); setError(""); setForm({ tanggalPengajuan: detail.tanggalPengajuan, periodeKebutuhan: detail.periodeKebutuhan, divisi: detail.divisi, pemohon: detail.pemohon, keterangan: detail.keterangan ?? "", items: detail.items.map((it) => ({ namaBarang: it.namaBarang, barangId: it.barangId ?? null, simpanKeMaster: false, jenisBarang: "", merkSpesifikasi: it.merkSpesifikasi ?? "", satuan: it.satuan ?? "", qty: String(it.qty), hargaSatuan: it.hargaSatuan == null ? "" : String(it.hargaSatuan), keterangan: it.keterangan ?? "" })) }); }} className={`rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
@@ -7909,7 +7928,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
       <HeaderStok
         atas="Manajemen Stok"
         judul={`Pengadaan Barang — ${pengadaan.length} pengajuan`}
-        deskripsi="Pengajuan belanja ATK dengan alur persetujuan: Diajukan (Staff) → Diperiksa (Admin/GA) → Disetujui (Manager/Finance). Persetujuan terjadi saat foto form yang sudah ditandatangani Finance diunggah di detail dan lolos validasi otomatis. Form pengajuan bisa dicetak A4 dari halaman detail."
+        deskripsi="Pengajuan belanja ATK dengan alur persetujuan 2 langkah: Diajukan (Staff) → Disetujui (Manager/Finance). Persetujuan terjadi saat foto form yang sudah ditandatangani Finance diunggah di detail dan lolos validasi otomatis. Form pengajuan bisa dicetak A4 dari halaman detail."
         aksi={
           <>
             <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
@@ -7925,10 +7944,9 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <KartuRingkasan icon={<ShoppingCart size={20} />} label="Total Pengajuan" value={String(dasar.length)} />
         <KartuRingkasan icon={<ClipboardList size={20} />} label="Diajukan" value={String(jmlDiajukan)} />
-        <KartuRingkasan icon={<Eye size={20} />} label="Diperiksa GA" value={String(jmlDiperiksa)} />
         <KartuRingkasan icon={<Wallet size={20} />} label="Total Disetujui" value={rupiah(totalDisetujui)} />
       </div>
 
@@ -7965,7 +7983,6 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
               <select aria-label="Filter status pengadaan" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className={inputCls}>
                 <option value="">Semua Status</option>
                 <option value="DIAJUKAN">Diajukan</option>
-                <option value="DIPERIKSA">Diperiksa</option>
                 <option value="DISETUJUI">Disetujui</option>
                 <option value="DITOLAK">Ditolak</option>
               </select>
@@ -8002,11 +8019,12 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
         {gabungTerbuka && (
           <ModalForm judul="Gabung Permintaan ke Pengadaan" onClose={() => { setGabungTerbuka(false); setGabungError(""); }} lebar="xl">
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <Field label="Bulan Permintaan">
-                <input type="month" value={bulanGabung} onChange={(e) => aturBulanGabung(e.target.value)} className={inputCls} />
+              <Field label="Minggu Permintaan">
+                <input type="date" aria-label="Pilih minggu permintaan" value={mingguGabung} onChange={(e) => aturMingguGabung(e.target.value)} className={inputCls} />
+                <p className="mt-1 text-xs text-[var(--dim)]">{labelMinggu(mingguGabung)} — tanggal apa pun dijepit ke Senin awal minggu.</p>
               </Field>
               <Field label="Periode Kebutuhan">
-                <input value={gabungPeriode} onChange={(e) => setGabungPeriode(e.target.value)} placeholder="Desember 2026" className={inputCls} />
+                <input value={gabungPeriode} onChange={(e) => setGabungPeriode(e.target.value)} placeholder={labelMinggu(mingguGabung)} className={inputCls} />
               </Field>
               <Field label="Divisi / Departemen">
                 <input value={gabungDivisi} onChange={(e) => setGabungDivisi(e.target.value)} className={inputCls} />
@@ -8016,8 +8034,8 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
               </Field>
             </div>
             <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">Centang permintaan yang mau digabung. Yang sudah disetujui dan yang masih menunggu ikut; yang ditolak dan yang sudah digabung tidak bisa dipilih. Barang yang sama dari beberapa divisi qty-nya dijumlah jadi satu item.</p>
-            {permintaanBulan.length === 0 ? (
-              <p className="mt-3 rounded-xl bg-[var(--surface2)] px-4 py-3 text-sm font-semibold text-[var(--dim)]">Belum ada permintaan pada bulan ini.</p>
+            {permintaanMinggu.length === 0 ? (
+              <p className="mt-3 rounded-xl bg-[var(--surface2)] px-4 py-3 text-sm font-semibold text-[var(--dim)]">Belum ada permintaan pada minggu ini.</p>
             ) : (
               <div className="mt-3 max-h-72 overflow-y-auto rounded-xl border border-[var(--border)]">
                 <table className="w-full min-w-[620px] text-left text-[13px]">
@@ -8032,7 +8050,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border)]">
-                    {permintaanBulan.map((p) => {
+                    {permintaanMinggu.map((p) => {
                       const layak = p.status === "DIAJUKAN" || p.status === "DISETUJUI";
                       return (
                         <tr key={p.id} className={layak ? "hover:bg-[var(--surface2)]" : "opacity-60"}>
