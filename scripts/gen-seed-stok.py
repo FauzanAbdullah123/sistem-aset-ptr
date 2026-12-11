@@ -49,6 +49,13 @@ KEPUTUSAN DATA (dicatat, bukan dibuang diam-diam):
 9. Pengadaan dari Sheet 6 (2 formulir): form 01/12/2026 -> DIAJUKAN;
    form 05/11/2026 -> DISETUJUI (item-itemnya sudah terbeli di November
    menurut Sheet 2). PPN 11% di kedua form (ppn_persen=11).
+11. Standardisasi (Zan, 11 Des 2026): nama master dinormalisasi Title Case
+    + typo dibetulkan, dikategorikan ke jenis (ATK/AKB/OBT/ELK/KMN/AUL),
+    kode lama ATK-001..ATK-212 DIHAPUS diganti PREFIX-001.. per jenis
+    (alfabetis per nama standar). Riwayat TIDAK diubah: nama snapshot di
+    permintaan/transaksi/pengadaan_item tetap ejaan Excel asli; yang
+    dinormalisasi hanya master stok_barang + divisi/pemohon (dimensi).
+    Item pengadaan ditautkan barang_id bila namanya cocok dengan master.
 10. Semua baris seed ditandai keterangan 'Seed Sistem ATK 2026' (seperti
     catatan 'Migrasi Kendaraan Pengiriman' di seed kendaraan) supaya seed
     idempoten: jalankan ulang -> baris lama bertanda itu dihapus dulu.
@@ -59,6 +66,10 @@ import sys
 from pathlib import Path
 
 import openpyxl
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from normalisasi_titlecase import title_case
+from standardisasi_barang import beri_kode, jenis_untuk, nama_standar
 
 REPO = Path(__file__).resolve().parent.parent
 XLSX = Path.home() / "workspace" / "user" / "files" / "Sistem_ATK_2026_Bulanan_Mingguan_6_Divisi_2__AutoRecovered.xlsx"
@@ -261,6 +272,25 @@ def main():
         if p["satuan"] is None:
             p["satuan"] = katalog[nama_kunci(p["nama"])]["satuan"]
 
+    # ---------- Standardisasi nama + kode per jenis (Zan, 11 Des 2026) ----
+    # Kode lama ATK-001..ATK-212 DIHAPUS; kode baru PREFIX-001.. per jenis,
+    # alfabetis per nama standar. Riwayat (nama snapshot di permintaan /
+    # transaksi / pengadaan) TIDAK diubah — hanya master stok_barang.
+    # Kunci katalog (nama_kunci dari nama Excel asli) dipertahankan supaya
+    # semua lookup permintaan/transaksi tetap jalan.
+    for b in katalog.values():
+        b["nama"] = nama_standar(b["nama"])
+        b["jenis"] = jenis_untuk(b["nama"])
+    beri_kode(list(katalog.values()))
+    # beri_kode() menulis 'kode_baru'; jadikan itu kode katalog.
+    for b in katalog.values():
+        b["kode"] = b["kode_baru"]
+    assert len(katalog) == 181, f"katalog setelah standardisasi: {len(katalog)}"
+    assert len({b["kode"] for b in katalog.values()}) == 181, "kode baru duplikat"
+    print("standardisasi: " +
+          ", ".join(f"{j}={sum(1 for b in katalog.values() if b['jenis']==j)}"
+                    for j in ("ATK", "AKB", "OBT", "ELK", "KMN", "AUL")))
+
     # ---------- Sheet 6: Form Belanja ATK (2 pengadaan) ----------
     ws6 = wb["6, Form Belanja ATK"]
 
@@ -354,7 +384,8 @@ def main():
     out.append("-- Sistem_ATK_2026_Bulanan_Mingguan_6_Divisi_2__AutoRecovered.xlsx")
     out.append("-- Dihasilkan scripts/gen-seed-stok.py (JANGAN edit manual — ubah")
     out.append("-- generatornya lalu jalankan ulang). Jalankan SETELAH migrasi")
-    out.append("-- supabase/migrations/202612100003_stok.sql, di Supabase SQL Editor.")
+    out.append("-- supabase/migrations/202612100003_stok.sql + 202612100005_kode_barang_jenis.sql")
+    out.append("-- + 202612100006_title_case.sql, di Supabase SQL Editor.")
     out.append("-- Idempoten: baris seed lama (keterangan 'Seed Sistem ATK 2026')")
     out.append("-- dihapus dulu sebelum insert ulang.")
     out.append("-- Target verifikasi: 170 item katalog + 11 ekstra, 82 barang masuk,")
@@ -376,11 +407,11 @@ def main():
     baris_barang = []
     for b in katalog.values():
         baris_barang.append(
-            f"  ({sql_str(b['kode'])}, {sql_str(b['nama'])}, {sql_str(b['satuan'])}, "
+            f"  ({sql_str(b['kode'])}, {sql_str(b['nama'])}, {sql_str(b['jenis'])}, {sql_str(b['satuan'])}, "
             f"{sql_num(b['harga'])}, {b['awal']}, {b['minimum']}, '{MARKER}')")
-    out.append("insert into public.stok_barang (kode_barang, nama_barang, satuan, harga_satuan, stok_awal, stok_minimum, keterangan) values")
+    out.append("insert into public.stok_barang (kode_barang, nama_barang, jenis_barang, satuan, harga_satuan, stok_awal, stok_minimum, keterangan) values")
     out.append(",\n".join(baris_barang))
-    out.append("  on conflict (kode_barang) do update set nama_barang = excluded.nama_barang, satuan = excluded.satuan,")
+    out.append("  on conflict (kode_barang) do update set nama_barang = excluded.nama_barang, jenis_barang = excluded.jenis_barang, satuan = excluded.satuan,")
     out.append("    harga_satuan = excluded.harga_satuan, stok_awal = excluded.stok_awal,")
     out.append("    stok_minimum = excluded.stok_minimum, keterangan = excluded.keterangan;")
     out.append("")
@@ -393,7 +424,7 @@ def main():
     for i, p in enumerate(permintaan, start=1):
         b = katalog[nama_kunci(p["nama"])]
         baris_perm.append(
-            f"  ({i}, {sql_str(p['tanggal'])}, {sql_str(p['divisi'])}, {sql_str(p['pemohon'])}, "
+            f"  ({i}, {sql_str(p['tanggal'])}, {sql_str(title_case(p['divisi']))}, {sql_str(title_case(p['pemohon']))}, "
             f"(select id from public.stok_barang where kode_barang = {sql_str(b['kode'])}), "
             f"{sql_str(p['nama'])}, {sql_str(p['spesifikasi'])}, {sql_num(p['jumlah'])}, "
             f"{sql_str(p['satuan'])}, {sql_num(p['harga'])}, {sql_num(p['total'])}, {sql_str(p['status'])})")
@@ -424,8 +455,8 @@ def main():
             f"(select id from public.stok_barang where kode_barang = {sql_str(b['kode'])}), "
             f"{sql_str(p['nama'])}, NULL, {sql_num(p['jumlah'])}, {sql_str(p['satuan'])}, "
             f"{sql_num(p['harga'])}, {sql_num(p['total'])}, NULL, "
-            f"(select id from public.stok_gudang where kode = 'GDA-ATK'), {sql_str(p['divisi'])}, NULL, {i}, "
-            f"'Disetujui: {p['pemohon']} — {p['divisi']} · {MARKER}')")
+            f"(select id from public.stok_gudang where kode = 'GDA-ATK'), {sql_str(title_case(p['divisi']))}, NULL, {i}, "
+            f"'Disetujui: {title_case(p['pemohon'])} — {title_case(p['divisi'])} · {MARKER}')")
     out.append("insert into public.stok_transaksi (tanggal, jenis, barang_id, nama_barang, no_nota, jumlah, satuan, harga_satuan, total, supplier, gudang_id, divisi, dicatat_oleh, permintaan_id, keterangan) values")
     out.append(",\n".join(baris_trx) + ";")
     out.append("")
@@ -437,18 +468,24 @@ def main():
     baris_pg = []
     for i, pg in enumerate(pengadaan, start=1):
         baris_pg.append(
-            f"  ({i}, {sql_str(pg['tanggal'])}, {sql_str(pg['periode'])}, {sql_str(pg['divisi'])}, "
-            f"{sql_str(pg['pemohon'])}, 11, {sql_str(pg['status'])}, '{MARKER}')")
+            f"  ({i}, {sql_str(pg['tanggal'])}, {sql_str(pg['periode'])}, {sql_str(title_case(pg['divisi']))}, "
+            f"{sql_str(title_case(pg['pemohon']))}, 11, {sql_str(pg['status'])}, '{MARKER}')")
     out.append("insert into public.pengadaan (id, tanggal_pengajuan, periode_kebutuhan, divisi, pemohon, ppn_persen, status, keterangan) overriding system value values")
     out.append(",\n".join(baris_pg) + ";")
     out.append("select setval('public.pengadaan_id_seq', (select max(id) from public.pengadaan));")
+    # Tautkan barang_id bila nama item cocok dengan master (nama standar,
+    # case-insensitive); bila tidak cocok -> NULL (item manual / di luar master).
+    kode_master = {b["nama"].lower(): b["kode"] for b in katalog.values()}
     baris_item = []
     for i, pg in enumerate(pengadaan, start=1):
         for it in pg["items"]:
+            k = kode_master.get(title_case(it["nama"]).lower())
+            bid = (f"(select id from public.stok_barang where kode_barang = {sql_str(k)})"
+                   if k else "NULL")
             baris_item.append(
-                f"  ({i}, {sql_str(it['nama'])}, {sql_str(it['merk'])}, {sql_str(it['satuan'])}, "
+                f"  ({i}, {bid}, {sql_str(it['nama'])}, {sql_str(it['merk'])}, {sql_str(it['satuan'])}, "
                 f"{sql_num(it['qty'])}, {sql_num(it['harga'])}, NULL)")
-    out.append("insert into public.pengadaan_item (pengadaan_id, nama_barang, merk_spesifikasi, satuan, qty, harga_satuan, keterangan) values")
+    out.append("insert into public.pengadaan_item (pengadaan_id, barang_id, nama_barang, merk_spesifikasi, satuan, qty, harga_satuan, keterangan) values")
     out.append(",\n".join(baris_item) + ";")
     out.append("")
 

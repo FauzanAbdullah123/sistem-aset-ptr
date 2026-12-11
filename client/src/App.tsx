@@ -71,13 +71,28 @@ type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monito
    Head Office, Unilever. Bentuk tipe ini mengikuti apa yang dikembalikan
    getData (mapStok* di server); data baru diisi dari sana. */
 type StokGudang = { id: number; kode: string; nama: string; lokasi: string | null; penanggungJawab: string | null; keterangan: string | null };
-type StokBarang = { id: number; kodeBarang: string; namaBarang: string; satuan: string | null; hargaSatuan: number | null; stokAwal: number; stokMinimum: number; keterangan: string | null };
+type StokBarang = { id: number; kodeBarang: string; jenisBarang: string | null; namaBarang: string; satuan: string | null; hargaSatuan: number | null; stokAwal: number; stokMinimum: number; keterangan: string | null };
 type StokTransaksi = { id: number; tanggal: string; jenis: "MASUK" | "KELUAR"; barangId: number | null; namaBarang: string; noNota: string | null; jumlah: number; satuan: string | null; hargaSatuan: number | null; total: number | null; supplier: string | null; gudangId: number | null; divisi: string | null; dicatatOleh: string | null; permintaanId: number | null; keterangan: string | null };
 type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string | null; barangId: number | null; namaBarang: string; spesifikasi: string | null; jumlah: number | null; satuan: string | null; hargaSatuan: number | null; total: number | null; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" };
-type PengadaanItem = { id: number; namaBarang: string; merkSpesifikasi: string | null; satuan: string | null; qty: number; hargaSatuan: number | null; keterangan: string | null };
+type PengadaanItem = { id: number; barangId: number | null; namaBarang: string; merkSpesifikasi: string | null; satuan: string | null; qty: number; hargaSatuan: number | null; keterangan: string | null };
 type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; ppnPersen: number; status: "DIAJUKAN" | "DIPERIKSA" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; ppn: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
 const DIVISI_STOK = ["UFS", "KINO GT", "KINO MT", "FFI", "Head Office", "Unilever"];
 const SATUAN_STOK = ["Pcs", "Box", "Rim", "Pak", "Botol", "Buku", "Lembar", "Sachet", "Strip", "Roll", "Lusin", "Pouch", "Set", "Dus", "Slong"];
+
+/* Jenis barang stok + prefix kode (Zan, 11 Des 2026): kode baru
+   PREFIX-001.. per jenis, di-generate server saat tambah barang. */
+const JENIS_BARANG: { kode: string; nama: string }[] = [
+  { kode: "ATK", nama: "Alat Tulis Kantor" },
+  { kode: "AKB", nama: "Alat Kebersihan" },
+  { kode: "OBT", nama: "Obat & P3K" },
+  { kode: "ELK", nama: "Elektronik & Komputer" },
+  { kode: "KMN", nama: "Kemasan & Plastik" },
+  { kode: "AUL", nama: "Alat Umum & Lainnya" },
+];
+const labelJenis = (kode: string | null | undefined) => {
+  const j = JENIS_BARANG.find((x) => x.kode === kode);
+  return j ? `${j.kode} — ${j.nama}` : (kode ?? "—");
+};
 
 const CATEGORY_LABEL: Record<Category, string> = {
   jenis: "Jenis",
@@ -88,7 +103,7 @@ const CATEGORY_LABEL: Record<Category, string> = {
   pengguna: "Pengguna",
 };
 
-const KONDISI = ["BAIK", "RUSAK RINGAN", "RUSAK BERAT", "DALAM PERBAIKAN"];
+const KONDISI = ["Baik", "Rusak Ringan", "Rusak Berat", "Dalam Perbaikan"];
 const STATUS = ["DI LOKASI", "DIPINJAM", "DALAM PERBAIKAN", "TERJUAL", "DIHAPUSKAN"];
 const GRUP_DEFAULT = "General Affair";
 
@@ -1420,16 +1435,17 @@ function tanggalFile(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-/* ---------------- Login & Register ---------------- */
+/* ---------------- Login ---------------- */
+
+/* Registrasi ditutup (Zan, 11 Des 2026 07:54 WIB): halaman login hanya
+   menampilkan form masuk — tidak ada lagi tab/menu "Daftar". Akun yang
+   sudah terdaftar tetap bisa login normal. Endpoint register di server
+   tetap ada tapi menolak bila env ALLOW_REGISTRATION=false (HTTP 403). */
 
 function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) {
-  const [mode, setMode] = useState<"masuk" | "daftar">("masuk");
-  const [nama, setNama] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [konfirmasi, setKonfirmasi] = useState("");
   const [error, setError] = useState("");
-  const daftar = mode === "daftar";
 
   const login = useMutation({
     mutationFn: () => api.login({ email: email.trim(), password }),
@@ -1439,39 +1455,15 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
     },
     onError: (e) => setError(e instanceof Error ? e.message : "Login gagal, coba lagi"),
   });
-  const register = useMutation({
-    mutationFn: () => api.register({ nama: nama.trim(), email: email.trim(), password }),
-    onSuccess: (res) => {
-      if (res.ok) onLogin(res.nama, res.token);
-      else setError(res.pesan);
-    },
-    onError: (e) => setError(e instanceof Error ? e.message : "Pendaftaran gagal, coba lagi"),
-  });
-  const pending = login.isPending || register.isPending;
-
-  function gantiMode(m: "masuk" | "daftar") {
-    setMode(m);
-    setError("");
-    setPassword("");
-    setKonfirmasi("");
-  }
-
-  /* Aturan password (Zan, 9 Des 2026): minimal 8 karakter, wajib ada
-     huruf besar, angka, dan simbol. */
-  const passwordKuat = (p: string) =>
-    p.length >= 8 && /[A-Z]/.test(p) && /\d/.test(p) && /[^A-Za-z0-9\s]/.test(p);
+  const pending = login.isPending;
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
-    if (daftar && nama.trim().length < 2) return setError("Nama lengkap wajib diisi");
     if (!email.trim()) return setError("Email wajib diisi");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Email tidak valid");
     if (!password) return setError("Password wajib diisi");
-    if (daftar && !passwordKuat(password)) return setError("Password minimal 8 karakter dan harus mengandung huruf besar, angka, dan simbol");
-    if (daftar && password !== konfirmasi) return setError("Konfirmasi password tidak sama");
-    if (daftar) register.mutate();
-    else login.mutate();
+    login.mutate();
   }
 
   const inputCls =
@@ -1499,129 +1491,40 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
           onSubmit={submit}
           className="w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl"
         >
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--surface2)] p-1" role="tablist" aria-label="Masuk atau daftar">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!daftar}
-              onClick={() => gantiMode("masuk")}
-              className={`rounded-lg py-2.5 text-sm font-bold ${!daftar ? "bg-[var(--navy)] text-white shadow" : "text-[var(--dim)]"} ${btnAksi}`}
-            >
-              Masuk
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={daftar}
-              onClick={() => gantiMode("daftar")}
-              className={`rounded-lg py-2.5 text-sm font-bold ${daftar ? "bg-[var(--navy)] text-white shadow" : "text-[var(--dim)]"} ${btnAksi}`}
-            >
-              Daftar
-            </button>
-          </div>
-
-          <h2 className="mt-5 text-xl font-bold text-[var(--text)]">
-            {daftar ? "Buat Akun Baru" : "Masuk"}
+          <h2 className="mt-1 text-xl font-bold text-[var(--text)]">
+            Masuk
           </h2>
-          {!daftar && (
-            <p className="mt-1 text-sm text-[var(--dim)]">
-              Gunakan akun kamu untuk melanjutkan.
-            </p>
-          )}
-
-          {daftar && (
-            <>
-              <label htmlFor="nama-lengkap" className={labelCls}>
-                Nama Lengkap
-              </label>
-              <input
-                {...FIELDS.register.nama}
-                id="nama-lengkap"
-                value={nama}
-                onChange={(e) => setNama(e.target.value)}
-                autoComplete="name"
-                placeholder="Nama lengkap kamu"
-                className={inputCls}
-              />
-            </>
-          )}
+          <p className="mt-1 text-sm text-[var(--dim)]">
+            Gunakan akun kamu untuk melanjutkan.
+          </p>
 
           <label htmlFor="email" className={labelCls}>
             Email
           </label>
-          {daftar ? (
-            <input
-              {...FIELDS.register.email}
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              placeholder="nama@email.com"
-              className={inputCls}
-            />
-          ) : (
-            <input
-              {...FIELDS.login.email}
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              placeholder="nama@email.com"
-              className={inputCls}
-            />
-          )}
+          <input
+            {...FIELDS.login.email}
+            id="email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+            placeholder="nama@email.com"
+            className={inputCls}
+          />
 
           <label htmlFor="password" className={labelCls}>
             Password
           </label>
-          {daftar ? (
-            <input
-              {...FIELDS.register.password}
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="new-password"
-              placeholder="Minimal 8 karakter"
-              className={inputCls}
-            />
-          ) : (
-            <input
-              {...FIELDS.login.password}
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              placeholder="••••••••"
-              className={inputCls}
-            />
-          )}
-          {daftar && (
-            <p className="mt-1 text-xs text-[var(--dim)]">
-              Minimal 8 karakter, wajib ada huruf besar, angka, dan simbol.
-            </p>
-          )}
-
-          {daftar && (
-            <>
-              <label htmlFor="konfirmasi-password" className={labelCls}>
-                Konfirmasi Password
-              </label>
-              <input
-                {...FIELDS.register.password}
-                id="konfirmasi-password"
-                type="password"
-                value={konfirmasi}
-                onChange={(e) => setKonfirmasi(e.target.value)}
-                autoComplete="new-password"
-                placeholder="Ulangi password"
-                className={inputCls}
-              />
-            </>
-          )}
+          <input
+            {...FIELDS.login.password}
+            id="password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            placeholder="••••••••"
+            className={inputCls}
+          />
 
           {error && (
             <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
@@ -1633,20 +1536,11 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
             disabled={pending}
             className={`mt-5 w-full rounded-lg bg-[var(--accent)] py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}
           >
-            {pending
-              ? daftar ? "Membuat akun…" : "Memeriksa…"
-              : daftar ? "Daftar & Masuk" : "Masuk"}
+            {pending ? "Memeriksa…" : "Masuk"}
           </button>
 
           <p className="mt-4 text-center text-sm text-[var(--dim)]">
-            {daftar ? "Sudah punya akun? " : "Belum punya akun? "}
-            <button
-              type="button"
-              onClick={() => gantiMode(daftar ? "masuk" : "daftar")}
-              className={`font-bold text-[var(--accent)] ${btnTeks}`}
-            >
-              {daftar ? "Masuk di sini" : "Daftar di sini"}
-            </button>
+            Belum punya akun? Hubungi admin GA untuk dibuatkan akun.
           </p>
 
         </form>
@@ -1661,9 +1555,9 @@ function Badge({ text }: { text: string }) {
   const color =
     text === "TERJUAL"
       ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
-      : text === "BAIK" || text === "DI LOKASI"
+      : text.toUpperCase() === "BAIK" || text === "DI LOKASI"
       ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300"
-      : text.includes("RUSAK BERAT") || text === "DIHAPUSKAN"
+      : text.toUpperCase().includes("RUSAK BERAT") || text === "DIHAPUSKAN"
         ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
         : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300";
   return (
@@ -1767,7 +1661,7 @@ function AssetForm({
           hargaPasar: "",
           tanggalMasuk: new Date().toISOString().slice(0, 10),
           tahunPerolehan: "",
-          keterangan: "BAIK",
+          keterangan: "Baik",
           status: "DI LOKASI",
           catatan: "",
           jumlah: "1",
@@ -2143,7 +2037,7 @@ function AssetDetail({
     },
     onError: (e) => setErrorJual(e instanceof Error ? e.message : "Gagal membatalkan penjualan"),
   });
-  const bisaDijual = asset.keterangan.includes("RUSAK") && asset.status !== "TERJUAL";
+  const bisaDijual = (asset.keterangan || "").toUpperCase().includes("RUSAK") && asset.status !== "TERJUAL";
   const rows: Array<[string, ReactNode]> = [
     ["Kode Aset", <span className="font-mono font-bold">{asset.kode}</span>],
     ["Group", asset.grup],
@@ -2322,7 +2216,7 @@ function AssetDetail({
             )
           ) : (
             <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
-              Menu jual hanya untuk aset berkondisi rusak. Kalau aset ini rusak, ubah kondisinya jadi RUSAK RINGAN atau RUSAK BERAT lewat Edit Aset, lalu jual dari sini.
+              Menu jual hanya untuk aset berkondisi rusak. Kalau aset ini rusak, ubah kondisinya jadi Rusak Ringan atau Rusak Berat lewat Edit Aset, lalu jual dari sini.
             </p>
           )}
           {errorJual && (
@@ -2406,7 +2300,7 @@ const KENDARAAN_KOSONG: KendaraanFormState = {
   tglPajak: "",
   noKir: "",
   tglKir: "",
-  kondisi: "BAIK",
+  kondisi: "Baik",
   tanggalBeli: "",
   harga: "",
   catatan: "",
@@ -4118,9 +4012,9 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
 
 /* Data Gudang pindah ke sini (Zan, 11 Des 2026): master gudang hidup di
    Data Master sebagai tab "Gudang", bukan lagi sub-menu grup Stok. */
-function MasterView({ masters, gudang, notify }: { masters: Master[]; gudang: StokGudang[]; notify: (m: string) => void }) {
+function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: Master[]; gudang: StokGudang[]; barang: StokBarang[]; transaksi: StokTransaksi[]; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Category | "gudang">("nama_aset");
+  const [tab, setTab] = useState<Category | "gudang" | "barang-stok">("nama_aset");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [extra, setExtra] = useState("");
@@ -4182,7 +4076,7 @@ function MasterView({ masters, gudang, notify }: { masters: Master[]; gudang: St
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">
       <h2 className="text-lg font-extrabold text-[var(--text)]">Data Master</h2>
       <p className="mt-0.5 text-sm text-[var(--dim)]">
-        Pilihan pada form aset diambil dari sini. Nama aset bisa punya harga beli bawaan yang terisi otomatis. Tab Gudang berisi master gudang tempat barang ATK disimpan.
+        Pilihan pada form aset diambil dari sini. Nama aset bisa punya harga beli bawaan yang terisi otomatis. Tab Gudang berisi master gudang tempat barang stok disimpan; tab Barang Stok berisi katalog barang stok (satu data dengan halaman Stok Gudang).
       </p>
       <div className="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Kategori data master">
         {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => (
@@ -4209,10 +4103,23 @@ function MasterView({ masters, gudang, notify }: { masters: Master[]; gudang: St
         >
           Gudang ({gudang.length})
         </button>
+        <button
+          key="barang-stok"
+          role="tab"
+          aria-selected={tab === "barang-stok"}
+          onClick={() => { setTab("barang-stok"); setEditing(null); setName(""); setError(""); }}
+          className={`rounded-full px-3.5 py-2 text-sm font-bold ${
+            tab === "barang-stok" ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)]"
+          } ${btnAksi}`}
+        >
+          Barang Stok ({barang.length})
+        </button>
       </div>
 
       {tab === "gudang" ? (
         <div className="mt-4"><StokGudangView gudang={gudang} notify={notify} atas="Data Master" /></div>
+      ) : tab === "barang-stok" ? (
+        <div className="mt-4"><StokBarangView barang={barang} transaksi={transaksi} notify={notify} /></div>
       ) : (
       <>
       <form
@@ -4301,11 +4208,17 @@ function countBy(assets: Asset[], key: (a: Asset) => string) {
     .sort((x, y) => y.value - x.value);
 }
 
+/* Dua ejaan supaya grafik tetap berwarna sebelum DAN sesudah migrasi
+   Title Case jalan (Zan, 11 Des 2026): data lama "BAIK", data baru "Baik". */
 const KONDISI_COLORS: Record<string, string> = {
   BAIK: "#16a34a",
+  Baik: "#16a34a",
   "RUSAK RINGAN": "#f59e0b",
+  "Rusak Ringan": "#f59e0b",
   "RUSAK BERAT": "#dc2626",
+  "Rusak Berat": "#dc2626",
   "DALAM PERBAIKAN": "#2563eb",
+  "Dalam Perbaikan": "#2563eb",
 };
 
 function DashboardView({
@@ -4326,7 +4239,7 @@ function DashboardView({
   const perDivisi = countBy(assets, (a) => a.divisi);
   const perKondisi = countBy(assets, (a) => a.keterangan);
   const perJenis = countBy(assets, (a) => a.jenis);
-  const perhatian = assets.filter((a) => a.keterangan !== "BAIK" || a.status === "DALAM PERBAIKAN");
+  const perhatian = assets.filter((a) => (a.keterangan || "").toUpperCase() !== "BAIK" || a.status === "DALAM PERBAIKAN");
   const terbaru = assets.slice(0, 5);
   const hariIni = new Date().toLocaleDateString("id-ID", {
     weekday: "long", day: "numeric", month: "long", year: "numeric",
@@ -4509,7 +4422,7 @@ function DashboardView({
                   </ul>
                   {(() => {
                     const rusakPertama = assets.find(
-                      (a) => a.keterangan.includes("RUSAK") && a.status !== "TERJUAL",
+                      (a) => (a.keterangan || "").toUpperCase().includes("RUSAK") && a.status !== "TERJUAL",
                     );
                     return rusakPertama ? (
                       <button onClick={() => onDetail(rusakPertama)} className={`mt-2.5 flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white ${btnAksi}`}>
@@ -4540,11 +4453,11 @@ function LabelScan({ children }: { children: ReactNode }) {
    mengikuti halaman scan NHC). */
 function PillScan({ text }: { text: string }) {
   const color =
-    text === "BAIK" || text === "DI LOKASI"
+    text.toUpperCase() === "BAIK" || text === "DI LOKASI"
       ? "border-emerald-600/50 bg-emerald-50 text-emerald-700"
       : text === "TERJUAL"
         ? "border-blue-600/40 bg-blue-50 text-blue-700"
-        : text.includes("RUSAK BERAT") || text === "DIHAPUSKAN"
+        : text.toUpperCase().includes("RUSAK BERAT") || text === "DIHAPUSKAN"
           ? "border-red-600/40 bg-red-50 text-red-700"
           : "border-amber-600/40 bg-amber-50 text-amber-700";
   return (
@@ -5084,20 +4997,23 @@ function BtnHapus({ onClick, label }: { onClick: () => void; label: string }) {
   );
 }
 
-/* Kode barang berikutnya (ATK-xxx) dari kode yang sudah ada. */
-function kodeBarangBerikutnya(barang: StokBarang[]): string {
+/* Kode barang berikutnya untuk satu jenis (PREFIX-xxx) dari kode yang
+   sudah ada. Dipakai sebagai pratinjau di form; kode final tetap
+   di-generate server saat simpan (Zan, 11 Des 2026). */
+function kodeBarangBerikutnya(barang: StokBarang[], prefix: string): string {
   let maks = 0;
   for (const b of barang) {
-    const m = b.kodeBarang.match(/(\d+)\s*$/);
+    const m = b.kodeBarang.match(new RegExp(`^${prefix}-(\\d+)$`));
     if (m) maks = Math.max(maks, Number(m[1]));
   }
-  return `ATK-${String(maks + 1).padStart(3, "0")}`;
+  return `${prefix}-${String(maks + 1).padStart(3, "0")}`;
 }
 
 /* ---------------- Stok Gudang (daftar barang ATK) ---------------- */
 
 interface StokBarangFormState {
   kodeBarang: string;
+  jenisBarang: string;
   namaBarang: string;
   satuan: string;
   hargaSatuan: string;
@@ -5111,6 +5027,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
   const [filterSatuan, setFilterSatuan] = useState("");
+  const [filterJenis, setFilterJenis] = useState("");
   const [panelFilterTerbuka, setPanelFilterTerbuka] = useState(false);
   const [urut, setUrut] = useState<Urutan>({ kunci: "namaBarang", arah: "naik" });
   const [halaman, setHalaman] = useState(1);
@@ -5130,6 +5047,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
   const dasar = barang.filter((b) => {
     if (q && ![b.kodeBarang, b.namaBarang].join(" ").toLowerCase().includes(q)) return false;
     if (filterSatuan && (b.satuan ?? "") !== filterSatuan) return false;
+    if (filterJenis && (b.jenisBarang ?? "") !== filterJenis) return false;
     if (filterStatus) {
       const h = hitung.get(b.id);
       const status = h?.perluRestock ? "Perlu Restock" : "Aman";
@@ -5138,7 +5056,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
     return true;
   });
   const opsiSatuan = opsiFilter(barang, (b) => b.satuan);
-  const jumlahFilterAktif = (filterStatus ? 1 : 0) + (filterSatuan ? 1 : 0);
+  const jumlahFilterAktif = (filterStatus ? 1 : 0) + (filterSatuan ? 1 : 0) + (filterJenis ? 1 : 0);
   const tampil = useMemo(() => urutkan(dasar, urut.kunci, urut.arah, (b, k) => {
     if (k === "sisa") return hitung.get(b.id)?.sisa;
     if (k === "masuk") return hitung.get(b.id)?.masuk;
@@ -5150,7 +5068,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
     return (b as unknown as Record<string, string | number | null>)[k] ?? null;
   }), [dasar, urut, hitung]);
 
-  useEffect(() => { setHalaman(1); }, [search, filterStatus, filterSatuan]);
+  useEffect(() => { setHalaman(1); }, [search, filterStatus, filterSatuan, filterJenis]);
   const totalHalaman = Math.max(1, Math.ceil(tampil.length / perHalaman));
   const halamanAktif = Math.min(halaman, totalHalaman);
   const tampilHalaman = tampil.slice((halamanAktif - 1) * perHalaman, halamanAktif * perHalaman);
@@ -5168,6 +5086,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
       if (!form) return;
       const base = {
         kodeBarang: form.kodeBarang.trim().toUpperCase(),
+        jenisBarang: form.jenisBarang || undefined,
         namaBarang: form.namaBarang.trim(),
         satuan: form.satuan.trim() || undefined,
         hargaSatuan: form.hargaSatuan === "" ? null : Number(form.hargaSatuan),
@@ -5202,7 +5121,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
     e.preventDefault();
     if (!form) return;
     setError("");
-    if (!form.kodeBarang.trim()) return setError("Kode barang wajib diisi");
+    if (editingId == null && !form.jenisBarang) return setError("Jenis barang wajib dipilih — kode dibuat otomatis dari jenisnya");
     if (!form.namaBarang.trim()) return setError("Nama barang wajib diisi");
     if (form.hargaSatuan !== "" && Number(form.hargaSatuan) < 0) return setError("Harga satuan tidak boleh negatif");
     simpan.mutate();
@@ -5211,6 +5130,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
   async function ekspor() {
     const kolom: KolomExcel[] = [
       { header: "Kode Barang", lebar: 13, kunci: "kodeBarang" },
+      { header: "Jenis Barang", lebar: 24, kunci: "jenisBarang" },
       { header: "Nama Barang", lebar: 30, kunci: "namaBarang" },
       { header: "Satuan", lebar: 9, kunci: "satuan" },
       { header: "Harga Satuan (Rp)", lebar: 16, kunci: "hargaSatuan", tipe: "rupiah" },
@@ -5230,7 +5150,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
       baris: tampil.map((b) => {
         const h = hitung.get(b.id);
         return {
-          kodeBarang: b.kodeBarang, namaBarang: b.namaBarang, satuan: b.satuan,
+          kodeBarang: b.kodeBarang, jenisBarang: labelJenis(b.jenisBarang), namaBarang: b.namaBarang, satuan: b.satuan,
           hargaSatuan: b.hargaSatuan, stokAwal: b.stokAwal, masuk: h?.masuk ?? 0,
           keluar: h?.keluar ?? 0, sisa: h?.sisa ?? 0, nilai: h?.nilai ?? 0,
           status: h?.perluRestock ? "Perlu Restock" : "Aman",
@@ -5244,14 +5164,14 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
     <div className="space-y-4">
       <HeaderStok
         atas="Manajemen Stok"
-        judul={`Stok Gudang — ${barang.length} item ATK`}
+        judul={`Stok Gudang — ${barang.length} item`}
         deskripsi={`Sisa stok dihitung otomatis (stok awal + masuk − keluar). ${perluRestock} item perlu restock.`}
         aksi={
           <>
             <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
-            <button onClick={() => { setEditingId(null); setError(""); setForm({ kodeBarang: kodeBarangBerikutnya(barang), namaBarang: "", satuan: "Pcs", hargaSatuan: "", stokAwal: "0", stokMinimum: "0", keterangan: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
+            <button onClick={() => { setEditingId(null); setError(""); setForm({ kodeBarang: "", jenisBarang: "", namaBarang: "", satuan: "Pcs", hargaSatuan: "", stokAwal: "0", stokMinimum: "0", keterangan: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
               <Plus size={16} /> Tambah Barang
             </button>
           </>
@@ -5306,9 +5226,15 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
                   <option key={v} value={v}>{v}</option>
                 ))}
               </select>
+              <select aria-label="Filter jenis barang" value={filterJenis} onChange={(e) => setFilterJenis(e.target.value)} className={inputCls}>
+                <option value="">Semua Jenis</option>
+                {JENIS_BARANG.map((j) => (
+                  <option key={j.kode} value={j.kode}>{j.kode} — {j.nama}</option>
+                ))}
+              </select>
             </div>
             <div className="mt-3 flex justify-end">
-              <button type="button" onClick={() => { setFilterStatus(""); setFilterSatuan(""); }} disabled={jumlahFilterAktif === 0} className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--dim)] disabled:opacity-40 ${btnOutline}`}>
+              <button type="button" onClick={() => { setFilterStatus(""); setFilterSatuan(""); setFilterJenis(""); }} disabled={jumlahFilterAktif === 0} className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--dim)] disabled:opacity-40 ${btnOutline}`}>
                 <X size={15} /> Reset Filter
               </button>
             </div>
@@ -5319,8 +5245,16 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
           <form onSubmit={submit} className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
             <h3 className="font-extrabold text-[var(--text)]">{editingId != null ? `Edit Barang ${form.kodeBarang}` : "Tambah Barang Baru"}</h3>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <Field label="Kode Barang">
-                <input value={form.kodeBarang} onChange={(e) => set("kodeBarang")(e.target.value)} placeholder="ATK-001" className={inputCls} />
+              <Field label="Jenis Barang">
+                <select value={form.jenisBarang} disabled={editingId != null} onChange={(e) => { const j = e.target.value; setForm((f) => (f ? { ...f, jenisBarang: j, kodeBarang: j ? kodeBarangBerikutnya(barang, j) : "" } : f)); }} className={inputCls}>
+                  <option value="">— Pilih jenis —</option>
+                  {JENIS_BARANG.map((j) => (
+                    <option key={j.kode} value={j.kode}>{j.kode} — {j.nama}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Kode Barang (otomatis dari jenis)">
+                <input value={form.kodeBarang} readOnly placeholder="Pilih jenis dulu" className={`${inputCls} bg-[var(--surface2)]`} />
               </Field>
               <Field label="Nama Barang">
                 <input value={form.namaBarang} onChange={(e) => set("namaBarang")(e.target.value)} placeholder="Kertas A4" className={inputCls} />
@@ -5347,6 +5281,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
               </Field>
             </div>
             <p className="mt-2 text-xs text-[var(--dim)]">Status “Perlu Restock” muncul otomatis bila sisa stok di bawah stok minimum.</p>
+            {editingId != null && <p className="mt-1 text-xs text-[var(--dim)]">Jenis dan kode barang dikunci setelah dibuat — kalau salah kategorikan, hapus barang ini lalu tambah ulang.</p>}
             {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
             <div className="mt-4 flex gap-2">
               <button type="submit" disabled={simpan.isPending} className={`rounded-xl bg-[var(--accent)] px-5 py-2.5 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
@@ -5377,6 +5312,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
                       <div className="min-w-0">
                         <p className="font-mono text-xs font-bold text-[var(--accent)]">{b.kodeBarang}</p>
                         <p className="mt-0.5 font-bold text-[var(--text)]">{b.namaBarang}</p>
+                        <p className="text-xs font-semibold text-[var(--dim)]">{labelJenis(b.jenisBarang)}</p>
                         <p className="text-xs text-[var(--dim)]">{b.satuan ?? "—"} · {b.hargaSatuan == null ? "Harga belum diisi" : rupiah(b.hargaSatuan)}</p>
                       </div>
                       <PillStatus status={h?.perluRestock ? "Perlu Restock" : "Aman"} />
@@ -5389,7 +5325,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
                     </div>
                     <p className="mt-2 text-right text-sm font-bold text-[var(--text)]">Nilai sisa: {rupiah(h?.nilai ?? 0)}</p>
                     <div className="mt-3 flex justify-end gap-2">
-                      <BtnEdit label={`Edit ${b.namaBarang}`} onClick={() => { setEditingId(b.id); setError(""); setForm({ kodeBarang: b.kodeBarang, namaBarang: b.namaBarang, satuan: b.satuan ?? "", hargaSatuan: b.hargaSatuan == null ? "" : String(b.hargaSatuan), stokAwal: String(b.stokAwal), stokMinimum: String(b.stokMinimum), keterangan: b.keterangan ?? "" }); }} />
+                      <BtnEdit label={`Edit ${b.namaBarang}`} onClick={() => { setEditingId(b.id); setError(""); setForm({ kodeBarang: b.kodeBarang, jenisBarang: b.jenisBarang ?? "", namaBarang: b.namaBarang, satuan: b.satuan ?? "", hargaSatuan: b.hargaSatuan == null ? "" : String(b.hargaSatuan), stokAwal: String(b.stokAwal), stokMinimum: String(b.stokMinimum), keterangan: b.keterangan ?? "" }); }} />
                       <BtnHapus label={`Hapus ${b.namaBarang}`} onClick={() => setHapusTarget(b)} />
                     </div>
                   </div>
@@ -5398,10 +5334,11 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
             </div>
             {/* Tabel desktop. */}
             <div className="mt-4 hidden overflow-x-auto sm:block">
-              <table className="w-full min-w-[900px] text-left text-[13px]">
+              <table className="w-full min-w-[1000px] text-left text-[13px]">
                 <thead>
                   <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
                     <ThUrut label="Kode" kunci="kodeBarang" urut={urut} onUrut={setUrut} />
+                    <ThUrut label="Jenis" kunci="jenisBarang" urut={urut} onUrut={setUrut} />
                     <ThUrut label="Nama Barang" kunci="namaBarang" urut={urut} onUrut={setUrut} />
                     <th className="py-2 pr-2">Satuan</th>
                     <ThUrut label="Harga Satuan" kunci="hargaSatuan" urut={urut} onUrut={setUrut} kanan />
@@ -5420,6 +5357,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
                     return (
                       <tr key={b.id} className="hover:bg-[var(--surface2)]">
                         <td className="whitespace-nowrap py-2.5 pr-2 font-mono text-xs font-bold text-[var(--accent)]">{b.kodeBarang}</td>
+                        <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{labelJenis(b.jenisBarang)}</td>
                         <td className="py-2.5 pr-2 font-semibold text-[var(--text)]">{b.namaBarang}</td>
                         <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{b.satuan ?? "—"}</td>
                         <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{b.hargaSatuan == null ? "—" : rupiah(b.hargaSatuan)}</td>
@@ -5431,7 +5369,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
                         <td className="whitespace-nowrap py-2.5 pr-2"><PillStatus status={h?.perluRestock ? "Perlu Restock" : "Aman"} /></td>
                         <td className="whitespace-nowrap py-2.5">
                           <div className="flex gap-1.5">
-                            <BtnEdit label={`Edit ${b.namaBarang}`} onClick={() => { setEditingId(b.id); setError(""); setForm({ kodeBarang: b.kodeBarang, namaBarang: b.namaBarang, satuan: b.satuan ?? "", hargaSatuan: b.hargaSatuan == null ? "" : String(b.hargaSatuan), stokAwal: String(b.stokAwal), stokMinimum: String(b.stokMinimum), keterangan: b.keterangan ?? "" }); }} />
+                            <BtnEdit label={`Edit ${b.namaBarang}`} onClick={() => { setEditingId(b.id); setError(""); setForm({ kodeBarang: b.kodeBarang, jenisBarang: b.jenisBarang ?? "", namaBarang: b.namaBarang, satuan: b.satuan ?? "", hargaSatuan: b.hargaSatuan == null ? "" : String(b.hargaSatuan), stokAwal: String(b.stokAwal), stokMinimum: String(b.stokMinimum), keterangan: b.keterangan ?? "" }); }} />
                             <BtnHapus label={`Hapus ${b.namaBarang}`} onClick={() => setHapusTarget(b)} />
                           </div>
                         </td>
@@ -6949,6 +6887,9 @@ function SummaryMingguanView({ permintaan, pengadaan }: { permintaan: Permintaan
 
 interface PengadaanItemForm {
   namaBarang: string;
+  barangId: number | null;
+  simpanKeMaster: boolean;
+  jenisBarang: string;
   merkSpesifikasi: string;
   satuan: string;
   qty: string;
@@ -6965,7 +6906,7 @@ interface PengadaanFormState {
   items: PengadaanItemForm[];
 }
 
-const ITEM_PENGADAAN_KOSONG: PengadaanItemForm = { namaBarang: "", merkSpesifikasi: "", satuan: "Pcs", qty: "", hargaSatuan: "", keterangan: "" };
+const ITEM_PENGADAAN_KOSONG: PengadaanItemForm = { namaBarang: "", barangId: null, simpanKeMaster: false, jenisBarang: "", merkSpesifikasi: "", satuan: "Pcs", qty: "", hargaSatuan: "", keterangan: "" };
 
 /* Form cetak A4 (hanya tampil saat print — lihat CSS @media print di
    theme.css). Meniru sheet 6 "Form Belanja ATK" di file Excel. */
@@ -7142,12 +7083,36 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
   const tambahItem = () => setForm((f) => (f ? { ...f, items: [...f.items, { ...ITEM_PENGADAAN_KOSONG }] } : f));
   const hapusItem = (i: number) => setForm((f) => (f ? { ...f, items: f.items.filter((_, j) => j !== i) } : f));
   function pilihBarangItem(i: number, nama: string) {
+    /* Ketik nama yang cocok persis dengan katalog -> tautkan barangId-nya
+       (satuan + harga ikut terisi). Ketik nama lain -> lepas tautan
+       (item jadi manual). */
     const b = barang.find((x) => x.namaBarang.toLowerCase() === nama.trim().toLowerCase());
     setForm((f) => {
       if (!f) return f;
-      return { ...f, items: f.items.map((it, j) => (j === i ? { ...it, namaBarang: nama, satuan: b?.satuan ?? it.satuan, hargaSatuan: b?.hargaSatuan == null ? it.hargaSatuan : String(b.hargaSatuan) } : it)) };
+      return { ...f, items: f.items.map((it, j) => (j === i ? { ...it, namaBarang: nama, barangId: b?.id ?? null, satuan: b?.satuan ?? it.satuan, hargaSatuan: b?.hargaSatuan == null ? it.hargaSatuan : String(b.hargaSatuan) } : it)) };
     });
   }
+
+  /* Tambah baris dari picker katalog. Duplikat ditolak dengan pesan jelas
+     (Zan, 11 Des 2026): ubah qty baris yang sudah ada, bukan tambah lagi. */
+  function tambahDariPicker(b: StokBarang) {
+    if (!form) return;
+    if (form.items.some((it) => it.barangId === b.id)) {
+      setError(`"${b.namaBarang}" sudah ada di daftar — ubah qty-nya saja.`);
+      return;
+    }
+    setError("");
+    setForm({
+      ...form,
+      items: [
+        ...form.items.filter((it) => it.namaBarang.trim() !== ""),
+        { ...ITEM_PENGADAAN_KOSONG, barangId: b.id, namaBarang: b.namaBarang, satuan: b.satuan ?? "Pcs", hargaSatuan: b.hargaSatuan == null ? "" : String(b.hargaSatuan), qty: "1" },
+      ],
+    });
+  }
+
+  /* Ubah field item yang bukan string (barangId / simpanKeMaster / jenisBarang). */
+  const setItemField = (i: number, patch: Partial<PengadaanItemForm>) => setForm((f) => (f ? { ...f, items: f.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) } : f));
 
   const simpan = useMutation({
     mutationFn: async () => {
@@ -7156,6 +7121,9 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
         .filter((it) => it.namaBarang.trim() !== "")
         .map((it) => ({
           namaBarang: it.namaBarang.trim(),
+          barangId: it.barangId ?? null,
+          simpanKeMaster: it.simpanKeMaster || undefined,
+          jenisBarang: it.jenisBarang || undefined,
           merkSpesifikasi: it.merkSpesifikasi.trim() || undefined,
           satuan: it.satuan.trim() || undefined,
           qty: Number(it.qty),
@@ -7164,6 +7132,9 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
         }));
       if (items.length === 0) throw new Error("Minimal satu item barang");
       if (items.some((it) => !(it.qty > 0))) throw new Error("Qty tiap item harus lebih dari 0");
+      if (items.some((it) => it.simpanKeMaster && !it.jenisBarang)) throw new Error("Pilih jenis barang untuk item yang disimpan ke master");
+      const idsTerpilih = items.map((it) => it.barangId).filter((x): x is number => x != null);
+      if (new Set(idsTerpilih).size !== idsTerpilih.length) throw new Error("Ada barang yang dipilih dua kali — hapus salah satunya, lalu ubah qty-nya.");
       const base = {
         tanggalPengajuan: form.tanggalPengajuan,
         periodeKebutuhan: form.periodeKebutuhan.trim(),
@@ -7452,7 +7423,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
             {detail.status === "DIPERIKSA" && (
               <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ id: detail.id, status: "DITOLAK" })} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">Tolak</button>
             )}
-            <button type="button" onClick={() => { setEditingId(detail.id); setError(""); setForm({ tanggalPengajuan: detail.tanggalPengajuan, periodeKebutuhan: detail.periodeKebutuhan, divisi: detail.divisi, pemohon: detail.pemohon, ppnPersen: String(detail.ppnPersen), keterangan: detail.keterangan ?? "", items: detail.items.map((it) => ({ namaBarang: it.namaBarang, merkSpesifikasi: it.merkSpesifikasi ?? "", satuan: it.satuan ?? "", qty: String(it.qty), hargaSatuan: it.hargaSatuan == null ? "" : String(it.hargaSatuan), keterangan: it.keterangan ?? "" })) }); }} className={`rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
+            <button type="button" onClick={() => { setEditingId(detail.id); setError(""); setForm({ tanggalPengajuan: detail.tanggalPengajuan, periodeKebutuhan: detail.periodeKebutuhan, divisi: detail.divisi, pemohon: detail.pemohon, ppnPersen: String(detail.ppnPersen), keterangan: detail.keterangan ?? "", items: detail.items.map((it) => ({ namaBarang: it.namaBarang, barangId: it.barangId ?? null, simpanKeMaster: false, jenisBarang: "", merkSpesifikasi: it.merkSpesifikasi ?? "", satuan: it.satuan ?? "", qty: String(it.qty), hargaSatuan: it.hargaSatuan == null ? "" : String(it.hargaSatuan), keterangan: it.keterangan ?? "" })) }); }} className={`rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
               Edit Pengajuan
             </button>
             <button type="button" onClick={() => setHapusTarget(detail)} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white">Hapus</button>
@@ -7462,7 +7433,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
         {form && (
           <form onSubmit={submit} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
             <h3 className="font-extrabold text-[var(--text)]">Edit Pengajuan</h3>
-            <FormPengadaanFields form={form} set={set} setItem={setItem} pilihBarangItem={pilihBarangItem} barang={barang} tambahItem={tambahItem} hapusItem={hapusItem} />
+            <FormPengadaanFields form={form} set={set} setItem={setItem} pilihBarangItem={pilihBarangItem} barang={barang} tambahItem={tambahItem} hapusItem={hapusItem} tambahDariPicker={tambahDariPicker} setItemField={setItemField} />
             {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
             <div className="mt-4 flex gap-2">
               <button type="submit" disabled={simpan.isPending} className={`rounded-xl bg-[var(--accent)] px-5 py-2.5 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
@@ -7568,7 +7539,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
         {form && editingId == null && (
           <form onSubmit={submit} className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
             <h3 className="font-extrabold text-[var(--text)]">Buat Pengajuan Baru</h3>
-            <FormPengadaanFields form={form} set={set} setItem={setItem} pilihBarangItem={pilihBarangItem} barang={barang} tambahItem={tambahItem} hapusItem={hapusItem} />
+            <FormPengadaanFields form={form} set={set} setItem={setItem} pilihBarangItem={pilihBarangItem} barang={barang} tambahItem={tambahItem} hapusItem={hapusItem} tambahDariPicker={tambahDariPicker} setItemField={setItemField} />
             {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
             <div className="mt-4 flex gap-2">
               <button type="submit" disabled={simpan.isPending} className={`rounded-xl bg-[var(--accent)] px-5 py-2.5 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
@@ -7684,7 +7655,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
 }
 
 /* Field form pengadaan (dipakai form tambah & edit) — header + item dinamis. */
-function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tambahItem, hapusItem }: {
+function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tambahItem, hapusItem, tambahDariPicker, setItemField }: {
   form: PengadaanFormState;
   set: (k: keyof Omit<PengadaanFormState, "items">) => (v: string) => void;
   setItem: (i: number, k: keyof PengadaanItemForm, v: string) => void;
@@ -7692,7 +7663,17 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
   barang: StokBarang[];
   tambahItem: () => void;
   hapusItem: (i: number) => void;
+  tambahDariPicker: (b: StokBarang) => void;
+  setItemField: (i: number, patch: Partial<PengadaanItemForm>) => void;
 }) {
+  const [cariPicker, setCariPicker] = useState("");
+  const [filterJenisPicker, setFilterJenisPicker] = useState("");
+  const qPicker = cariPicker.trim().toLowerCase();
+  const barangPicker = barang.filter((b) => {
+    if (filterJenisPicker && (b.jenisBarang ?? "") !== filterJenisPicker) return false;
+    if (qPicker && ![b.kodeBarang, b.namaBarang].join(" ").toLowerCase().includes(qPicker)) return false;
+    return true;
+  });
   const subtotal = form.items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.hargaSatuan) || 0), 0);
   const ppn = Math.round((subtotal * (Number(form.ppnPersen) || 0)) / 100);
   return (
@@ -7723,6 +7704,45 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
         </Field>
       </div>
 
+      {/* Picker barang dari katalog stok (Zan, 11 Des 2026): cari + filter
+          jenis, ketuk baris untuk menambahkannya sebagai baris pengadaan. */}
+      <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3">
+        <h4 className="font-extrabold text-[var(--text)]">Pilih Barang dari Katalog Stok</h4>
+        <p className="mt-0.5 text-xs text-[var(--dim)]">Ketuk baris untuk menambahkannya ke daftar di bawah. Barang yang sudah ada di daftar tidak bisa dipilih dua kali.</p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_180px]">
+          <input aria-label="Cari barang katalog" value={cariPicker} onChange={(e) => setCariPicker(e.target.value)} placeholder="Cari nama / kode barang…" className={inputCls} />
+          <select aria-label="Filter jenis barang" value={filterJenisPicker} onChange={(e) => setFilterJenisPicker(e.target.value)} className={inputCls}>
+            <option value="">Semua Jenis</option>
+            {JENIS_BARANG.map((j) => (
+              <option key={j.kode} value={j.kode}>{j.kode} — {j.nama}</option>
+            ))}
+          </select>
+        </div>
+        <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+          {barangPicker.length === 0 ? (
+            <p className="p-3 text-sm text-[var(--dim)]">Tidak ada barang yang cocok.</p>
+          ) : (
+            <ul className="divide-y divide-[var(--border)]">
+              {barangPicker.map((b) => {
+                const sudah = form.items.some((it) => it.barangId === b.id);
+                return (
+                  <li key={b.id}>
+                    <button type="button" disabled={sudah} onClick={() => tambahDariPicker(b)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left disabled:opacity-50">
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-bold text-[var(--text)]">{b.namaBarang}</span>
+                        <span className="block text-xs text-[var(--dim)]">{b.kodeBarang} · {b.satuan ?? "—"} · {b.hargaSatuan == null ? "Harga belum diisi" : rupiah(b.hargaSatuan)}</span>
+                      </span>
+                      <span className="shrink-0 text-xs font-bold text-[var(--accent)]">{sudah ? "Sudah dipilih ✓" : "＋ Tambah"}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        <p className="mt-2 text-sm text-[var(--dim)]">{form.items.filter((it) => it.namaBarang.trim() !== "").length} barang dipilih</p>
+      </div>
+
       <h4 className="mt-5 font-extrabold text-[var(--text)]">Daftar Item</h4>
       <div className="mt-2 space-y-3">
         {form.items.map((it, i) => {
@@ -7731,6 +7751,11 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
             <div key={i} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-extrabold text-[var(--text)]">Item {i + 1}</span>
+                {it.barangId != null ? (
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">Dari master: {barang.find((b) => b.id === it.barangId)?.kodeBarang ?? ""}</span>
+                ) : (
+                  <span className="rounded-full bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-bold text-[var(--dim)]">Manual</span>
+                )}
                 {form.items.length > 1 && (
                   <button type="button" onClick={() => hapusItem(i)} className={`flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300 ${btnOutline}`}>
                     <Trash2 size={13} /> Hapus Item
@@ -7757,6 +7782,24 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
                   <input value={it.keterangan} onChange={(e) => setItem(i, "keterangan", e.target.value)} className={inputCls} />
                 </Field>
               </div>
+              {it.barangId == null && (
+                <label className="mt-2 flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+                  <input type="checkbox" checked={it.simpanKeMaster} onChange={(e) => setItemField(i, { simpanKeMaster: e.target.checked })} className="h-4 w-4 accent-[var(--accent)]" />
+                  Simpan juga ke master stok
+                </label>
+              )}
+              {it.barangId == null && it.simpanKeMaster && (
+                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                  <Field label="Jenis Barang (untuk kode otomatis)">
+                    <select value={it.jenisBarang} onChange={(e) => setItemField(i, { jenisBarang: e.target.value })} className={inputCls}>
+                      <option value="">— Pilih jenis —</option>
+                      {JENIS_BARANG.map((j) => (
+                        <option key={j.kode} value={j.kode}>{j.kode} — {j.nama}</option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+              )}
               <p className="mt-2 text-right text-sm font-bold text-[var(--text)]">Total: {it.hargaSatuan === "" ? "—" : rupiah(totalBaris)}</p>
             </div>
           );
@@ -7764,7 +7807,7 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <button type="button" onClick={tambahItem} className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
-          <Plus size={15} /> Tambah Item
+          <Plus size={15} /> Tambah Barang Manual
         </button>
         <p className="text-sm text-[var(--dim)]">
           Subtotal <strong className="text-[var(--text)]">{rupiah(subtotal)}</strong>
@@ -8123,8 +8166,11 @@ export function App() {
   const nav: Array<{ view: View; label: string; short: string; icon: ReactNode; grup: string; bawah?: boolean }> = [
     /* Grup Stok di ATAS Aset (Zan, 10 Des 2026): urutan array menentukan
        urutan grup di sidebar — Stok paling atas, lalu Aset, Kendaraan,
-       Lainnya. Bottom navigation tetap 5 item (tanpa Stok). */
-    { view: "stok-barang", label: "Stok Gudang", short: "Stok", icon: <Package size={18} />, grup: "Stok" },
+       Lainnya. Bottom navigation 5 item (Zan, 11 Des 2026): Dash, Aset,
+       Kendaraan, Stok, Master — urutan eksplisit di URUTAN_BAWAH. "Tambah"
+       dihapus dari nav bawah karena tombol Tambah Aset sudah ada di dalam
+       menu Aset; "Stok" membuka Stok Gudang. */
+    { view: "stok-barang", label: "Stok Gudang", short: "Stok", icon: <Package size={18} />, grup: "Stok", bawah: true },
     { view: "stok-transaksi", label: "Keluar Masuk Barang", short: "Keluar Masuk", icon: <ArrowLeftRight size={18} />, grup: "Stok" },
     { view: "stok-permintaan", label: "Permintaan Divisi", short: "Permintaan", icon: <ClipboardList size={18} />, grup: "Stok" },
     { view: "stok-summary-bulanan", label: "Summary Bulanan", short: "Summary Bln", icon: <CalendarDays size={18} />, grup: "Stok" },
@@ -8132,12 +8178,17 @@ export function App() {
     { view: "stok-pengadaan", label: "Pengadaan Barang", short: "Pengadaan", icon: <ShoppingCart size={18} />, grup: "Stok" },
     { view: "dashboard", label: "Dashboard Aset", short: "Dash", icon: <LayoutDashboard size={18} />, grup: "Aset", bawah: true },
     { view: "aset", label: "Daftar Aset", short: "Aset", icon: <ClipboardList size={18} />, grup: "Aset", bawah: true },
-    { view: "tambah", label: "Tambah Aset", short: "Tambah", icon: <Plus size={18} />, grup: "Aset", bawah: true },
+    { view: "tambah", label: "Tambah Aset", short: "Tambah", icon: <Plus size={18} />, grup: "Aset" },
     { view: "dashboard-kendaraan", label: "Dashboard Kendaraan", short: "Dash Kend.", icon: <LayoutDashboard size={18} />, grup: "Kendaraan" },
     { view: "kendaraan", label: "Data Kendaraan", short: "Kendaraan", icon: <Car size={18} />, grup: "Kendaraan", bawah: true },
     { view: "monitoring-service", label: "Monitoring Service", short: "Servis", icon: <Wrench size={18} />, grup: "Kendaraan" },
     { view: "master", label: "Data Master", short: "Master", icon: <Database size={18} />, grup: "Lainnya", bawah: true },
   ];
+
+  /* Urutan bottom navigation mobile (Zan, 11 Des 2026): Dash, Aset,
+     Kendaraan, Stok, Master. Dipisah dari urutan array nav (yang mengatur
+     sidebar) supaya Stok tetap paling atas di sidebar tapi ke-4 di nav bawah. */
+  const URUTAN_BAWAH: View[] = ["dashboard", "aset", "kendaraan", "stok-barang", "master"];
 
   function keluar() {
     const token = sesiToken();
@@ -8859,7 +8910,7 @@ export function App() {
           {data.data && view === "kartu-service" && kartuPlat && (
             <KartuServiceView plat={kartuPlat} kendaraan={data.data.kendaraan} servis={data.data.servis} onKembali={() => go("monitoring-service")} notify={setNotice} />
           )}
-          {data.data && view === "master" && <MasterView masters={masters} gudang={data.data?.gudang ?? []} notify={setNotice} />}
+          {data.data && view === "master" && <MasterView masters={masters} gudang={data.data?.gudang ?? []} barang={data.data?.stokBarang ?? []} transaksi={data.data?.stokTransaksi ?? []} notify={setNotice} />}
         </main>
 
         {/* Nav bawah mobile */}
@@ -8870,9 +8921,10 @@ export function App() {
           {/* grid-cols-5: 5 menu × sel sama lebar — jumlah kolom harus
               sama dengan jumlah tombol supaya tetap center (pelajaran
               dari menu Scan QR yang dihapus dulu: grid-cols-5 dengan
-              4 tombol membuat kolom ke-5 kosong dan menu condong kiri). */}
+              4 tombol membuat kolom ke-5 kosong dan menu condong kiri).
+              Susunan: Dash, Aset, Kendaraan, Stok, Master (Zan, 11 Des 2026). */}
           <div className="grid grid-cols-5">
-            {nav.filter((n) => n.bawah).map((n) => (
+            {URUTAN_BAWAH.map((v) => nav.find((x) => x.view === v)!).map((n) => (
               <button
                 key={n.view}
                 onClick={() => go(n.view)}
@@ -8997,3 +9049,4 @@ export function App() {
     </div>
   );
 }
+

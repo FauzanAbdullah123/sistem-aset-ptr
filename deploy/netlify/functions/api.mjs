@@ -94,6 +94,224 @@ async function dbAman(path) {
   }
 }
 
+/* ---------------- Normalisasi Title Case (Zan, 11 Des 2026 07:47 WIB) ----
+   Port JavaScript dari scripts/normalisasi_titlecase.py (sumber kebenaran).
+   Dipakai server saat create/update supaya data dari jalur mana pun tetap
+   Title Case. Kode/plat/nomor model/akronim TIDAK diubah — lihat tabel.
+   Paritas Python <-> JS diuji di scripts/qa-kode-barang.mjs (VECTORS). */
+
+const TITLECASE_AKRONIM = new Set([
+  "ffi", "ufs", "pt", "gt", "hpc", "mt", "kir", "bpkb", "stnk", "km",
+  "lan", "ac", "cpu", "ssd", "ram", "hdmi", "po", "bv", "ss", "gs",
+  "ns", "gmb", "jp", "dss", "pd", "spc", "zrm", "utp", "prs", "wd", "xp",
+  "ptr", "hrga",
+  "hr", "ha", // HR = Human Resources; HA = kode pemohon "(HR)"/"(HA)"
+]);
+
+const TITLECASE_PERTAHANKAN = {
+  "tp-link": "TP-Link",
+  "babr": "BABR",
+  "wpc": "WPC",
+  "pring": "Pring",
+  "cring": "Cring",
+  "kawat": "Kawat",
+  "kas": "Kas",
+  "pala": "Pala",
+  "termostarter": "Termostarter",
+  "pirodo": "Pirodo",
+  "kleman": "Kleman",
+  "dekrup": "Dekrup",
+  "howel": "Howel",
+  "aacbh": "AACBH",
+  "lrldsx": "LRLDSX",
+  "aa": "AA",
+  "aaa": "AAA",
+  "wifi": "WiFi",
+};
+
+const TITLECASE_PERTAHANKAN_KECIL = new Set(["i3", "i5", "i7", "i9"]);
+const TITLECASE_KECIL = new Set(["x"]);
+
+const TITLECASE_PERBAIKAN_TOKEN = {
+  "bolben": "Bolpen",
+  "bussines": "Business",
+  "nominall": "Nominal",
+  "pengirman": "Pengiriman",
+  "routher": "Router",
+  "custome": "Custom",
+  "troley": "Trolley",
+  "scnd": "Second",
+  "da;am": "Dalam",
+  "kamoas": "Kampas",
+  "tutp": "Tutup",
+  "alumunium": "Aluminium",
+  "governoor": "Governor",
+  "rilley": "Relay",
+  "hydrolik": "Hidrolik",
+  "lobang": "Lubang",
+  "mesinbelakang": "Mesin Belakang",
+  "pc": "Pcs",
+  "wi_fi6": "Wi-Fi 6",
+  "shockbraker": "Shock Braker",
+  "bracker": "Braker",
+  "braker": "Braker",
+  "grandmax": "Grand Max",
+  "60hz": "60Hz",
+  "4k": "4K",
+  "1000ml": "1000 ml",
+  "24volt": "24 Volt",
+  "24volt ": "24 Volt",
+  "uk": "Uk.",
+  "kobe": "Kobe",
+};
+
+const TITLECASE_PERBAIKAN_FRASA = [
+  ["sneil hecter", "Snelhecter"],
+  ["tie road", "Tie Rod"],
+  ["ganti oli mesin", "Ganti Oli Mesin"],
+];
+
+const PLY_RE = /^(\d+)\s*ply$/i;
+const WATT_RE = /^(\d+)watt$/i;
+const VOLT_RE = /^(\d+)volt$/i;
+
+function judulInti(tok) {
+  const rendah = tok.toLowerCase();
+  if (TITLECASE_AKRONIM.has(rendah)) return rendah.toUpperCase();
+  if (Object.prototype.hasOwnProperty.call(TITLECASE_PERTAHANKAN, rendah)) {
+    return TITLECASE_PERTAHANKAN[rendah];
+  }
+  if (TITLECASE_PERTAHANKAN_KECIL.has(rendah)) return rendah;
+  if (TITLECASE_KECIL.has(rendah)) return rendah;
+  if (Object.prototype.hasOwnProperty.call(TITLECASE_PERBAIKAN_TOKEN, rendah)) {
+    return TITLECASE_PERBAIKAN_TOKEN[rendah];
+  }
+  let m = PLY_RE.exec(tok);
+  if (m) return `${m[1]} Ply`;
+  m = WATT_RE.exec(tok);
+  if (m) return `${m[1]} Watt`;
+  m = VOLT_RE.exec(tok);
+  if (m) return `${m[1]} Volt`;
+  if (tok.includes("-")) {
+    return tok.split("-").map((p) => {
+      if (/^[A-Z]+$/.test(p) && p.length <= 3) return p;
+      return p ? judulInti(p) : p;
+    }).join("-");
+  }
+  if (tok.includes(".") && !/^\d/.test(tok)) {
+    const bagian = tok.split(".").filter((p) => p !== "");
+    const hasil = bagian.map((p) => judulInti(p).replace(/\.+$/, "")).join(". ");
+    return hasil + (tok.endsWith(".") ? "." : "");
+  }
+  if (/\d/.test(tok)) {
+    // Token berisi angka (model/kode/nomor): biarkan apa adanya, kecuali
+    // satu huruf awal + angka ("l300" -> "L300", "t490" -> "T490").
+    m = /^([a-z])(\d.*)$/.exec(tok);
+    if (m && tok === tok.toLowerCase()) return m[1].toUpperCase() + m[2];
+    return tok;
+  }
+  if (tok.length === 1) return tok.toUpperCase();
+  return tok[0].toUpperCase() + tok.slice(1).toLowerCase();
+}
+
+function judulToken(tok) {
+  let awal = "";
+  let akhir = "";
+  while (tok && "([{\"'".includes(tok[0])) {
+    awal += tok[0];
+    tok = tok.slice(1);
+  }
+  while (tok && ")]}'\"".includes(tok[tok.length - 1])) {
+    akhir = tok[tok.length - 1] + akhir;
+    tok = tok.slice(0, -1);
+  }
+  if (!tok) return awal + akhir;
+  return awal + judulInti(tok) + akhir;
+}
+
+function judulBagian(bagian) {
+  return bagian.split(" ").filter((k) => k !== "").map(judulToken).join(" ");
+}
+
+/* Normalisasi satu nilai teks ke Title Case. null/undefined/"" dikembalikan
+   apa adanya. */
+function titleCaseID(nilai) {
+  if (nilai == null) return nilai;
+  let s = String(nilai).trim();
+  if (!s) return s;
+  // Perbaikan frasa dulu (tanpa peduli huruf, kemunculan pertama saja).
+  let rendah = s.toLowerCase();
+  for (const [lama, baru] of TITLECASE_PERBAIKAN_FRASA) {
+    const i = rendah.indexOf(lama);
+    if (i !== -1) {
+      s = s.slice(0, i) + baru + s.slice(i + lama.length);
+      rendah = s.toLowerCase();
+    }
+  }
+  // Rapikan spasi di sekitar koma dan garis miring.
+  s = s.replace(/\s*,\s*/g, ", ");
+  s = s.replace(/\s*\/\s*/g, "/");
+  s = s.replace(/\s+/g, " ").trim();
+  // Tiap segmen '/' diproses terpisah, lalu digabung tanpa spasi.
+  return s.split("/").map(judulBagian).join("/");
+}
+
+/* ---------------- Jenis barang stok + kode otomatis (Zan, 11 Des 2026) ----
+   ATK Alat Tulis Kantor, AKB Alat Kebersihan, OBT Obat & P3K,
+   ELK Elektronik & Komputer, KMN Kemasan & Plastik, AUL Alat Umum & Lainnya.
+   Kode = PREFIX + nomor urut 3 digit per jenis (ATK-001, AKB-001, ...).
+   Jenis + kode DIKUNCI setelah barang dibuat (data sudah punya transaksi)
+   — admin yang salah kategorikan bisa hapus lalu tambah ulang bila belum
+   ada transaksi. */
+
+const JENIS_BARANG = {
+  ATK: "Alat Tulis Kantor",
+  AKB: "Alat Kebersihan",
+  OBT: "Obat & P3K",
+  ELK: "Elektronik & Komputer",
+  KMN: "Kemasan & Plastik",
+  AUL: "Alat Umum & Lainnya",
+};
+
+/* Kode berikutnya untuk satu jenis: prefix + (suffix numerik terbesar + 1). */
+async function kodeBarangBerikutnya(prefix) {
+  const rows = await db(`stok_barang?kode_barang=like.${prefix}-*&select=kode_barang`);
+  let maks = 0;
+  for (const r of rows || []) {
+    const m = /^[A-Z]+-(\d+)$/.exec(r.kode_barang || "");
+    if (m) maks = Math.max(maks, Number(m[1]));
+  }
+  return `${prefix}-${String(maks + 1).padStart(3, "0")}`;
+}
+
+/* Item pengadaan manual yang dicentang "Simpan ke master stok": cari master
+   berdasarkan nama (case-insensitive); bila ada pakai id-nya, bila belum
+   ada buat master baru dengan kode otomatis dari jenisnya. */
+async function masterIdUntukItem(it) {
+  const nama = titleCaseID(it.namaBarang);
+  const ada = await db(`stok_barang?nama_barang=ilike.${q(nama)}&select=id&limit=1`);
+  if (ada && ada.length > 0) return ada[0].id;
+  if (!it.jenisBarang) {
+    throw new UserError("Jenis barang wajib dipilih untuk menyimpan ke master stok");
+  }
+  const kode = await kodeBarangBerikutnya(it.jenisBarang);
+  const inserted = await db("stok_barang", {
+    method: "POST",
+    body: {
+      kode_barang: kode,
+      jenis_barang: it.jenisBarang,
+      nama_barang: nama,
+      satuan: it.satuan ? titleCaseID(it.satuan) : null,
+      harga_satuan: it.hargaSatuan ?? null,
+      stok_awal: 0,
+      stok_minimum: 1,
+      keterangan: "Dari pengadaan",
+    },
+    headers: { prefer: "return=representation" },
+  });
+  return inserted?.[0]?.id ?? null;
+}
+
 /* ---------------- Kripto: password & sesi ---------------- */
 
 const toHex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -315,7 +533,11 @@ const stokGudangFields = {
   keterangan: z.string().trim().max(500).optional(),
 };
 const stokBarangFields = {
-  kodeBarang: z.string().trim().min(1, "Kode barang wajib diisi").max(20),
+  /* Kode di-generate server dari jenis (Zan, 11 Des 2026); client tidak
+     boleh menentukan kode. Field ini opsional supaya update lama yang
+     masih mengirim kode tidak ditolak — nilainya diabaikan server. */
+  kodeBarang: z.string().trim().max(20).optional(),
+  jenisBarang: z.enum(["ATK", "AKB", "OBT", "ELK", "KMN", "AUL"]),
   namaBarang: z.string().trim().min(1, "Nama barang wajib diisi").max(200),
   satuan: z.string().trim().max(20).optional(),
   hargaSatuan: z.number().int().min(0).max(999999999999).nullable().optional(),
@@ -354,6 +576,9 @@ const permintaanFields = {
 };
 const pengadaanItemFields = z.object({
   namaBarang: z.string().trim().min(1, "Nama barang wajib diisi").max(200),
+  barangId: z.number().int().positive().nullable().optional(),
+  simpanKeMaster: z.boolean().optional(),
+  jenisBarang: z.enum(["ATK", "AKB", "OBT", "ELK", "KMN", "AUL"]).optional(),
   merkSpesifikasi: z.string().trim().max(200).optional(),
   satuan: z.string().trim().max(20).optional(),
   qty: z.number().min(0.0001).max(999999999),
@@ -443,6 +668,10 @@ const schemas = {
     token: tokenField,
     id: z.number().int().positive(),
     ...stokBarangFields,
+    /* Jenis + kode dikunci setelah dibuat — bila client mengirimnya,
+       skema menerima tapi aksi mengabaikannya (lihat updateStokBarang). */
+    jenisBarang: z.enum(["ATK", "AKB", "OBT", "ELK", "KMN", "AUL"]).optional(),
+    kodeBarang: z.string().trim().max(20).optional(),
   }),
   deleteStokBarang: z.object({ token: tokenField, id: z.number().int().positive() }),
   createStokTransaksi: z.object({ token: tokenField, ...stokTransaksiFields }),
@@ -799,10 +1028,10 @@ function kendaraanRow(args) {
   return {
     pic: args.pic || null,
     nomor_polisi: args.nomorPolisi,
-    merk: args.merk,
-    jenis_kendaraan: args.jenisKendaraan,
-    kategori: args.kategori || null,
-    divisi: args.divisi || null,
+    merk: titleCaseID(args.merk),
+    jenis_kendaraan: titleCaseID(args.jenisKendaraan),
+    kategori: args.kategori ? titleCaseID(args.kategori) : null,
+    divisi: args.divisi ? titleCaseID(args.divisi) : null,
     tahun: args.tahun ?? null,
     no_rangka: args.noRangka || null,
     no_mesin: args.noMesin || null,
@@ -811,10 +1040,10 @@ function kendaraanRow(args) {
     tgl_pajak: args.tglPajak || null,
     no_kir: args.noKir || null,
     tgl_kir: args.tglKir || null,
-    kondisi: args.kondisi,
+    kondisi: titleCaseID(args.kondisi),
     tanggal_beli: args.tanggalBeli || null,
     harga: args.harga ?? null,
-    catatan: args.catatan || null,
+    catatan: args.catatan ? titleCaseID(args.catatan) : null,
   };
 }
 
@@ -844,18 +1073,18 @@ function servisRow(args) {
   return {
     kendaraan_id: args.kendaraanId ?? null,
     nomor_polisi: args.nomorPolisi,
-    divisi: args.divisi || null,
+    divisi: args.divisi ? titleCaseID(args.divisi) : null,
     tanggal: args.tanggal || null,
     km_awal: args.kmAwal ?? null,
     km_akhir: args.kmAkhir ?? null,
-    jenis_service: args.jenisService || null,
-    item: args.item || null,
+    jenis_service: args.jenisService ? titleCaseID(args.jenisService) : null,
+    item: args.item ? titleCaseID(args.item) : null,
     qty: args.qty ?? null,
-    satuan: args.satuan || null,
+    satuan: args.satuan ? titleCaseID(args.satuan) : null,
     harga_satuan: args.hargaSatuan ?? null,
     total: args.total ?? null,
-    pic: args.pic || null,
-    remark: args.remark || null,
+    pic: args.pic ? titleCaseID(args.pic) : null,
+    remark: args.remark ? titleCaseID(args.remark) : null,
   };
 }
 
@@ -886,6 +1115,7 @@ function mapStokBarang(r) {
   return {
     id: r.id,
     kodeBarang: r.kode_barang,
+    jenisBarang: r.jenis_barang ?? null,
     namaBarang: r.nama_barang,
     satuan: r.satuan,
     hargaSatuan: r.harga_satuan == null ? null : Number(r.harga_satuan),
@@ -898,8 +1128,9 @@ function mapStokBarang(r) {
 function stokBarangRow(args) {
   return {
     kode_barang: args.kodeBarang,
-    nama_barang: args.namaBarang,
-    satuan: args.satuan || null,
+    jenis_barang: args.jenisBarang || null,
+    nama_barang: titleCaseID(args.namaBarang),
+    satuan: args.satuan ? titleCaseID(args.satuan) : null,
     harga_satuan: args.hargaSatuan ?? null,
     stok_awal: args.stokAwal ?? 0,
     stok_minimum: args.stokMinimum ?? 0,
@@ -941,8 +1172,8 @@ function stokTransaksiRow(args) {
     total: args.total ?? null,
     supplier: args.supplier || null,
     gudang_id: args.gudangId ?? null,
-    divisi: args.divisi || null,
-    dicatat_oleh: args.dicatatOleh || null,
+    divisi: args.divisi ? titleCaseID(args.divisi) : null,
+    dicatat_oleh: args.dicatatOleh ? titleCaseID(args.dicatatOleh) : null,
     keterangan: args.keterangan || null,
   };
 }
@@ -967,8 +1198,8 @@ function mapPermintaan(r) {
 function permintaanRow(args) {
   return {
     tanggal: args.tanggal,
-    divisi: args.divisi,
-    pemohon: args.pemohon || null,
+    divisi: titleCaseID(args.divisi),
+    pemohon: args.pemohon ? titleCaseID(args.pemohon) : null,
     barang_id: args.barangId ?? null,
     nama_barang: args.namaBarang,
     spesifikasi: args.spesifikasi || null,
@@ -983,6 +1214,7 @@ function permintaanRow(args) {
 async function mapPengadaan(r, items) {
   const daftar = (items || []).map((it) => ({
     id: it.id,
+    barangId: it.barang_id ?? null,
     namaBarang: it.nama_barang,
     merkSpesifikasi: it.merk_spesifikasi,
     satuan: it.satuan,
@@ -1015,8 +1247,8 @@ function pengadaanRow(args) {
   return {
     tanggal_pengajuan: args.tanggalPengajuan,
     periode_kebutuhan: args.periodeKebutuhan,
-    divisi: args.divisi,
-    pemohon: args.pemohon,
+    divisi: titleCaseID(args.divisi),
+    pemohon: titleCaseID(args.pemohon),
     ppn_persen: args.ppnPersen ?? 0,
     status: args.status || "DIAJUKAN",
     keterangan: args.keterangan || null,
@@ -1026,9 +1258,10 @@ function pengadaanRow(args) {
 function pengadaanItemRow(pengadaanId, it) {
   return {
     pengadaan_id: pengadaanId,
-    nama_barang: it.namaBarang,
+    barang_id: it.barangId ?? null,
+    nama_barang: titleCaseID(it.namaBarang),
     merk_spesifikasi: it.merkSpesifikasi || null,
-    satuan: it.satuan || null,
+    satuan: it.satuan ? titleCaseID(it.satuan) : null,
     qty: it.qty,
     harga_satuan: it.hargaSatuan ?? null,
     keterangan: it.keterangan || null,
@@ -1071,19 +1304,19 @@ async function sinkronKeluarPermintaan(p) {
 function assetRow(args, extra = {}) {
   return {
     grup: GRUP_TETAP,
-    jenis: args.jenis,
-    nama: args.nama,
-    spesifikasi: args.spesifikasi || null,
-    divisi: args.divisi,
-    lokasi: args.lokasi || null,
-    ruangan: args.ruangan || null,
-    pengguna: args.pengguna || null,
+    jenis: titleCaseID(args.jenis),
+    nama: titleCaseID(args.nama),
+    spesifikasi: args.spesifikasi ? titleCaseID(args.spesifikasi) : null,
+    divisi: titleCaseID(args.divisi),
+    lokasi: args.lokasi ? titleCaseID(args.lokasi) : null,
+    ruangan: args.ruangan ? titleCaseID(args.ruangan) : null,
+    pengguna: args.pengguna ? titleCaseID(args.pengguna) : null,
     harga_beli: args.hargaBeli,
     harga_pasar: args.hargaPasar ?? null,
     tanggal_masuk: args.tanggalMasuk,
     /* Kosong = ikut tahun tanggal masuk (semantik demo artifact). */
     tahun_perolehan: args.tahunPerolehan ?? Number(args.tanggalMasuk.slice(0, 4)),
-    keterangan: args.keterangan,
+    keterangan: titleCaseID(args.keterangan),
     status: args.status,
     catatan: args.catatan || null,
     ...extra,
@@ -1112,15 +1345,11 @@ async function ambilPengadaan(id) {
 
 const actions = {
   async register(ctx, args) {
+    /* Registrasi ditutup (Zan, 11 Des 2026 07:54 WIB): endpoint menolak
+       dengan 403 bila env ALLOW_REGISTRATION=false (diubah parent di
+       Vercel + redeploy). Akun yang sudah ada tetap bisa login. */
     if (!ALLOW_REGISTRATION) {
-      return {
-        result: {
-          ok: false,
-          nama: "",
-          pesan: "Pendaftaran akun ditutup. Hubungi admin GA untuk dibuatkan akun.",
-          token: "",
-        },
-      };
+      throw new UserError("Pendaftaran akun ditutup. Hubungi admin GA untuk dibuatkan akun.", 403);
     }
     await cekRateLimit(args.email, ctx.ipHash);
     const existing = await db(`users?email=eq.${q(args.email)}&select=id&limit=1`);
@@ -1229,12 +1458,12 @@ const actions = {
           totalHargaBeli: list.reduce((s, r) => s + Number(r.harga_beli), 0),
           totalHargaPasar: list.reduce((s, r) => s + Number(r.harga_pasar ?? 0), 0),
           jumlahDivisi: new Set(list.map((r) => r.divisi)).size,
-          kondisiBaik: list.filter((r) => r.keterangan === "BAIK").length,
-          kondisiRusak: list.filter((r) => r.keterangan.includes("RUSAK")).length,
+          kondisiBaik: list.filter((r) => (r.keterangan || "").toUpperCase() === "BAIK").length,
+          kondisiRusak: list.filter((r) => (r.keterangan || "").toUpperCase().includes("RUSAK")).length,
           berfoto: list.filter((r) => r.foto_key).length,
           terjual: list.filter((r) => r.status === "TERJUAL").length,
           totalHargaJual: list.reduce((s, r) => s + Number(r.harga_jual ?? 0), 0),
-          rusakSiapJual: list.filter((r) => r.keterangan.includes("RUSAK") && r.status !== "TERJUAL").length,
+          rusakSiapJual: list.filter((r) => (r.keterangan || "").toUpperCase().includes("RUSAK") && r.status !== "TERJUAL").length,
           jumlahKendaraan: (kendaraanRows || []).length,
         },
       },
@@ -1287,7 +1516,7 @@ const actions = {
     const aset = await ambilAset(args.id);
     if (!aset) throw new UserError("Aset tidak ditemukan", 404);
     if (aset.status === "TERJUAL") throw new UserError("Aset ini sudah terjual");
-    if (!aset.keterangan.includes("RUSAK")) {
+    if (!(aset.keterangan || "").toUpperCase().includes("RUSAK")) {
       throw new UserError("Hanya aset berkondisi rusak yang bisa dijual");
     }
     await db(`assets?id=eq.${args.id}`, {
@@ -1497,25 +1726,34 @@ const actions = {
 
   async createStokBarang(ctx, args) {
     await requireSession(ctx.event);
-    const dup = await db(`stok_barang?kode_barang=eq.${q(args.kodeBarang)}&select=id&limit=1`);
-    if (dup && dup.length > 0) throw new UserError(`Kode barang ${args.kodeBarang} sudah terdaftar`);
+    /* Kode di-generate server dari jenis yang dipilih (Zan, 11 Des 2026);
+       kode kiriman client (bila ada) diabaikan. */
+    const kode = await kodeBarangBerikutnya(args.jenisBarang);
+    const dupNama = await db(`stok_barang?nama_barang=ilike.${q(args.namaBarang)}&select=id&limit=1`);
+    if (dupNama && dupNama.length > 0) {
+      throw new UserError(`Nama barang ${args.namaBarang} sudah terdaftar`);
+    }
     const inserted = await db("stok_barang", {
       method: "POST",
-      body: stokBarangRow(args),
+      body: { ...stokBarangRow(args), kode_barang: kode },
       headers: { prefer: "return=representation" },
     });
-    return { result: { id: inserted?.[0]?.id ?? 0 } };
+    return { result: { id: inserted?.[0]?.id ?? 0, kodeBarang: kode } };
   },
 
   async updateStokBarang(ctx, args) {
     await requireSession(ctx.event);
-    const dup = await db(`stok_barang?kode_barang=eq.${q(args.kodeBarang)}&select=id`);
-    if ((dup || []).some((d) => d.id !== args.id)) {
-      throw new UserError(`Kode barang ${args.kodeBarang} sudah terdaftar`);
+    /* Jenis + kode DIKUNCI setelah dibuat (Zan, 11 Des 2026): edit hanya
+       boleh mengubah nama/satuan/harga/stok/keterangan. Kode/jenis kiriman
+       client diabaikan. Duplikat nama (case-insensitive) tetap ditolak. */
+    const dupNama = await db(`stok_barang?nama_barang=ilike.${q(args.namaBarang)}&select=id`);
+    if ((dupNama || []).some((d) => d.id !== args.id)) {
+      throw new UserError(`Nama barang ${args.namaBarang} sudah terdaftar`);
     }
+    const { kode_barang: _kodeAbaikan, jenis_barang: _jenisAbaikan, ...patch } = stokBarangRow(args);
     await db(`stok_barang?id=eq.${args.id}`, {
       method: "PATCH",
-      body: stokBarangRow(args),
+      body: patch,
       headers: { prefer: "return=minimal" },
     });
     return { result: { ok: true } };
@@ -1592,9 +1830,17 @@ const actions = {
     });
     const id = inserted?.[0]?.id ?? 0;
     if (id && args.items.length > 0) {
+      /* Item manual yang dicentang "Simpan ke master" dibuatkan/ditautkan
+         master dulu (kode otomatis dari jenisnya); item dari picker sudah
+         membawa barangId. */
+      const items = [];
+      for (const it of args.items) {
+        const barangId = it.simpanKeMaster ? await masterIdUntukItem(it) : (it.barangId ?? null);
+        items.push({ ...it, barangId });
+      }
       await db("pengadaan_item", {
         method: "POST",
-        body: args.items.map((it) => pengadaanItemRow(id, it)),
+        body: items.map((it) => pengadaanItemRow(id, it)),
       });
     }
     return { result: { id } };
@@ -1617,9 +1863,14 @@ const actions = {
     });
     await db(`pengadaan_item?pengadaan_id=eq.${args.id}`, { method: "DELETE" });
     if (args.items.length > 0) {
+      const items = [];
+      for (const it of args.items) {
+        const barangId = it.simpanKeMaster ? await masterIdUntukItem(it) : (it.barangId ?? null);
+        items.push({ ...it, barangId });
+      }
       await db("pengadaan_item", {
         method: "POST",
-        body: args.items.map((it) => pengadaanItemRow(args.id, it)),
+        body: items.map((it) => pengadaanItemRow(args.id, it)),
       });
     }
     return { result: { ok: true } };

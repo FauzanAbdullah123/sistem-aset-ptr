@@ -1,19 +1,36 @@
 #!/usr/bin/env python3
-"""QA lokal migrasi + seed Stok di PostgreSQL sementara (pgserver).
+"""QA lokal migrasi + seed Sistem Manajemen GA di PostgreSQL sementara (pgserver).
 
-Menjalankan supabase/migrations/202612100003_stok.sql lalu
-supabase/seed-stok.sql, kemudian memverifikasi:
+Jalur yang diuji (Zan, 11 Des 2026):
+- FASE A (jalur live): migrasi 0001+0002 + seed FFI/kendaraan/servis, lalu
+  0003 + SEED STOK LAMA (dari git HEAD) + 0004 + 0005 + 0006.
+  -> membuktikan migrasi 0005/0006 mengubah data lama dengan benar.
+- FASE B (jalur fresh): seed-stok.sql baru -> hasil harus KONVERGEN
+  dengan fase A (kode/jenis/nama sama, total sama).
+- FASE C (idempotensi): 0005 + 0006 + seed baru sekali lagi -> sama lagi.
+
+Memverifikasi:
 - jumlah baris per tabel vs target Excel,
 - total Disetujui November 2026 = Rp21.105.885 (per divisi & per minggu),
 - total pembelian MASUK = Rp21.658.796,
 - sisa terhitung (awal + MASUK - KELUAR) vs Sisa Stok Excel,
 - status terhitung (sisa < stok_minimum) vs Status Excel,
-- idempotensi: jalankan migrasi + seed sekali lagi, hitung ulang.
+- 181 barang: semua punya jenis, kode unik, urut 001..N per prefix tanpa
+  lompat, prefix cocok dengan jenis, nama unik case-insensitive,
+- pengadaan_item.barang_id: jumlah tertaut (fase A: 0, fase B/C: 3),
+- permintaan/transaksi dengan barang_id NULL: dilaporkan jumlahnya +
+  berapa yang namanya cocok dengan master (TIDAK ditebak tautannya),
+- konvergensi Title Case: title_case(nilai) == nilai untuk semua field
+  yang dicakup (sisa harus 0 di luar pengecualian).
 
 Pakai: python3 scripts/qa-stok-local.py
 """
+import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from normalisasi_titlecase import title_case  # noqa: E402
 
 import pgserver
 import psycopg
@@ -28,12 +45,38 @@ TARGETS = {
     "permintaan": 334,
     "pengadaan": 2,
     "pengadaan_item": 29,
+    "assets": 283,
+    "kendaraan": 59,  # 59 pengiriman; 3 FFI tumpang tindih platnya
+    "servis": 166,
 }
 TOTAL_DSETUJUI = 21105885
 TOTAL_MASUK = 21658796
-PER_DIVISI = {"UFS": 3694893, "KINO GT": 4489591, "KINO MT": 3792310,
+# Divisi permintaan setelah migrasi Title Case 0006.
+PER_DIVISI = {"UFS": 3694893, "Kino GT": 4489591, "Kino MT": 3792310,
               "FFI": 3346266, "Head Office": 1360828, "Unilever": 4421997}
 PER_MINGGU = {45: 3999826, 46: 4858196, 47: 5362873, 48: 6884990}
+JENIS_HARAP = {"ATK": 114, "AKB": 23, "OBT": 13, "ELK": 10, "KMN": 11, "AUL": 10}
+
+# Field yang dicakup normalisasi Title Case (tabel, kolom). Snapshot
+# riwayat (nama_barang di permintaan/transaksi/pengadaan_item), kode,
+# plat, nomor rangka/mesin/BPKB/KIR, status alur, dan catatan aset
+# SENGAJA tidak masuk daftar ini.
+FIELD_TITLE_CASE = [
+    ("master_items", "name"),
+    ("assets", "jenis"), ("assets", "nama"), ("assets", "spesifikasi"),
+    ("assets", "divisi"), ("assets", "lokasi"), ("assets", "ruangan"),
+    ("assets", "pengguna"), ("assets", "keterangan"),
+    ("kendaraan", "merk"), ("kendaraan", "jenis_kendaraan"),
+    ("kendaraan", "kategori"), ("kendaraan", "divisi"),
+    ("kendaraan", "kondisi"), ("kendaraan", "catatan"),
+    ("servis_kendaraan", "divisi"), ("servis_kendaraan", "jenis_service"),
+    ("servis_kendaraan", "item"), ("servis_kendaraan", "satuan"),
+    ("servis_kendaraan", "pic"), ("servis_kendaraan", "remark"),
+    ("stok_barang", "nama_barang"), ("stok_barang", "satuan"),
+    ("permintaan_barang", "divisi"), ("permintaan_barang", "pemohon"),
+    ("stok_transaksi", "divisi"), ("stok_transaksi", "dicatat_oleh"),
+    ("pengadaan", "divisi"), ("pengadaan", "pemohon"),
+]
 
 
 def jalankan(cur, path):
@@ -41,7 +84,11 @@ def jalankan(cur, path):
     cur.execute(sql)
 
 
-def verifikasi(cur):
+def jalankan_teks(cur, sql):
+    cur.execute(sql)
+
+
+def verifikasi(cur, fase, harap_tertaut_pengadaan):
     gagal = []
     ok = []
 
@@ -52,6 +99,12 @@ def verifikasi(cur):
     cek("stok_gudang", cur.fetchone()[0], TARGETS["stok_gudang"])
     cur.execute("select count(*) from public.stok_barang")
     cek("stok_barang", cur.fetchone()[0], TARGETS["stok_barang"])
+    cur.execute("select count(*) from public.assets")
+    cek("assets", cur.fetchone()[0], TARGETS["assets"])
+    cur.execute("select count(*) from public.kendaraan")
+    cek("kendaraan", cur.fetchone()[0], TARGETS["kendaraan"])
+    cur.execute("select count(*) from public.servis_kendaraan")
+    cek("servis_kendaraan", cur.fetchone()[0], TARGETS["servis"])
     cur.execute("select count(*) from public.stok_transaksi where jenis='MASUK'")
     cek("transaksi MASUK", cur.fetchone()[0], TARGETS["masuk"])
     cur.execute("select count(*) from public.stok_transaksi where jenis='KELUAR'")
@@ -78,9 +131,56 @@ def verifikasi(cur):
     for mg, total in cur.fetchall():
         cek(f"Disetujui Minggu {mg} (Rp)", int(total), PER_MINGGU[mg])
 
-    # Sisa terhitung vs Sisa Stok Excel (disimpan di seed? tidak — bandingkan
-    # dengan file Excel langsung via data yang sudah dibaca generator: kita
-    # hitung ulang dari S1 di sini dengan openpyxl).
+    # --- Jenis + kode barang ---
+    cur.execute("select count(*) from public.stok_barang where jenis_barang is null")
+    cek("barang tanpa jenis", cur.fetchone()[0], 0)
+    cur.execute("select jenis_barang, count(*) from public.stok_barang group by jenis_barang order by jenis_barang")
+    for jenis, jml in cur.fetchall():
+        cek(f"barang jenis {jenis}", jml, JENIS_HARAP[jenis])
+    cur.execute("select count(*) from (select kode_barang from public.stok_barang group by kode_barang having count(*)>1) d")
+    cek("kode duplikat", cur.fetchone()[0], 0)
+    cur.execute("select count(*) from (select lower(btrim(nama_barang)) from public.stok_barang group by 1 having count(*)>1) d")
+    cek("nama duplikat (case-insensitive)", cur.fetchone()[0], 0)
+    cur.execute("select count(*) from public.stok_barang where split_part(kode_barang,'-',1) <> jenis_barang")
+    cek("kode prefix != jenis", cur.fetchone()[0], 0)
+    # Urutan 001..N tanpa lompat per prefix.
+    cur.execute("select jenis_barang, array_agg(cast(split_part(kode_barang,'-',2) as int)) from public.stok_barang group by jenis_barang")
+    for jenis, nomors in cur.fetchall():
+        harap = list(range(1, len(nomors) + 1))
+        cek(f"kode {jenis} urut 001..{len(nomors):03d}", sorted(nomors), harap)
+
+    # --- pengadaan_item.barang_id ---
+    cur.execute("select count(*) from information_schema.columns where table_schema='public' and table_name='pengadaan_item' and column_name='barang_id'")
+    cek("kolom pengadaan_item.barang_id ada", cur.fetchone()[0], 1)
+    cur.execute("select count(*) from public.pengadaan_item where barang_id is not null")
+    cek("pengadaan_item tertaut ke master", cur.fetchone()[0], harap_tertaut_pengadaan)
+    cur.execute("select count(*) from public.pengadaan_item p left join public.stok_barang b on b.id=p.barang_id where p.barang_id is not null and b.id is null")
+    cek("pengadaan_item barang_id yatim", cur.fetchone()[0], 0)
+
+    # --- barang_id NULL di permintaan/transaksi: laporkan saja ---
+    cur.execute("select count(*) from public.permintaan_barang where barang_id is null")
+    n_perm_null = cur.fetchone()[0]
+    cur.execute("select count(*) from public.permintaan_barang p where p.barang_id is null and exists (select 1 from public.stok_barang b where lower(btrim(b.nama_barang))=lower(btrim(p.nama_barang)))")
+    n_perm_cocok = cur.fetchone()[0]
+    cur.execute("select count(*) from public.stok_transaksi where barang_id is null")
+    n_trx_null = cur.fetchone()[0]
+    cur.execute("select count(*) from public.stok_transaksi t where t.barang_id is null and exists (select 1 from public.stok_barang b where lower(btrim(b.nama_barang))=lower(btrim(t.nama_barang)))")
+    n_trx_cocok = cur.fetchone()[0]
+    print(f"\n[{fase}] permintaan barang_id NULL: {n_perm_null} (nama cocok master: {n_perm_cocok})")
+    print(f"[{fase}] transaksi barang_id NULL: {n_trx_null} (nama cocok master: {n_trx_cocok})")
+
+    # --- Konvergensi Title Case ---
+    sisa = []
+    for tabel, kolom in FIELD_TITLE_CASE:
+        cur.execute(f"select distinct {kolom} from public.{tabel} where {kolom} is not null")
+        for (nilai,) in cur.fetchall():
+            if title_case(nilai) != nilai:
+                sisa.append((tabel, kolom, nilai, title_case(nilai)))
+    cek("nilai belum Title Case (di luar pengecualian)", len(sisa), 0)
+    for t, k, lama, baru in sisa[:20]:
+        print(f"   SISA {t}.{k}: {lama!r} -> {baru!r}")
+
+    # Sisa terhitung vs Sisa Stok Excel.
     import openpyxl
     xlsx = Path.home() / "workspace" / "user" / "files" / "Sistem_ATK_2026_Bulanan_Mingguan_6_Divisi_2__AutoRecovered.xlsx"
     wb = openpyxl.load_workbook(xlsx, data_only=True)
@@ -110,14 +210,14 @@ def verifikasi(cur):
         status_hitung = "Perlu Restock" if sisa < minimum else "Aman"
         if kunci in excel_status and status_hitung != excel_status[kunci]:
             beda_status.append((kunci, excel_status[kunci], status_hitung, int(sisa), int(minimum)))
-    print(f"\nSisa terhitung != Sisa Excel: {len(beda_sisa)} item")
+    print(f"\n[{fase}] Sisa terhitung != Sisa Excel: {len(beda_sisa)} item")
     for b in beda_sisa:
         print(f"   {b[0]}: Excel {b[1]} vs hitung {b[2]}")
-    print(f"Status terhitung != Status Excel: {len(beda_status)} item")
+    print(f"[{fase}] Status terhitung != Status Excel: {len(beda_status)} item")
     for b in beda_status:
         print(f"   {b[0]}: Excel {b[1]} vs hitung {b[2]} (sisa {b[3]}, min {b[4]})")
 
-    print("\n--- HASIL ---")
+    print(f"\n--- HASIL {fase} ---")
     for s in ok:
         print(f"  OK   {s}")
     for s in gagal:
@@ -126,29 +226,57 @@ def verifikasi(cur):
 
 
 def main():
+    # Direktori data dari run sebelumnya (termasuk yang crash) harus dibuang:
+    # migrasi 0002 me-rename kolom username -> email, sehingga run ulang
+    # 0001 di atas data lama gagal ("column username does not exist").
+    import shutil
+    shutil.rmtree("/tmp/pg-qa-stok", ignore_errors=True)
+    mig = REPO / "supabase" / "migrations"
+    # Seed stok LAMA dari git HEAD (sebelum standardisasi) untuk jalur live.
+    seed_lama = Path("/tmp/seed-stok-lama-qa.sql")
+    seed_lama.write_text(subprocess.run(
+        ["git", "-C", str(REPO), "show", "HEAD:supabase/seed-stok.sql"],
+        check=True, capture_output=True, text=True).stdout, encoding="utf-8")
+
     server = pgserver.get_server("/tmp/pg-qa-stok")
     uri = server.get_uri("postgres")
     print(f"Postgres lokal: {uri}")
+    total_gagal = 0
     try:
         with psycopg.connect(uri, autocommit=True) as conn:
             with conn.cursor() as cur:
-                # Role service_role hanya ada di Supabase; buat tiruannya
-                # supaya GRANT di migrasi bisa jalan di Postgres lokal.
                 cur.execute("do $$ begin if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role; end if; end $$;")
-                print("== Jalankan migrasi ==")
-                jalankan(cur, REPO / "supabase" / "migrations" / "202612100003_stok.sql")
-                print("== Jalankan seed ==")
+                # Stub skema storage supaya insert bucket di migrasi 0001 jalan.
+                cur.execute("create schema if not exists storage;")
+                cur.execute("create table if not exists storage.buckets (id text primary key, name text, public boolean);")
+                print("== Setup: migrasi 0001+0002 + seed FFI/kendaraan/servis ==")
+                jalankan(cur, mig / "202612090001_initial.sql")
+                jalankan(cur, mig / "202612090002_tambah-email.sql")
+                jalankan(cur, mig / "202612100001_spesifikasi_tahun_perolehan_kendaraan.sql")
+                jalankan(cur, mig / "202612100002_divisi_kategori_servis.sql")
+                jalankan(cur, REPO / "supabase" / "seed-ffi-horeca-kopo.sql")
+                jalankan(cur, REPO / "supabase" / "seed-kendaraan-pengiriman.sql")
+                jalankan(cur, REPO / "supabase" / "seed-monitoring-service.sql")
+                print("== FASE A (jalur live): 0003 + seed LAMA + 0004 + 0005 + 0006 ==")
+                jalankan(cur, mig / "202612100003_stok.sql")
+                jalankan(cur, seed_lama)
+                jalankan(cur, mig / "202612100004_foto_ttd_pengadaan.sql")
+                jalankan(cur, mig / "202612100005_kode_barang_jenis.sql")
+                jalankan(cur, mig / "202612100006_title_case.sql")
+                g, _, _ = verifikasi(cur, "FASE A", harap_tertaut_pengadaan=0)
+                total_gagal += g
+                print("\n== FASE B (konvergensi): seed-stok.sql BARU ==")
                 jalankan(cur, REPO / "supabase" / "seed-stok.sql")
-                print("== Verifikasi putaran 1 ==")
-                g1, s1, st1 = verifikasi(cur)
-                print("\n== Jalankan migrasi + seed LAGI (idempotensi) ==")
-                jalankan(cur, REPO / "supabase" / "migrations" / "202612100003_stok.sql")
+                g, _, _ = verifikasi(cur, "FASE B", harap_tertaut_pengadaan=12)
+                total_gagal += g
+                print("\n== FASE C (idempotensi): 0005 + 0006 + seed baru lagi ==")
+                jalankan(cur, mig / "202612100005_kode_barang_jenis.sql")
+                jalankan(cur, mig / "202612100006_title_case.sql")
                 jalankan(cur, REPO / "supabase" / "seed-stok.sql")
-                print("== Verifikasi putaran 2 ==")
-                g2, s2, st2 = verifikasi(cur)
-        print(f"\nRINGKASAN: gagal putaran1={g1} putaran2={g2} | "
-              f"beda sisa Excel={s1} | beda status Excel={st1}")
-        sys.exit(1 if (g1 or g2) else 0)
+                g, s, st = verifikasi(cur, "FASE C", harap_tertaut_pengadaan=12)
+                total_gagal += g
+        print(f"\nRINGKASAN: total gagal={total_gagal} | beda sisa Excel fase C={s} | beda status Excel fase C={st}")
+        sys.exit(1 if total_gagal else 0)
     finally:
         server.cleanup()
 

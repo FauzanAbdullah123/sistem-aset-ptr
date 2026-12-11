@@ -316,3 +316,109 @@ foto yang masih MENUNGGU untuk memvalidasinya.
 (aman dijalankan ulang; tidak butuh GRANT baru). Sebelum migrasi jalan,
 aplikasi tetap jalan normal (foto belum bisa diunggah — server menolak
 karena kolom belum ada) dan Data Gudang tetap tampil di tab Data Master.
+
+## Standardisasi barang stok, picker pengadaan, Title Case — 11 Des 2026
+
+### Jenis barang + kode otomatis per jenis (Zan, 11 Des 2026 07:43 WIB)
+
+- 181 barang stok distandardisasi namanya (typo dibetulkan, kapitalisasi
+  Title Case, duplikat disatukan) dan dikategorikan ke 6 jenis:
+  **ATK** Alat Tulis Kantor (114), **AKB** Alat Kebersihan (23),
+  **OBT** Obat & P3K (13), **ELK** Elektronik & Komputer (10),
+  **KMN** Kemasan & Plastik (11), **AUL** Alat Umum & Lainnya (10).
+- Kode lama `ATK-001..ATK-212` DIHAPUS. Kode baru `PREFIX-001..` per jenis,
+  diurutkan alfabetis berdasarkan nama standar (deterministik).
+  Mapping lengkap: `supabase/mapping-kode-barang-2026-12-11.md`
+  (13 barang jenisnya meragukan — keputusannya dicatat di file itu).
+- Kolom baru `stok_barang.jenis_barang`. Master barang stok tampil di
+  Data Master sebagai tab **"Barang Stok"** — SATU sumber data dengan
+  halaman Stok Gudang (bukan tabel duplikat).
+- Kode otomatis di aplikasi: saat tambah barang, admin pilih jenis →
+  kode ter-generate server (prefix + nomor berikutnya dari jenis itu),
+  field kode tidak bisa diketik. **Jenis + kode DIKUNCI setelah barang
+  dibuat** (data sudah punya transaksi) — kalau salah kategorikan, hapus
+  barangnya lalu tambah ulang (bila belum ada transaksi).
+- Nama snapshot riwayat di `permintaan_barang` / `stok_transaksi` /
+  `pengadaan_item` TIDAK diubah — riwayat tetap utuh.
+
+### Picker barang di form pengadaan (Zan, 11 Des 2026 07:44 WIB)
+
+- Form Tambah/Edit Pengadaan tidak lagi memakai input nama bebas: ada
+  panel picker dari master stok (cari nama/kode, filter per jenis, ketuk
+  baris untuk menambah; tampil kode + nama + satuan + harga satuan).
+- Item yang sama tidak bisa dipilih dua kali — picker menandai
+  "Sudah dipilih ✓" dan tombol simpan menolak duplikat dengan pesan jelas
+  ("ubah qty-nya saja").
+- Barang di luar master: tombol **"Tambah Barang Manual"** — isi nama +
+  jenis + satuan + harga. Ada checkbox **"Simpan juga ke master stok"**,
+  default **MATI** (hanya untuk pengajuan ini saja, tanpa kode master);
+  kalau dicentang, admin wajib pilih jenis dan barang dibuatkan master
+  baru dengan kode otomatis (nama yang sama dipakai ulang bila sudah ada).
+- Kolom baru `pengadaan_item.barang_id` (nullable, FK ke `stok_barang`,
+  ON DELETE SET NULL): item dari master terisi, item manual NULL.
+
+### Title Case + perbaiki typo di semua data (Zan, 11 Des 2026 07:47 WIB)
+
+- Semua data aset, kendaraan, service, dan stok ditulis Title Case
+  (huruf pertama tiap kata kapital, sisanya kecil) + typo yang jelas
+  dibetulkan. Mapping lengkap per tabel:
+  `supabase/mapping-title-case-2026-12-11.md` (213 nilai berbeda,
+  1.831 kemunculan baris).
+- Pengecualian (tetap apa adanya): kode aset/barang, plat nomor, nomor
+  rangka/mesin/BPKB/KIR, nomor model (`SO10031`, `Epson 003/664`, `AE7`,
+  `ZRM`, dst.), akronim (`FFI`, `UFS`, `PT`, `GT`, `HPC`, `MT`, `KIR`,
+  `BPKB`, `STNK`, `KM`, `HRGA`, `HVS`, `WiFi`, `AA`, `AAA`, dst.),
+  status alur (`DI LOKASI`, `TERJUAL`, `DIAJUKAN`, dst.).
+  `2PLY`/`3PLY`/`4PLY` ditulis **`N Ply`** di semua tempat.
+- Ke depan: server menormalisasi Title Case saat create/update
+  (`titleCaseID` di `deploy/api/index.js` dan
+  `deploy/netlify/functions/api.mjs`, port dari
+  `scripts/normalisasi_titlecase.py`). Perbandingan `BAIK`/`RUSAK` di
+  statistik dan fungsi jual dibuat case-insensitive supaya data lama
+  (sebelum migrasi) dan data baru sama-sama jalan.
+
+### Navigasi bawah mobile (Zan, 11 Des 2026 07:51 WIB)
+
+- Susunan baru: **Dash, Aset, Kendaraan, Stok, Master** (tetap 5 item,
+  grid 5 kolom). Menu "Tambah" dihapus dari nav bawah karena tombol
+  Tambah Aset sudah ada di dalam menu Aset (dashboard + halaman Daftar
+  Aset). "Stok" membuka Stok Gudang. Sidebar/drawer tetap menampilkan
+  "Tambah Aset" seperti biasa.
+
+### Registrasi ditutup (Zan, 11 Des 2026 07:54 WIB)
+
+- Menu/tombol "Daftar" dihapus dari halaman login — hanya form masuk.
+  Akun yang sudah terdaftar tetap bisa login normal.
+- Endpoint `register` di server menolak dengan **HTTP 403** bila env
+  `ALLOW_REGISTRATION=false` (sudah diperiksa di kedua file API).
+  **Setelah deploy: set `ALLOW_REGISTRATION=false` di Vercel
+  (Settings → Environment Variables, Production) + redeploy** supaya
+  registrasi tertutup penuh. Nilai `true` masih membuka registrasi
+  (dipakai bila admin GA baru perlu dibuatkan akun — setelah itu tutup
+  lagi).
+
+### Migrasi (wajib dijalankan di Supabase SQL Editor, urut)
+
+1. `supabase/migrations/202612100005_kode_barang_jenis.sql` — tambah
+   kolom `jenis_barang` di `stok_barang` + kolom `barang_id` di
+   `pengadaan_item`; UPDATE nama/kode/jenis 181 barang (kode lama
+   dihapus, kode baru PREFIX-001..). Idempoten, aman diulang.
+2. `supabase/migrations/202612100006_title_case.sql` — UPDATE nilai
+   lama → baru per nilai (213 nilai, 1.831 kemunculan) di master, aset,
+   kendaraan, servis, stok, dan divisi permintaan/transaksi/pengadaan.
+   Idempoten, aman diulang. Urutan 0005 lalu 0006 dianjurkan (konvergen
+   bila dibalik).
+3. Setelah migrasi jalan, jalankan ulang seed yang diperbarui bila perlu
+   reset data contoh: `supabase/seed-stok.sql` (kode + jenis baru,
+   `barang_id` pengadaan tertaut bila nama cocok master),
+   `supabase/seed-kendaraan-pengiriman.sql` dan
+   `supabase/seed-monitoring-service.sql` (Title Case; koreksi divisi
+   dan plat `B 9857 BXI` → `B 9857 SCM` kini tercatat di
+   `scripts/gen-seed-kendaraan-servis.py` supaya regenerate tidak
+   mengembalikan data mentah), `supabase/seed-ffi-horeca-kopo.sql`
+   (Title Case).
+
+> **Perhatian:** migrasi 0005 + 0006 BELUM dijalankan di Supabase saat
+> commit ini dibuat — jalankan via Supabase Dashboard → SQL Editor
+> seperti migrasi sebelumnya, lalu verifikasi angka di komentar tiap
+> file (181 barang, kode unik per prefix, total tetap sama).

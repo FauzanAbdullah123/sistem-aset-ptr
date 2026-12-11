@@ -19,6 +19,9 @@ from pathlib import Path
 
 import openpyxl
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from normalisasi_titlecase import title_case
+
 REPO = Path(__file__).resolve().parent.parent
 FILES = Path.home() / "workspace" / "user" / "files"
 PENGIRIMAN = FILES / "DATA_KENDARAAN_PENGIRIMAN_PT_PINTU_TIGA_RAHARJA.xlsx"
@@ -105,7 +108,7 @@ def norm_plate(raw, kendaraan_plates, notes):
     if not s or s == "-":
         return None, None
     if PLATE_RE.match(s):
-        return s, None
+        return PLAT_KOREKSI.get(s, s), None
     # 'D D 8082 CS' -> 'D 8082 CS' (huruf ganda di depan)
     m = re.match(r"^([A-Z])\s+\1\s+(\d+\s+[A-Z]{1,3})$", s)
     if m:
@@ -120,7 +123,30 @@ def norm_plate(raw, kendaraan_plates, notes):
     return s, "bukan format plat, disimpan apa adanya"
 
 
-DIVISI_NORM = {"UFS": "Unilever", "UNILEVER": "Unilever"}
+# Koreksi plat (Zan, 10 Des 2026 11:22 + 11:34 WIB; komit 29fd226):
+# 'B 9857 BXI' di file servis adalah typo untuk 'B 9857 SCM' (L300 25 Box
+# milik Yusuf). Dicatat di generator supaya regenerate tidak mengembalikan
+# typo itu (dan supaya baris servisnya menaut ke kendaraan yang benar).
+PLAT_KOREKSI = {"B 9857 BXI": "B 9857 SCM"}
+
+# Koreksi sub-divisi (Zan, 10 Des 2026 11:48-11:58 WIB; komit 7a972b0).
+# Dicatat di generator supaya regenerate tidak mengembalikan divisi mentah
+# dari Excel: KINO GT -> Kino GT HPC; KOPO MIX -> UFS, kecuali D 8165 EB
+# (Kino GT HPC) dan D 8583 DS (Cadangan). KINO MT/FFI/Unilever/Cadangan tetap.
+DIVISI_KENDARAAN = {"KINO GT": "Kino GT HPC"}
+KOPO_MIX_KECUALI = {"D 8165 EB": "Kino GT HPC", "D 8583 DS": "Cadangan"}
+
+
+def divisi_kendaraan(divisi_excel, plat):
+    if divisi_excel == "KOPO MIX":
+        return KOPO_MIX_KECUALI.get(plat, "UFS")
+    return DIVISI_KENDARAAN.get(divisi_excel, divisi_excel)
+
+
+# Divisi sheet Monitoring November -> divisi final: sheet UFS tetap UFS
+# (BUKAN Unilever); sheet KINO GT = Kino GT HPC; UNILEVER -> Unilever.
+DIVISI_SHEET_NOV = {"FFI": "FFI", "KINO GT": "Kino GT HPC", "UFS": "UFS",
+                    "KINO MT": "KINO MT", "UNILEVER": "Unilever"}
 
 
 # ---------------------------------------------------------------- Pengiriman
@@ -133,7 +159,7 @@ def load_pengiriman():
             continue
         rows.append(
             {
-                "divisi": clean_text(r[1]),
+                "divisi": divisi_kendaraan(clean_text(r[1]), clean_text(r[2])),
                 "plat": clean_text(r[2]),
                 "merk": clean_text(r[3]),
                 "jenis": clean_text(r[4]),
@@ -154,7 +180,7 @@ def load_monitoring_nov(kendaraan_plates):
     items, fixes, notes = [], [], []
     per_sheet = {}
     for sheet in wb.sheetnames:
-        divisi = DIVISI_NORM.get(sheet.strip(), sheet.strip())
+        divisi = DIVISI_SHEET_NOV.get(sheet.strip(), sheet.strip())
         st = per_sheet.setdefault(sheet.strip(), {"item": 0, "total": 0, "total_row": None, "zero_spacer": 0})
         ws = wb[sheet]
         cur_plat, cur_tgl, cur_jenis = None, None, None
@@ -239,7 +265,7 @@ def load_service_ffi():
     for sheet in wb.sheetnames:
         if sheet == "REKAP_DIVISI_FFI":
             continue
-        plat = sheet.strip()
+        plat = PLAT_KOREKSI.get(sheet.strip(), sheet.strip())
         ws = wb[sheet]
         pic_utama = (rekap.get(plat) or {}).get("pic")
         for r in ws.iter_rows(min_row=12, values_only=True):
@@ -309,7 +335,7 @@ def main():
     div_count = {}
     for p in peng:
         div_count[p["divisi"]] = div_count.get(p["divisi"], 0) + 1
-    print(f"  divisi: {dict(sorted(div_count.items()))} (patokan: FFI 16, KOPO MIX 10, KINO GT 12, KINO MT 8, Unilever 7, Cadangan 6)")
+    print(f"  divisi: {dict(sorted(div_count.items()))} (patokan terkoreksi: FFI 16, UFS 8, Kino GT HPC 13, KINO MT 8, Unilever 7, Cadangan 7)")
 
     rekap, ffi_items, fixes_ffi = load_service_ffi()
     print(f"Service FFI: {len(ffi_items)} baris dari {len(rekap)} kartu")
@@ -377,22 +403,22 @@ def main():
             "  (NULL, %s, %s, %s, %s, %s, %s, %s, NULL, NULL, %s, NULL, %s, NULL, NULL, 'Migrasi Kendaraan Pengiriman', 'Pengiriman', %s)"
             % (
                 sql_str(p["plat"]),
-                sql_str(p["merk"]),
-                sql_str(p["jenis"]),
+                sql_str(title_case(p["merk"])),
+                sql_str(title_case(p["jenis"])),
                 sql_num(p["tahun"]),
                 sql_str(p["rangka"]),
                 sql_str(p["mesin"]),
                 sql_str(p["bpkb"]),
                 sql_str(p["kir"]),
-                sql_str(p["kondisi"] or "BAIK"),
-                sql_str(p["divisi"]),
+                sql_str(title_case(p["kondisi"] or "BAIK")),
+                sql_str(title_case(p["divisi"])),
             )
         )
     out.append(",\n".join(vals))
     out.append("on conflict (nomor_polisi) do nothing;")
     out.append("")
-    out.append("-- Backfill kategori + divisi untuk 3 plat yang sudah ada (semuanya KOPO MIX).")
-    out.append("update public.kendaraan set kategori = coalesce(kategori, 'Pengiriman'), divisi = coalesce(divisi, 'KOPO MIX')")
+    out.append("-- Backfill kategori + divisi untuk 3 plat yang sudah ada (ketiganya UFS, koreksi 10 Des 2026).")
+    out.append("update public.kendaraan set kategori = coalesce(kategori, 'Pengiriman'), divisi = 'UFS'")
     out.append("where nomor_polisi in ('B 9787 BXI', 'B 9857 SCM', 'D 8764 GL');")
     (REPO / "supabase" / "seed-kendaraan-pengiriman.sql").write_text("\n".join(out) + "\n")
     print("Wrote supabase/seed-kendaraan-pengiriman.sql")
@@ -424,18 +450,18 @@ def main():
             % (
                 sql_str(it["plat"]),
                 sql_str(it["plat"]),
-                sql_str(it["divisi"]),
+                sql_str(title_case(it["divisi"])),
                 sql_str(it["tanggal"]),
                 sql_num(it["km_awal"]),
                 sql_num(it["km_akhir"]),
-                sql_str(it["jenis"]),
-                sql_str(it["item"]),
+                sql_str(title_case(it["jenis"])),
+                sql_str(title_case(it["item"])),
                 sql_num(it["qty"]),
-                sql_str(it["satuan"]),
+                sql_str(title_case(it["satuan"])),
                 sql_num(it["harga"]),
                 sql_num(it["total"]),
-                sql_str(it["pic"]),
-                sql_str(it["remark"]),
+                sql_str(title_case(it["pic"])),
+                sql_str(title_case(it["remark"])),
             )
         )
     out.append(",\n".join(vals))
@@ -447,7 +473,7 @@ def main():
         if pic:
             out.append(
                 "update public.kendaraan set pic = %s where nomor_polisi = %s and (pic is null or pic = '');"
-                % (sql_str(pic), sql_str(plat))
+                % (sql_str(title_case(pic)), sql_str(plat))
             )
     (REPO / "supabase" / "seed-monitoring-service.sql").write_text("\n".join(out) + "\n")
     print(f"Wrote supabase/seed-monitoring-service.sql ({len(unik)} item unik)")
