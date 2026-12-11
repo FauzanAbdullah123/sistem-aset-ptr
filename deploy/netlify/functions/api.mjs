@@ -27,6 +27,23 @@ const BUCKET_FOTO = "foto-aset";
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_VISION_MODEL = process.env.GEMINI_VISION_MODEL || "gemini-2.0-flash";
 const COOKIE_SESI = "ptr_session";
+/* Sesi idle timeout (Zan, 11 Des 2026 14:54 WIB): akun yang lebih dari
+   20 menit tidak dipakai logout sendiri — semua peran. Ditegakkan di
+   server lewat sessions.last_seen_at (migrasi 202612110005): request
+   terautentikasi yang sah memperbarui last_seen_at (ter-throttle
+   SESI_SENTUH_MIN_MS supaya tidak menulis DB di tiap request), dan
+   sesi yang idle melewati batas ditolak + dihapus. Client punya timer
+   idle sendiri (peringatan menit ke-19 + auto-logout + ping
+   sentuhSesi saat ada aktivitas) — server adalah penegak akhirnya:
+   menutup lalu membuka tab lagi setelah >20 menit tidak menghidupkan
+   sesi lama. Pra-migrasi (kolom belum ada) select=* tidak
+   mengembalikan last_seen_at dan penegakan idle dilewati, supaya
+   deploy kode sebelum migrasi tidak me-logout siapa pun mendadak;
+   setelah migrasi kolom terisi now() untuk sesi yang sudah ada. */
+const SESI_IDLE_MAKS_MS = 20 * 60 * 1000;
+const SESI_SENTUH_MIN_MS = 60 * 1000;
+const PESAN_SESI_IDLE =
+  "Sesi berakhir karena tidak ada aktivitas selama 20 menit. Silakan masuk lagi.";
 
 class UserError extends Error {
   constructor(message, status = 400) {
@@ -378,15 +395,34 @@ async function buatSesi(email, nama) {
 async function requireSession(event) {
   const token = parseCookies(event)[COOKIE_SESI];
   if (!token) throw new UserError("Sesi berakhir, silakan masuk lagi", 401);
-  const rows = await db(
-    `sessions?token_hash=eq.${q(await sha256Hex(token))}&select=email,nama,expires_at&limit=1`,
-  );
+  const hash = await sha256Hex(token);
+  /* select=* supaya kolom last_seen_at ikut bila migrasi 202612110005
+     sudah jalan, dan tetap jalan bila belum (kolom tidak ada di hasil
+     = mode lama, idle tidak ditegakkan sampai migrasi jalan). */
+  const rows = await db(`sessions?token_hash=eq.${q(hash)}&select=*&limit=1`);
   const sesi = rows?.[0];
-  if (!sesi || new Date(sesi.expires_at).getTime() < Date.now()) {
+  const sekarang = Date.now();
+  if (!sesi || new Date(sesi.expires_at).getTime() < sekarang) {
     if (sesi) {
-      await db(`sessions?token_hash=eq.${q(await sha256Hex(token))}`, { method: "DELETE" }).catch(() => {});
+      await db(`sessions?token_hash=eq.${q(hash)}`, { method: "DELETE" }).catch(() => {});
     }
     throw new UserError("Sesi berakhir, silakan masuk lagi", 401);
+  }
+  if ("last_seen_at" in sesi && sesi.last_seen_at) {
+    const terakhir = new Date(sesi.last_seen_at).getTime();
+    if (Number.isFinite(terakhir) && sekarang - terakhir > SESI_IDLE_MAKS_MS) {
+      await db(`sessions?token_hash=eq.${q(hash)}`, { method: "DELETE" }).catch(() => {});
+      throw new UserError(PESAN_SESI_IDLE, 401);
+    }
+    /* Request sah = aktivitas: geser last_seen_at (ter-throttle).
+       Gagal menulis tidak boleh menggagalkan request pengguna. */
+    if (!Number.isFinite(terakhir) || sekarang - terakhir >= SESI_SENTUH_MIN_MS) {
+      await db(`sessions?token_hash=eq.${q(hash)}`, {
+        method: "PATCH",
+        body: { last_seen_at: new Date(sekarang).toISOString() },
+        headers: { prefer: "return=minimal" },
+      }).catch(() => {});
+    }
   }
   return sesi;
 }
@@ -673,6 +709,9 @@ const schemas = {
     password: z.string().min(1, "Password wajib diisi").max(100),
   }),
   logout: z.object({ token: tokenField }),
+  /* Ping aktivitas client (idle timeout): memperbarui last_seen_at
+     sesi lewat requireSession, tanpa memuat data apa pun. */
+  sentuhSesi: z.object({ token: tokenField }),
   getData: z.object({ token: tokenField }),
   createAsset: z.object({
     token: tokenField,
@@ -1626,6 +1665,15 @@ const actions = {
       result: { ok: true, nama: user.nama, pesan: "Login berhasil", token: "cookie-session" },
       headers: { "set-cookie": cookie },
     };
+  },
+
+  /* Ping aktivitas dari client saat pengguna berinteraksi (klik/ketik/
+     sentuh/scroll, ter-throttle di client) dan saat menekan "Tetap
+     masuk" di peringatan idle: pengguna yang aktif mengisi form tanpa
+     request API lain tidak boleh dianggap idle oleh server. */
+  async sentuhSesi(ctx) {
+    await penggunaDariSesi(ctx.event);
+    return { result: { ok: true } };
   },
 
   async logout(ctx) {

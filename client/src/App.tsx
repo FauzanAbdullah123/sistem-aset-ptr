@@ -77,6 +77,33 @@ function epochBaru(): string {
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+/* Sesi idle timeout (Zan, 11 Des 2026 14:54 WIB): akun yang lebih dari
+   20 menit tidak dipakai logout sendiri — semua peran. Client mencatat
+   aktivitas (klik/ketik/sentuh/scroll/gerak mouse), menampilkan
+   peringatan 1 menit sebelum batas dengan tombol "Tetap masuk", lalu
+   logout + purge cache seperti logout manual. Aktivitas juga di-ping
+   ke server (sentuhSesi, ter-throttle) supaya last_seen_at server ikut
+   segar saat pengguna aktif mengisi form tanpa request API lain;
+   server tetap penegak akhir (sesi idle >20 menit ditolak di
+   requireSession), jadi timer client yang dimatikan tidak membuka
+   sesi lebih lama. Override localStorage ptr-idle-timeout-ms hanya
+   boleh MEMPERPENDEK batas (untuk QA headless), tidak pernah
+   memperpanjang melewati 20 menit. */
+const SESI_IDLE_MAKS_MS = 20 * 60 * 1000;
+const PESAN_SESI_IDLE =
+  "Sesi berakhir karena tidak ada aktivitas selama 20 menit. Silakan masuk lagi.";
+
+function sesiIdleMaksMs(): number {
+  const uji = Number(localStorage.getItem("ptr-idle-timeout-ms"));
+  return uji > 0 && uji < SESI_IDLE_MAKS_MS ? uji : SESI_IDLE_MAKS_MS;
+}
+
+/* Action sentuhSesi belum ada di tipe Actions versi Muse; di deploy
+   proxy API meneruskannya ke serverless function apa adanya. */
+const apiSesi = api as unknown as {
+  sentuhSesi: (args: { token: string }) => Promise<unknown>;
+};
+
 type Data = ApiResponse<typeof api, "getData">;
 type Asset = Data["assets"][number];
 type Kendaraan = Data["kendaraan"][number];
@@ -1472,7 +1499,7 @@ function tanggalFile(): string {
    sudah terdaftar tetap bisa login normal. Endpoint register di server
    tetap ada tapi menolak bila env ALLOW_REGISTRATION=false (HTTP 403). */
 
-function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) {
+function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: string) => void; pesanAwal?: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -1527,6 +1554,11 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
           <p className="mt-1 text-sm text-[var(--dim)]">
             Gunakan akun kamu untuk melanjutkan.
           </p>
+          {pesanAwal && (
+            <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+              {pesanAwal}
+            </p>
+          )}
 
           <label htmlFor="email" className={labelCls}>
             Email
@@ -9580,6 +9612,13 @@ export function App() {
   const [grupTerbuka, setGrupTerbuka] = useState<Record<string, boolean>>({});
   /* Drawer menu di HP (di dalamnya menu grup yang sama dengan sidebar). */
   const [drawerTerbuka, setDrawerTerbuka] = useState(false);
+  /* Pesan di layar login setelah auto-logout idle / sesi berakhir. */
+  const [pesanLogin, setPesanLogin] = useState("");
+  const [peringatanIdle, setPeringatanIdle] = useState(false);
+  const aktivitasTerakhirRef = useRef(Date.now());
+  const pingTerakhirRef = useRef(0);
+  const peringatanIdleRef = useRef(false);
+  const keluarRef = useRef<(pesan?: string) => void>(() => undefined);
   const queryClient = useQueryClient();
 
   const data = useQuery({ queryKey: ["data", sesiEpoch()], queryFn: () => api.getData({ token: sesiToken() }), enabled: !!user });
@@ -9671,6 +9710,99 @@ export function App() {
   useEffect(() => {
     if (isWakil && view !== "stok-permintaan") setView("stok-permintaan");
   }, [isWakil, view]);
+
+  /* Sesi idle timeout 20 menit (Zan, 11 Des 2026): aktivitas pengguna
+     mereset timer + ping sentuhSesi ter-throttle ke server; idle
+     melewati batas -> logout sendiri (purge cache seperti logout
+     manual) dengan pesan di layar login. Peringatan muncul 1 menit
+     sebelum batas (atau separuh batas bila batas diperkecil untuk QA)
+     dengan tombol "Tetap masuk". Aktivitas di tab lain ikut mereset
+     lewat localStorage + storage event, supaya tab yang ditinggal
+     tidak me-logout pengguna yang sedang aktif di tab sebelah. */
+  useEffect(() => {
+    if (!user) return;
+    const maks = sesiIdleMaksMs();
+    const peringatanMs = Math.min(60_000, Math.floor(maks / 2));
+    const pingMinMs = Math.min(50_000, Math.floor(maks / 4));
+    aktivitasTerakhirRef.current = Date.now();
+    pingTerakhirRef.current = Date.now();
+    let tulisTerakhir = 0;
+    const pingServer = (paksa = false) => {
+      const sekarang = Date.now();
+      if (!paksa && sekarang - pingTerakhirRef.current < pingMinMs) return;
+      pingTerakhirRef.current = sekarang;
+      void apiSesi.sentuhSesi({ token: sesiToken() }).catch(() => undefined);
+    };
+    const catatAktivitas = () => {
+      const sekarang = Date.now();
+      if (sekarang - aktivitasTerakhirRef.current < 1000 && !peringatanIdleRef.current) return;
+      aktivitasTerakhirRef.current = sekarang;
+      if (peringatanIdleRef.current) {
+        peringatanIdleRef.current = false;
+        setPeringatanIdle(false);
+      }
+      if (sekarang - tulisTerakhir >= 5000) {
+        tulisTerakhir = sekarang;
+        try { localStorage.setItem("ptr-aktivitas-terakhir", String(sekarang)); } catch { /* abaikan */ }
+      }
+      pingServer();
+    };
+    const cekIdle = () => {
+      const idle = Date.now() - aktivitasTerakhirRef.current;
+      if (idle > maks) {
+        keluarRef.current(PESAN_SESI_IDLE);
+      } else if (idle >= maks - peringatanMs && !peringatanIdleRef.current) {
+        peringatanIdleRef.current = true;
+        setPeringatanIdle(true);
+      }
+    };
+    const saatTerlihat = () => {
+      if (document.visibilityState !== "visible") return;
+      /* Kembali ke tab: bila sudah melewati batas, logout sekarang
+         juga (timer tab tersembunyi bisa ter-throttle browser);
+         bila belum, kehadiran pengguna adalah aktivitas. */
+      if (Date.now() - aktivitasTerakhirRef.current > maks) cekIdle();
+      else catatAktivitas();
+    };
+    const saatStorage = (e: StorageEvent) => {
+      if (e.key !== "ptr-aktivitas-terakhir" || !e.newValue) return;
+      const t = Number(e.newValue);
+      if (t > aktivitasTerakhirRef.current) {
+        aktivitasTerakhirRef.current = t;
+        if (peringatanIdleRef.current) {
+          peringatanIdleRef.current = false;
+          setPeringatanIdle(false);
+        }
+      }
+    };
+    const peristiwa = ["pointerdown", "keydown", "touchstart", "wheel", "mousemove"] as const;
+    for (const nama of peristiwa) window.addEventListener(nama, catatAktivitas, { passive: true });
+    window.addEventListener("scroll", catatAktivitas, { passive: true, capture: true });
+    document.addEventListener("visibilitychange", saatTerlihat);
+    window.addEventListener("storage", saatStorage);
+    const interval = setInterval(cekIdle, 1000);
+    return () => {
+      for (const nama of peristiwa) window.removeEventListener(nama, catatAktivitas);
+      window.removeEventListener("scroll", catatAktivitas, { capture: true });
+      document.removeEventListener("visibilitychange", saatTerlihat);
+      window.removeEventListener("storage", saatStorage);
+      clearInterval(interval);
+    };
+  }, [user]);
+
+  /* Sesi ditolak server (idle >20 menit / berakhir): jangan tampilkan
+     "Gagal memuat data" — langsung kembali ke layar login dengan
+     pesan yang jelas. Ini juga jalur tutup-tab-lalu-buka-lagi setelah
+     >20 menit: getData pertama ditolak server, pengguna masuk lagi. */
+  useEffect(() => {
+    if (!user) return;
+    const pesan = data.error instanceof Error ? data.error.message : "";
+    if (pesan.includes("Sesi berakhir")) {
+      keluarRef.current(
+        pesan.includes("tidak ada aktivitas") ? PESAN_SESI_IDLE : "Sesi berakhir, silakan masuk lagi.",
+      );
+    }
+  }, [user, data.error]);
 
   /* Judul tab browser mengikuti menu (meniru NHC: "Aset | NHC Enterprise"):
      SPA ini ganti view lewat state (bukan route URL), jadi document.title
@@ -9924,7 +10056,9 @@ export function App() {
   if (!user) {
     return (
       <Login
+        pesanAwal={pesanLogin}
         onLogin={(nama, token) => {
+          setPesanLogin("");
           /* Pengguna baru mulai dari nol: buang cache + state pengguna
              sebelumnya dan buat epoch sesi baru SEBELUM setUser, supaya
              query pertama pengguna ini tidak pernah membaca data lama.
@@ -10015,7 +10149,12 @@ export function App() {
      dengan jumlah tombol, seperti pelajaran grid-cols-5 di atas). */
   const bawahTampil: View[] = isWakil ? ["stok-permintaan"] : URUTAN_BAWAH;
 
-  function keluar() {
+  function keluar(pesan?: string) {
+    /* onClick={keluar} meneruskan event klik — hanya string yang
+       dianggap pesan layar login (auto-logout idle / sesi berakhir). */
+    setPesanLogin(typeof pesan === "string" ? pesan : "");
+    peringatanIdleRef.current = false;
+    setPeringatanIdle(false);
     const token = sesiToken();
     if (token) void api.logout({ token }).catch(() => undefined);
     /* Buang cache + state pengguna ini sekarang juga — jangan tunggu
@@ -10027,7 +10166,20 @@ export function App() {
     localStorage.removeItem("ptr-user");
     localStorage.removeItem("ptr-token");
     localStorage.removeItem("ptr-sesi-epoch");
+    localStorage.removeItem("ptr-aktivitas-terakhir");
     setUser(null);
+  }
+  keluarRef.current = keluar;
+
+  /* Tombol "Tetap masuk" di peringatan idle: aktivitas + ping paksa
+     ke server supaya last_seen_at ikut segar saat itu juga. */
+  function tetapMasuk() {
+    aktivitasTerakhirRef.current = Date.now();
+    peringatanIdleRef.current = false;
+    setPeringatanIdle(false);
+    pingTerakhirRef.current = Date.now();
+    void apiSesi.sentuhSesi({ token: sesiToken() }).catch(() => undefined);
+    try { localStorage.setItem("ptr-aktivitas-terakhir", String(Date.now())); } catch { /* abaikan */ }
   }
 
   function go(v: View) {
@@ -10892,6 +11044,30 @@ export function App() {
           onDeleted={(msg) => { setDetail(null); setNotice(msg); }}
           onNotify={setNotice}
         />
+      )}
+
+      {/* Peringatan idle timeout (Zan, 11 Des 2026): muncul 1 menit
+          sebelum auto-logout supaya form yang sedang diisi tidak
+          hilang tiba-tiba. Aktivitas apa pun (termasuk klik tombol
+          ini) mereset timer; diabaikan -> logout di menit ke-20. */}
+      {peringatanIdle && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" role="alertdialog" aria-modal="true" aria-label="Sesi akan berakhir">
+          <div className="w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl">
+            <h2 className="text-lg font-extrabold text-[var(--text)]">Sesi akan berakhir</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
+              Tidak ada aktivitas terdeteksi. Kamu akan logout otomatis karena tidak ada
+              aktivitas selama 20 menit. Tekan tombol di bawah untuk tetap masuk.
+            </p>
+            <button
+              type="button"
+              autoFocus
+              onClick={tetapMasuk}
+              className={`mt-5 w-full rounded-xl bg-[var(--accent)] px-5 py-3 font-bold text-white ${btnAksi}`}
+            >
+              Tetap masuk
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
