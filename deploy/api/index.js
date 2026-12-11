@@ -397,6 +397,34 @@ async function requireSession(event) {
   return sesi;
 }
 
+/* ---------------- Pengguna dari sesi + penegakan peran ----------------
+   Permintaan Digital (Zan, 11 Des 2026): peran disimpan di users.role
+   ('ADMIN' | 'WAKIL_DIVISI') + divisi. select=* supaya tetap jalan bila
+   kolom role/divisi/aktif belum ada (migrasi belum dijalankan): nilai
+   yang belum ada dianggap ADMIN + aktif. */
+async function penggunaDariSesi(event) {
+  const sesi = await requireSession(event);
+  const rows = await db(`users?email=eq.${q(sesi.email)}&select=*&limit=1`);
+  const u = rows?.[0];
+  if (!u) throw new UserError("Sesi berakhir, silakan masuk lagi", 401);
+  if (u.aktif === false) throw new UserError("Akun ini sudah dinonaktifkan, hubungi admin GA", 401);
+  return {
+    id: u.id,
+    nama: u.nama,
+    email: u.email,
+    role: u.role === "WAKIL_DIVISI" ? "WAKIL_DIVISI" : "ADMIN",
+    divisi: u.divisi ?? null,
+    aktif: u.aktif !== false,
+  };
+}
+
+/* Hanya Admin GA. Wakil divisi yang memanggil aksi admin mendapat 403. */
+async function requireAdmin(event) {
+  const me = await penggunaDariSesi(event);
+  if (me.role !== "ADMIN") throw new UserError("Akses ini hanya untuk Admin GA", 403);
+  return me;
+}
+
 /* ---------------- Rate limit login / daftar ---------------- */
 
 /* IP client: Vercel memasang x-real-ip (dan x-forwarded-for); header
@@ -534,6 +562,10 @@ const servisFields = {
    Divisi modul Stok (dari file Excel admin GA): UFS, KINO GT, KINO MT,
    FFI, Head Office, Unilever — BUKAN divisi kendaraan (mis. "Kino GT
    HPC"). Pengadaan memakai divisi bebas (form Excel memakai HRGA). */
+
+/* Divisi stok dalam bentuk Title Case (sama dengan hasil titleCaseID) —
+   dipakai validasi peran wakil + daftar divisi Kelola Pengguna. */
+const DIVISI_STOK = ["UFS", "Kino GT", "Kino MT", "FFI", "Head Office", "Unilever"];
 const tanggalWajib = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal tidak valid");
 const stokGudangFields = {
   kode: z.string().trim().min(1, "Kode gudang wajib diisi").max(20),
@@ -582,7 +614,12 @@ const permintaanFields = {
   satuan: z.string().trim().max(20).optional(),
   hargaSatuan: z.number().int().min(0).max(999999999999).nullable().optional(),
   total: z.number().int().min(0).max(999999999999).nullable().optional(),
-  status: z.enum(["DIAJUKAN", "DISETUJUI", "DITOLAK"]).optional(),
+  /* "DALAM PENGADAAN" hanya boleh diatur server lewat
+     gabungPermintaanKePengadaan (Zan, 11 Des 2026) — client tidak boleh
+     memakainya untuk membuat permintaan baru, tapi updatePermintaan
+     admin harus bisa mengirimnya kembali saat mengedit baris yang
+     sudah digabung (server memaksa status tetap). */
+  status: z.enum(["DIAJUKAN", "DISETUJUI", "DITOLAK", "DALAM PENGADAAN"]).optional(),
 };
 const pengadaanItemFields = z.object({
   namaBarang: z.string().trim().min(1, "Nama barang wajib diisi").max(200),
@@ -735,6 +772,44 @@ const schemas = {
     harga: z.number().int().min(0).max(999999999999).nullable().optional(),
   }),
   deleteMaster: z.object({ token: tokenField, id: z.number().int().positive() }),
+  /* Kelola Pengguna (Admin GA saja — penegakan peran di aksi). */
+  listPengguna: z.object({ token: tokenField }),
+  createPengguna: z.object({
+    token: tokenField,
+    nama: z.string().trim().min(2, "Nama lengkap wajib diisi").max(80),
+    email: z.string().trim().toLowerCase().email("Email tidak valid").max(100),
+    password: passwordKuat,
+    role: z.enum(["ADMIN", "WAKIL_DIVISI"]),
+    divisi: z.enum(["UFS", "Kino GT", "Kino MT", "FFI", "Head Office", "Unilever"]).nullable().optional(),
+  }),
+  updatePengguna: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    nama: z.string().trim().min(2, "Nama lengkap wajib diisi").max(80),
+    role: z.enum(["ADMIN", "WAKIL_DIVISI"]),
+    divisi: z.enum(["UFS", "Kino GT", "Kino MT", "FFI", "Head Office", "Unilever"]).nullable().optional(),
+  }),
+  resetPasswordPengguna: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    password: passwordKuat,
+  }),
+  setAktifPengguna: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    aktif: z.boolean(),
+  }),
+  deletePengguna: z.object({ token: tokenField, id: z.number().int().positive() }),
+  /* Gabung permintaan ke pengadaan (Admin GA saja). */
+  gabungPermintaanKePengadaan: z.object({
+    token: tokenField,
+    permintaanIds: z.array(z.number().int().positive()).min(1, "Pilih minimal satu permintaan").max(200),
+    tanggalPengajuan: tanggalWajib,
+    periodeKebutuhan: z.string().trim().min(1, "Periode kebutuhan wajib diisi").max(80),
+    divisi: z.string().trim().min(1, "Divisi wajib diisi").max(80),
+    pemohon: z.string().trim().min(1, "Nama pemohon wajib diisi").max(120),
+    keterangan: z.string().trim().max(500).optional(),
+  }),
   /* Publik (tanpa login): dipakai halaman /scan/<id> yang dibuka dari QR
      label lewat kamera HP biasa. */
   getAsetPublik: z.object({ id: z.number().int().positive() }),
@@ -1187,12 +1262,17 @@ function stokTransaksiRow(args) {
   };
 }
 
-function mapPermintaan(r) {
+function mapPermintaan(r, namaById) {
   return {
     id: r.id,
     tanggal: r.tanggal,
     divisi: r.divisi,
     pemohon: r.pemohon,
+    /* Nama akun yang mengajukan (dari users via user_id; null untuk
+       baris lama yang belum tertaut akun). */
+    diajukanOleh: r.user_id != null ? (namaById?.get(r.user_id) ?? null) : null,
+    userId: r.user_id ?? null,
+    pengadaanId: r.pengadaan_id ?? null,
     barangId: r.barang_id,
     namaBarang: r.nama_barang,
     spesifikasi: r.spesifikasi,
@@ -1275,6 +1355,46 @@ function pengadaanItemRow(pengadaanId, it) {
   };
 }
 
+/* Gabungkan baris permintaan jadi item pengadaan (murni, tanpa I/O —
+   dipakai aksi gabungPermintaanKePengadaan; diuji
+   scripts/qa-permintaan-digital.mjs). Kunci: barang_id bila ada, bila
+   NULL cocok lewat nama (case-insensitive). Qty dijumlah; harga/satuan
+   dari master bila ada, bila tidak dari baris permintaan pertama yang
+   punya nilai. Baris dengan jumlah null/0 menyumbang 0 dan tidak
+   menghasilkan item bila totalnya 0. */
+function gabungItemPermintaan(baris, masters) {
+  const masterById = new Map((masters || []).map((m) => [m.id, m]));
+  const grup = new Map();
+  for (const p of baris) {
+    /* Cocok-nama dinormalisasi (huruf kecil + spasi/tanda baca diratakan)
+       supaya "Kresek Sampah Uk. 60" dan "kresek sampah uk.60" (ketikan
+       wakil yang berbeda) tetap dikenali sebagai barang yang sama.
+       Hanya untuk barang_id NULL; barang ber-id selalu cocok via id. */
+    const kunci =
+      p.barang_id != null
+        ? `id:${p.barang_id}`
+        : `nama:${String(p.nama_barang || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim()}`;
+    const g = grup.get(kunci) ?? {
+      barangId: p.barang_id ?? null,
+      namaBarang: p.nama_barang,
+      satuan: null,
+      hargaSatuan: null,
+      qty: 0,
+    };
+    const m = p.barang_id != null ? masterById.get(p.barang_id) : null;
+    if (m) {
+      g.namaBarang = m.nama_barang;
+      if (g.satuan == null && m.satuan) g.satuan = m.satuan;
+      if (g.hargaSatuan == null && m.harga_satuan != null) g.hargaSatuan = Number(m.harga_satuan);
+    }
+    if (g.satuan == null && p.satuan) g.satuan = p.satuan;
+    if (g.hargaSatuan == null && p.harga_satuan != null) g.hargaSatuan = Number(p.harga_satuan);
+    g.qty += Number(p.jumlah ?? 0);
+    grup.set(kunci, g);
+  }
+  return [...grup.values()].filter((g) => g.qty > 0);
+}
+
 /* Sinkronisasi baris KELUAR untuk satu permintaan: permintaan DISETUJUI ->
    tepat satu baris KELUAR (permintaan_id = id permintaan); status lain ->
    baris KELUAR dihapus. Dipanggil create/update permintaan supaya Total
@@ -1282,6 +1402,29 @@ function pengadaanItemRow(pengadaanId, it) {
    disetujui (rumus file Excel). Permintaan tanpa jumlah tidak mengurangi
    stok (baris KELUAR dilewati). */
 async function sinkronKeluarPermintaan(p) {
+  /* DALAM PENGADAAN: permintaan yang sudah digabung ke pengadaan tetap
+     dihitung keluar bila sebelumnya sudah disetujui (barang sudah
+     diserahkan ke divisi) — baris KELUAR yang ada dipertahankan dan
+     qty-nya diperbarui bila berubah; tidak dibuat baru bila belum ada
+     (permintaan DIAJUKAN yang digabung memang belum mengurangi stok). */
+  if (p.status === "DALAM PENGADAAN") {
+    const ada = await db(`stok_transaksi?permintaan_id=eq.${p.id}&select=id&limit=1`);
+    if (ada && ada.length > 0 && p.jumlah != null && Number(p.jumlah) > 0) {
+      await db(`stok_transaksi?id=eq.${ada[0].id}`, {
+        method: "PATCH",
+        body: {
+          jumlah: p.jumlah,
+          satuan: p.satuan || null,
+          harga_satuan: p.harga_satuan ?? null,
+          total: p.total ?? null,
+          nama_barang: p.nama_barang,
+          divisi: p.divisi,
+        },
+        headers: { prefer: "return=minimal" },
+      });
+    }
+    return;
+  }
   await db(`stok_transaksi?permintaan_id=eq.${p.id}`, { method: "DELETE" });
   if (p.status === "DISETUJUI" && p.jumlah != null && Number(p.jumlah) > 0) {
     const gudang = await db("stok_gudang?select=id&order=id.asc&limit=1");
@@ -1388,7 +1531,9 @@ const actions = {
   async login(ctx, args) {
     const email = args.email;
     await cekRateLimit(email, ctx.ipHash);
-    const rows = await db(`users?email=eq.${q(email)}&select=nama,password_hash,salt&limit=1`);
+    /* select=* supaya tetap jalan bila kolom aktif belum ada
+       (migrasi 202612110001 belum dijalankan). */
+    const rows = await db(`users?email=eq.${q(email)}&select=*&limit=1`);
     const user = rows?.[0];
     /* Tetap hash walau user tidak ada, supaya waktu respons tidak
        membocorkan email mana yang terdaftar. */
@@ -1396,6 +1541,11 @@ const actions = {
     if (!user || !samaKonstan(hash, user.password_hash)) {
       await catatPercobaan(email, ctx.ipHash, false);
       return { result: { ok: false, nama: "", pesan: "Email atau password salah", token: "" } };
+    }
+    /* Akun yang dinonaktifkan admin GA tidak bisa masuk (Kelola Pengguna). */
+    if (user.aktif === false) {
+      await catatPercobaan(email, ctx.ipHash, false);
+      return { result: { ok: false, nama: "", pesan: "Akun ini sudah dinonaktifkan, hubungi admin GA", token: "" } };
     }
     await catatPercobaan(email, ctx.ipHash, true);
     const cookie = await buatSesi(email, user.nama);
@@ -1417,12 +1567,12 @@ const actions = {
   },
 
   async getData(ctx) {
-    await requireSession(ctx.event);
+    const me = await penggunaDariSesi(ctx.event);
     await ensureMaster();
     /* Query master dan aset tidak saling tergantung, jadi dijalankan
        paralel (satu round-trip hemat saat Function di US dan
        Supabase di Singapore). Signed URL foto sudah paralel di bawah. */
-    const [masters, rows, kendaraanRows, servisRows, gudangRows, barangRows, transaksiRows, permintaanRows, pengadaanRows, pengadaanItemRows] = await Promise.all([
+    const [masters, rows, kendaraanRows, servisRows, gudangRows, barangRows, transaksiRows, permintaanRows, pengadaanRows, pengadaanItemRows, userRows] = await Promise.all([
       db("master_items?select=*&order=category.asc,name.asc"),
       db("assets?select=*&order=id.desc"),
       db("kendaraan?select=*&order=nomor_polisi.asc"),
@@ -1434,8 +1584,19 @@ const actions = {
       dbAman("permintaan_barang?select=*&order=tanggal.desc,id.desc"),
       dbAman("pengadaan?select=*&order=tanggal_pengajuan.desc,id.desc"),
       dbAman("pengadaan_item?select=*&order=id.asc"),
+      /* Nama pengaju — dihitung server-side saja; yang dikirim ke client
+         hanya nama per baris permintaan, bukan daftar pengguna. */
+      db("users?select=id,nama"),
     ]);
-    const assets = await Promise.all((rows || []).map(mapAsset));
+    /* Wakil divisi hanya boleh melihat permintaan divisinya + katalog
+       barang (untuk picker): semua data lain dikosongkan di sini,
+       sebelum dikirim ke client (penegakan di server, bukan di UI). */
+    const isWakil = me.role === "WAKIL_DIVISI";
+    const namaById = new Map((userRows || []).map((u) => [u.id, u.nama]));
+    const permintaanTampil = isWakil
+      ? (permintaanRows || []).filter((r) => r.divisi === me.divisi)
+      : (permintaanRows || []);
+    const assets = isWakil ? [] : await Promise.all((rows || []).map(mapAsset));
     const list = rows || [];
     const itemRowsByPengadaan = new Map();
     for (const it of pengadaanItemRows || []) {
@@ -1444,7 +1605,8 @@ const actions = {
     }
     return {
       result: {
-        masters: (masters || []).map((m) => ({
+        pengguna: { id: me.id, nama: me.nama, email: me.email, role: me.role, divisi: me.divisi },
+        masters: isWakil ? [] : (masters || []).map((m) => ({
           id: m.id,
           category: m.category,
           name: m.name,
@@ -1453,14 +1615,16 @@ const actions = {
           harga: m.harga == null ? null : Number(m.harga),
         })),
         assets,
-        kendaraan: (kendaraanRows || []).map(mapKendaraan),
-        servis: (servisRows || []).map(mapServis),
-        gudang: (gudangRows || []).map(mapStokGudang),
+        kendaraan: isWakil ? [] : (kendaraanRows || []).map(mapKendaraan),
+        servis: isWakil ? [] : (servisRows || []).map(mapServis),
+        gudang: isWakil ? [] : (gudangRows || []).map(mapStokGudang),
         stokBarang: (barangRows || []).map(mapStokBarang),
-        stokTransaksi: (transaksiRows || []).map(mapStokTransaksi),
-        permintaan: (permintaanRows || []).map(mapPermintaan),
-        pengadaan: await Promise.all((pengadaanRows || []).map((p) => mapPengadaan(p, itemRowsByPengadaan.get(p.id) || []))),
-        stats: {
+        stokTransaksi: isWakil ? [] : (transaksiRows || []).map(mapStokTransaksi),
+        permintaan: permintaanTampil.map((r) => mapPermintaan(r, namaById)),
+        pengadaan: isWakil ? [] : await Promise.all((pengadaanRows || []).map((p) => mapPengadaan(p, itemRowsByPengadaan.get(p.id) || []))),
+        stats: isWakil
+          ? { totalUnit: 0, totalHargaBeli: 0, totalHargaPasar: 0, jumlahDivisi: 0, kondisiBaik: 0, kondisiRusak: 0, berfoto: 0, terjual: 0, totalHargaJual: 0, rusakSiapJual: 0, jumlahKendaraan: 0 }
+          : {
           totalUnit: list.length,
           totalHargaBeli: list.reduce((s, r) => s + Number(r.harga_beli), 0),
           totalHargaPasar: list.reduce((s, r) => s + Number(r.harga_pasar ?? 0), 0),
@@ -1478,7 +1642,7 @@ const actions = {
   },
 
   async createAsset(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     await ensureMaster();
     const fotoKey = await saveFoto(args.foto);
     const kodes = [];
@@ -1500,7 +1664,7 @@ const actions = {
   },
 
   async updateAsset(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const lama = await ambilAset(args.id);
     if (!lama) throw new UserError("Aset tidak ditemukan", 404);
     const fotoKey = await saveFoto(args.foto);
@@ -1519,7 +1683,7 @@ const actions = {
   },
 
   async jualAsset(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const aset = await ambilAset(args.id);
     if (!aset) throw new UserError("Aset tidak ditemukan", 404);
     if (aset.status === "TERJUAL") throw new UserError("Aset ini sudah terjual");
@@ -1541,7 +1705,7 @@ const actions = {
   },
 
   async batalJualAsset(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const aset = await ambilAset(args.id);
     if (!aset) throw new UserError("Aset tidak ditemukan", 404);
     if (aset.status !== "TERJUAL") throw new UserError("Aset ini belum terjual");
@@ -1560,7 +1724,7 @@ const actions = {
   },
 
   async deleteAsset(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const aset = await ambilAset(args.id);
     await db(`assets?id=eq.${args.id}`, { method: "DELETE" });
     if (aset?.foto_key) await hapusFotoStorage(aset.foto_key);
@@ -1568,7 +1732,7 @@ const actions = {
   },
 
   async deleteAssets(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const ids = [...new Set(args.ids)];
     const rows = await db(`assets?id=in.(${ids.join(",")})&select=id,foto_key`);
     const existing = rows || [];
@@ -1580,7 +1744,7 @@ const actions = {
   },
 
   async createKendaraan(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const dup = await db(`kendaraan?nomor_polisi=eq.${q(args.nomorPolisi)}&select=id&limit=1`);
     if (dup && dup.length > 0) throw new UserError(`Nomor polisi ${args.nomorPolisi} sudah terdaftar`);
     const inserted = await db("kendaraan", {
@@ -1592,7 +1756,7 @@ const actions = {
   },
 
   async updateKendaraan(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const dup = await db(`kendaraan?nomor_polisi=eq.${q(args.nomorPolisi)}&select=id`);
     if ((dup || []).some((d) => d.id !== args.id)) {
       throw new UserError(`Nomor polisi ${args.nomorPolisi} sudah terdaftar`);
@@ -1606,13 +1770,13 @@ const actions = {
   },
 
   async deleteKendaraan(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     await db(`kendaraan?id=eq.${args.id}`, { method: "DELETE" });
     return { result: { ok: true } };
   },
 
   async listServis(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     let query = "servis_kendaraan?select=*";
     if (args.divisi) query += `&divisi=eq.${q(args.divisi)}`;
     if (args.nomorPolisi) query += `&nomor_polisi=eq.${q(args.nomorPolisi)}`;
@@ -1629,7 +1793,7 @@ const actions = {
   },
 
   async createServis(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const kendaraanId = args.kendaraanId ?? (await kendaraanIdDariPlat(args.nomorPolisi));
     const inserted = await db("servis_kendaraan", {
       method: "POST",
@@ -1640,7 +1804,7 @@ const actions = {
   },
 
   async updateServis(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const kendaraanId = args.kendaraanId ?? (await kendaraanIdDariPlat(args.nomorPolisi));
     await db(`servis_kendaraan?id=eq.${args.id}`, {
       method: "PATCH",
@@ -1651,13 +1815,13 @@ const actions = {
   },
 
   async deleteServis(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     await db(`servis_kendaraan?id=eq.${args.id}`, { method: "DELETE" });
     return { result: { ok: true } };
   },
 
   async addMaster(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const dup = await db(`master_items?category=eq.${q(args.category)}&select=name`);
     if ((dup || []).some((d) => d.name.toLowerCase() === args.name.toLowerCase())) {
       throw new UserError(`"${args.name}" sudah ada di data master`);
@@ -1677,7 +1841,7 @@ const actions = {
   },
 
   async updateMaster(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     await db(`master_items?id=eq.${args.id}`, {
       method: "PATCH",
       body: {
@@ -1692,7 +1856,7 @@ const actions = {
   },
 
   async deleteMaster(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     await db(`master_items?id=eq.${args.id}`, { method: "DELETE" });
     return { result: { ok: true } };
   },
@@ -1700,7 +1864,7 @@ const actions = {
   /* ---------------- Manajemen Stok (Zan, 10 Des 2026) ---------------- */
 
   async createStokGudang(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const dup = await db(`stok_gudang?kode=eq.${q(args.kode)}&select=id&limit=1`);
     if (dup && dup.length > 0) throw new UserError(`Kode gudang ${args.kode} sudah terdaftar`);
     const inserted = await db("stok_gudang", {
@@ -1712,7 +1876,7 @@ const actions = {
   },
 
   async updateStokGudang(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const dup = await db(`stok_gudang?kode=eq.${q(args.kode)}&select=id`);
     if ((dup || []).some((d) => d.id !== args.id)) {
       throw new UserError(`Kode gudang ${args.kode} sudah terdaftar`);
@@ -1726,13 +1890,13 @@ const actions = {
   },
 
   async deleteStokGudang(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     await db(`stok_gudang?id=eq.${args.id}`, { method: "DELETE" });
     return { result: { ok: true } };
   },
 
   async createStokBarang(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     /* Kode di-generate server dari jenis yang dipilih (Zan, 11 Des 2026);
        kode kiriman client (bila ada) diabaikan. */
     const kode = await kodeBarangBerikutnya(args.jenisBarang);
@@ -1749,7 +1913,7 @@ const actions = {
   },
 
   async updateStokBarang(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     /* Jenis + kode DIKUNCI setelah dibuat (Zan, 11 Des 2026): edit hanya
        boleh mengubah nama/satuan/harga/stok/keterangan. Kode/jenis kiriman
        client diabaikan. Duplikat nama (case-insensitive) tetap ditolak. */
@@ -1767,13 +1931,13 @@ const actions = {
   },
 
   async deleteStokBarang(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     await db(`stok_barang?id=eq.${args.id}`, { method: "DELETE" });
     return { result: { ok: true } };
   },
 
   async createStokTransaksi(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const inserted = await db("stok_transaksi", {
       method: "POST",
       body: stokTransaksiRow(args),
@@ -1783,7 +1947,7 @@ const actions = {
   },
 
   async updateStokTransaksi(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     await db(`stok_transaksi?id=eq.${args.id}`, {
       method: "PATCH",
       body: stokTransaksiRow(args),
@@ -1793,43 +1957,77 @@ const actions = {
   },
 
   async deleteStokTransaksi(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     await db(`stok_transaksi?id=eq.${args.id}`, { method: "DELETE" });
     return { result: { ok: true } };
   },
 
   async createPermintaan(ctx, args) {
-    await requireSession(ctx.event);
-    const inserted = await db("permintaan_barang", {
-      method: "POST",
-      body: permintaanRow(args),
-      headers: { prefer: "return=representation" },
-    });
+    const me = await penggunaDariSesi(ctx.event);
+    /* Wakil divisi: divisi + pemohon + status dipaksa dari akunnya —
+       input client diabaikan supaya wakil tidak bisa mengajukan atas
+       nama divisi lain atau langsung menyetujui. Admin: seperti biasa
+       (divisi/pemohon/status dari form). user_id selalu tercatat. */
+    const baris = permintaanRow(args);
+    if (me.role === "WAKIL_DIVISI") {
+      baris.divisi = me.divisi;
+      baris.pemohon = me.nama;
+      baris.status = "DIAJUKAN";
+    }
+    baris.user_id = me.id;
+    let inserted;
+    try {
+      inserted = await db("permintaan_barang", {
+        method: "POST",
+        body: baris,
+        headers: { prefer: "return=representation" },
+      });
+    } catch (e) {
+      /* Kolom user_id belum ada (migrasi 202612110001 belum dijalankan):
+         simpan tanpa user_id supaya permintaan tetap tercatat. */
+      const { user_id: _abaikan, ...tanpaUser } = baris;
+      inserted = await db("permintaan_barang", {
+        method: "POST",
+        body: tanpaUser,
+        headers: { prefer: "return=representation" },
+      });
+    }
     const id = inserted?.[0]?.id ?? 0;
-    if (id) await sinkronKeluarPermintaan({ ...permintaanRow(args), id });
+    if (id) await sinkronKeluarPermintaan({ ...baris, id });
     return { result: { id } };
   },
 
   async updatePermintaan(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
+    const lamaRows = await db(`permintaan_barang?id=eq.${args.id}&select=id,status,pengadaan_id&limit=1`);
+    const lama = lamaRows?.[0];
+    if (!lama) throw new UserError("Permintaan tidak ditemukan", 404);
+    const baris = permintaanRow(args);
+    if (lama.status === "DALAM PENGADAAN") {
+      /* Sudah digabung ke pengadaan: isian boleh dikoreksi, tapi status
+         tetap DALAM PENGADAAN dan tautan pengadaan_id tidak dilepas. */
+      baris.status = "DALAM PENGADAAN";
+    } else if (args.status === "DALAM PENGADAAN") {
+      throw new UserError("Status Dalam Pengadaan hanya bisa diatur lewat Gabung ke Pengadaan");
+    }
     await db(`permintaan_barang?id=eq.${args.id}`, {
       method: "PATCH",
-      body: permintaanRow(args),
+      body: baris,
       headers: { prefer: "return=minimal" },
     });
-    await sinkronKeluarPermintaan({ ...permintaanRow(args), id: args.id });
+    await sinkronKeluarPermintaan({ ...baris, id: args.id });
     return { result: { ok: true } };
   },
 
   async deletePermintaan(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     await db(`stok_transaksi?permintaan_id=eq.${args.id}`, { method: "DELETE" });
     await db(`permintaan_barang?id=eq.${args.id}`, { method: "DELETE" });
     return { result: { ok: true } };
   },
 
   async createPengadaan(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     /* Pengajuan baru SELALU berstatus DIAJUKAN — status apa pun dari
        client diabaikan (Zan, 11 Des 2026 09:17 WIB). Tanpa ini client
        bisa membuat pengajuan langsung DISETUJUI, celah yang sama polanya
@@ -1860,7 +2058,7 @@ const actions = {
   },
 
   async updatePengadaan(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     /* Edit TIDAK boleh mengubah status: pengajuan yang sudah DISETUJUI
        (atau status apa pun) harus tetap berstatus sama setelah diedit
        (Zan, 11 Des 2026). Status hanya berubah lewat updateStatusPengadaan
@@ -1890,7 +2088,7 @@ const actions = {
   },
 
   async updateStatusPengadaan(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     await db(`pengadaan?id=eq.${args.id}`, {
       method: "PATCH",
       body: { status: args.status },
@@ -1906,7 +2104,7 @@ const actions = {
      di client. Tanpa key Gemini, foto tersimpan sebagai MENUNGGU dan
      status TIDAK berubah (fallback aman). */
   async uploadFotoTtdPengadaan(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const lama = await ambilPengadaan(args.id);
     if (!lama) throw new UserError("Pengajuan tidak ditemukan", 404);
     if (lama.status === "DITOLAK") {
@@ -1953,7 +2151,7 @@ const actions = {
      dihapus setelah DISETUJUI tidak membatalkan persetujuan (keputusan
      Zan, 11 Des 2026). */
   async hapusFotoTtdPengadaan(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const lama = await ambilPengadaan(args.id);
     if (!lama) throw new UserError("Pengajuan tidak ditemukan", 404);
     await db(`pengadaan?id=eq.${args.id}`, {
@@ -1966,11 +2164,189 @@ const actions = {
   },
 
   async deletePengadaan(ctx, args) {
-    await requireSession(ctx.event);
+    await requireAdmin(ctx.event);
     const lama = await ambilPengadaan(args.id);
     await db(`pengadaan?id=eq.${args.id}`, { method: "DELETE" });
     if (lama?.foto_ttd_key) await hapusFotoStorage(lama.foto_ttd_key);
     return { result: { ok: true } };
+  },
+
+  /* ---------------- Kelola Pengguna (Admin GA saja) ---------------- */
+
+  async listPengguna(ctx) {
+    await requireAdmin(ctx.event);
+    /* select=* + petakan hanya field aman (tanpa password_hash/salt),
+       supaya tetap jalan bila kolom role/divisi/aktif belum ada. */
+    const rows = await db("users?select=*&order=nama.asc");
+    return {
+      result: {
+        pengguna: (rows || []).map((u) => ({
+          id: u.id,
+          nama: u.nama,
+          email: u.email,
+          role: u.role ?? "ADMIN",
+          divisi: u.divisi ?? null,
+          aktif: u.aktif !== false,
+          dibuat: u.created_at,
+        })),
+      },
+    };
+  },
+
+  async createPengguna(ctx, args) {
+    await requireAdmin(ctx.event);
+    if (args.role === "WAKIL_DIVISI" && !args.divisi) {
+      throw new UserError("Divisi wajib dipilih untuk Wakil Divisi");
+    }
+    if (!DIVISI_STOK.includes(args.divisi) && args.role === "WAKIL_DIVISI") {
+      throw new UserError("Divisi tidak dikenal");
+    }
+    const divisi = args.role === "WAKIL_DIVISI" ? args.divisi : null;
+    const existing = await db(`users?email=eq.${q(args.email)}&select=id&limit=1`);
+    if (existing && existing.length > 0) throw new UserError("Email itu sudah terdaftar");
+    const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    const passwordHash = await hashPassword(args.password, salt);
+    try {
+      const inserted = await db("users", {
+        method: "POST",
+        body: { nama: args.nama, email: args.email, password_hash: passwordHash, salt, role: args.role, divisi },
+        headers: { prefer: "return=representation" },
+      });
+      return { result: { id: inserted?.[0]?.id ?? 0 } };
+    } catch (e) {
+      if (e.status === 409) throw new UserError("Email itu sudah terdaftar");
+      if (String(e.detail || "").includes("column")) {
+        throw new UserError("Migrasi pengguna (202612110001) belum dijalankan di Supabase");
+      }
+      throw e;
+    }
+  },
+
+  async updatePengguna(ctx, args) {
+    const me = await requireAdmin(ctx.event);
+    if (args.id === me.id) throw new UserError("Peran akun sendiri tidak bisa diubah di sini");
+    if (args.role === "WAKIL_DIVISI" && !args.divisi) {
+      throw new UserError("Divisi wajib dipilih untuk Wakil Divisi");
+    }
+    const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
+    if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
+    /* Admin terakhir tidak boleh diturunkan perannya. */
+    if ((target.role ?? "ADMIN") === "ADMIN" && args.role !== "ADMIN") {
+      const semua = await db("users?select=id,role,aktif");
+      const adminAktif = (semua || []).filter((u) => (u.role ?? "ADMIN") === "ADMIN" && u.aktif !== false);
+      if (adminAktif.length <= 1) throw new UserError("Tidak bisa mengubah peran admin terakhir");
+    }
+    await db(`users?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: { nama: args.nama, role: args.role, divisi: args.role === "WAKIL_DIVISI" ? args.divisi : null },
+      headers: { prefer: "return=minimal" },
+    });
+    return { result: { ok: true } };
+  },
+
+  async resetPasswordPengguna(ctx, args) {
+    await requireAdmin(ctx.event);
+    const target = (await db(`users?id=eq.${args.id}&select=id&limit=1`))?.[0];
+    if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
+    const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    const passwordHash = await hashPassword(args.password, salt);
+    await db(`users?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: { password_hash: passwordHash, salt },
+      headers: { prefer: "return=minimal" },
+    });
+    return { result: { ok: true } };
+  },
+
+  async setAktifPengguna(ctx, args) {
+    const me = await requireAdmin(ctx.event);
+    if (args.id === me.id) throw new UserError("Tidak bisa menonaktifkan akun sendiri");
+    const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
+    if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
+    if (!args.aktif && (target.role ?? "ADMIN") === "ADMIN") {
+      const semua = await db("users?select=id,role,aktif");
+      const adminAktif = (semua || []).filter((u) => (u.role ?? "ADMIN") === "ADMIN" && u.aktif !== false);
+      if (adminAktif.length <= 1) throw new UserError("Tidak bisa menonaktifkan admin terakhir");
+    }
+    await db(`users?id=eq.${args.id}`, {
+      method: "PATCH",
+      body: { aktif: args.aktif },
+      headers: { prefer: "return=minimal" },
+    });
+    return { result: { ok: true } };
+  },
+
+  async deletePengguna(ctx, args) {
+    const me = await requireAdmin(ctx.event);
+    if (args.id === me.id) throw new UserError("Tidak bisa menghapus akun sendiri");
+    const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
+    if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
+    if ((target.role ?? "ADMIN") === "ADMIN") {
+      const semua = await db("users?select=id,role,aktif");
+      const adminAktif = (semua || []).filter((u) => (u.role ?? "ADMIN") === "ADMIN" && u.aktif !== false);
+      if (adminAktif.length <= 1) throw new UserError("Tidak bisa menghapus admin terakhir");
+    }
+    await db(`users?id=eq.${args.id}`, { method: "DELETE" });
+    return { result: { ok: true } };
+  },
+
+  /* ---------------- Gabung Permintaan ke Pengadaan (Admin GA saja) -----
+     Satu pengadaan baru dari permintaan bulan yang dipilih: barang yang
+     sama qty-nya dijumlah (gabungItemPermintaan), harga/satuan dari
+     master. Permintaan yang ikut jadi DALAM PENGADAAN + tertaut
+     pengadaan_id, supaya tidak bisa digabung dua kali. */
+  async gabungPermintaanKePengadaan(ctx, args) {
+    await requireAdmin(ctx.event);
+    /* Prasyarat: kolom pengadaan_id (migrasi 202612110001). Dicek dulu
+       SEBELUM pengadaan dibuat supaya tidak ada setengah jalan. */
+    const probe = await db("permintaan_barang?select=pengadaan_id&limit=1").catch(() => null);
+    if (!probe) {
+      throw new UserError("Migrasi permintaan digital (202612110001) belum dijalankan di Supabase");
+    }
+    const ids = [...new Set(args.permintaanIds)];
+    const rows = await db(`permintaan_barang?id=in.(${ids.join(",")})&select=*`);
+    const byId = new Map((rows || []).map((r) => [r.id, r]));
+    const hilang = ids.filter((id) => !byId.has(id));
+    if (hilang.length > 0) throw new UserError(`Permintaan tidak ditemukan: ${hilang.join(", ")}`);
+    const tidakBoleh = ids
+      .map((id) => byId.get(id))
+      .filter((r) => r.status === "DITOLAK" || r.status === "DALAM PENGADAAN");
+    if (tidakBoleh.length > 0) {
+      throw new UserError("Ada permintaan yang ditolak / sudah digabung — tidak bisa digabung lagi");
+    }
+    const masters = await db("stok_barang?select=id,nama_barang,satuan,harga_satuan");
+    const items = gabungItemPermintaan([...byId.values()], masters || []);
+    if (items.length === 0) {
+      throw new UserError("Tidak ada item dengan jumlah yang bisa digabung (semua jumlah kosong/nol)");
+    }
+    const inserted = await db("pengadaan", {
+      method: "POST",
+      body: {
+        ...pengadaanRow({
+          tanggalPengajuan: args.tanggalPengajuan,
+          periodeKebutuhan: args.periodeKebutuhan,
+          divisi: args.divisi,
+          pemohon: args.pemohon,
+          keterangan: args.keterangan || `Gabungan ${ids.length} permintaan divisi`,
+        }),
+        status: "DIAJUKAN",
+      },
+      headers: { prefer: "return=representation" },
+    });
+    const pengadaanId = inserted?.[0]?.id ?? 0;
+    if (!pengadaanId) throw new Error("Gagal membuat pengadaan gabungan");
+    await db("pengadaan_item", {
+      method: "POST",
+      body: items.map((it) => pengadaanItemRow(pengadaanId, it)),
+    });
+    for (const id of ids) {
+      await db(`permintaan_barang?id=eq.${id}`, {
+        method: "PATCH",
+        body: { status: "DALAM PENGADAAN", pengadaan_id: pengadaanId },
+        headers: { prefer: "return=minimal" },
+      });
+    }
+    return { result: { id: pengadaanId, jumlahPermintaan: ids.length, jumlahItem: items.length } };
   },
 
   async getAsetPublik(ctx, args) {

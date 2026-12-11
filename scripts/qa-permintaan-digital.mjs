@@ -1,0 +1,628 @@
+/* QA Permintaan Digital + Kelola Pengguna (Zan, 11 Des 2026):
+   - Skoping peran: wakil hanya lihat permintaan divisinya + katalog,
+     tidak bisa setujui/tolak/edit/hapus, tidak bisa akses pengadaan/
+     stok/aset/kendaraan/master/pengguna (403 di server, bukan cuma UI).
+   - Matematika gabung: qty barang sama dijumlah lintas divisi, DITOLAK
+     tidak ikut, gabung kedua ditolak, cocok-nama bila barang_id NULL.
+   - Rekap bulan berjalan: hitung per divisi benar, divisi tanpa
+     permintaan terdeteksi (baris 0).
+   - Kelola Pengguna: tidak bisa hapus/nonaktifkan diri sendiri atau
+     admin terakhir, password lemah ditolak, akun nonaktif tidak bisa login.
+   - Status DALAM PENGADAAN + tautan pengadaan_id; baris KELUAR permintaan
+     yang sudah disetujui tetap ada setelah digabung.
+   Menjalankan handler Netlify DAN Vercel ASLI dengan fetch di-stub
+   (Supabase tiruan di memori), jadi tidak butuh database sungguhan,
+   plus mengekstrak helper ASLI rekapBulanBerjalan &
+   gabungPratinjauPermintaan dari client/src/App.tsx.
+   Jalankan: node scripts/qa-permintaan-digital.mjs
+   Keluar non-zero bila ada cek yang gagal. */
+import { createHash, pbkdf2Sync } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const DIR = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(DIR, "..");
+process.env.SUPABASE_URL = "https://test.supabase.co";
+process.env.SUPABASE_SERVICE_ROLE_KEY = "test-key";
+process.env.ALLOW_REGISTRATION = "false";
+
+let lolos = 0;
+let gagal = 0;
+function cek(nama, ok, info = "") {
+  if (ok) { lolos++; console.log(`  OK   ${nama}`); }
+  else { gagal++; console.log(`  FAIL ${nama} ${info}`); }
+}
+
+/* ---------- Supabase tiruan ---------- */
+const sha256 = (t) => createHash("sha256").update(t).digest("hex");
+const hashPw = (pw, saltHex) =>
+  pbkdf2Sync(pw, Buffer.from(saltHex, "hex"), 100_000, 32, "sha256").toString("hex");
+const SALT_ADMIN = "aa".repeat(16);
+const SALT_WAKIL = "bb".repeat(16);
+
+function fixtures() {
+  return {
+    users: [
+      { id: 1, nama: "Admin GA", email: "admin@contoh.com", password_hash: hashPw("Admin123!", SALT_ADMIN), salt: SALT_ADMIN, role: "ADMIN", divisi: null, aktif: true, created_at: "2026-12-01T00:00:00Z" },
+      { id: 2, nama: "Wakil UFS", email: "wakil-ufs@contoh.com", password_hash: hashPw("Wakil123!", SALT_WAKIL), salt: SALT_WAKIL, role: "WAKIL_DIVISI", divisi: "UFS", aktif: true, created_at: "2026-12-02T00:00:00Z" },
+      { id: 3, nama: "Wakil FFI", email: "wakil-ffi@contoh.com", password_hash: hashPw("Wakil123!", SALT_WAKIL), salt: SALT_WAKIL, role: "WAKIL_DIVISI", divisi: "FFI", aktif: true, created_at: "2026-12-02T00:00:00Z" },
+      { id: 4, nama: "Wakil Nonaktif", email: "wakil-off@contoh.com", password_hash: hashPw("Wakil123!", SALT_WAKIL), salt: SALT_WAKIL, role: "WAKIL_DIVISI", divisi: "Kino GT", aktif: false, created_at: "2026-12-02T00:00:00Z" },
+    ],
+    sessions: {
+      [sha256("token-admin")]: { email: "admin@contoh.com", nama: "Admin GA", expires_at: new Date(Date.now() + 3600_000).toISOString() },
+      [sha256("token-wakil")]: { email: "wakil-ufs@contoh.com", nama: "Wakil UFS", expires_at: new Date(Date.now() + 3600_000).toISOString() },
+      [sha256("token-ffi")]: { email: "wakil-ffi@contoh.com", nama: "Wakil FFI", expires_at: new Date(Date.now() + 3600_000).toISOString() },
+      [sha256("token-off")]: { email: "wakil-off@contoh.com", nama: "Wakil Nonaktif", expires_at: new Date(Date.now() + 3600_000).toISOString() },
+    },
+    master_items: [{ id: 1, category: "divisi", name: "Kantor Pusat", code: "KPS" }],
+    assets: [],
+    kendaraan: [],
+    servis_kendaraan: [],
+    stok_gudang: [{ id: 1, kode: "GDA-ATK", nama: "Gudang ATK" }],
+    stok_barang: [
+      { id: 68, kode_barang: "ATK-068", jenis_barang: "ATK", nama_barang: "Pita Epson SO15531/15086", satuan: "Pcs", harga_satuan: 184000, stok_awal: 10, stok_minimum: 2 },
+      { id: 70, kode_barang: "ATK-070", jenis_barang: "ATK", nama_barang: "Kertas A4", satuan: "Rim", harga_satuan: 50000, stok_awal: 20, stok_minimum: 5 },
+      { id: 71, kode_barang: "ATK-071", jenis_barang: "ATK", nama_barang: "Pulpen", satuan: "Pcs", harga_satuan: 3000, stok_awal: 50, stok_minimum: 10 },
+    ],
+    stok_transaksi: [
+      { id: 900, tanggal: "2026-12-05", jenis: "KELUAR", barang_id: 70, nama_barang: "Kertas A4", jumlah: 3, satuan: "Rim", harga_satuan: 50000, total: 150000, divisi: "FFI", permintaan_id: 12 },
+    ],
+    permintaan_barang: [
+      { id: 10, tanggal: "2026-12-03", divisi: "UFS", pemohon: "Wakil UFS", user_id: 2, pengadaan_id: null, barang_id: 70, nama_barang: "Kertas A4", spesifikasi: null, jumlah: 5, satuan: "Rim", harga_satuan: 50000, total: 250000, status: "DIAJUKAN" },
+      { id: 11, tanggal: "2026-12-04", divisi: "UFS", pemohon: "Wakil UFS", user_id: 2, pengadaan_id: null, barang_id: 71, nama_barang: "Pulpen", spesifikasi: null, jumlah: 2, satuan: "Pcs", harga_satuan: 3000, total: 6000, status: "DIAJUKAN" },
+      { id: 12, tanggal: "2026-12-05", divisi: "FFI", pemohon: "Wakil FFI", user_id: 3, pengadaan_id: null, barang_id: 70, nama_barang: "Kertas A4", spesifikasi: null, jumlah: 3, satuan: "Rim", harga_satuan: 50000, total: 150000, status: "DISETUJUI" },
+      { id: 13, tanggal: "2026-12-06", divisi: "FFI", pemohon: "Wakil FFI", user_id: 3, pengadaan_id: null, barang_id: null, nama_barang: "Kresek Sampah Uk. 60", spesifikasi: null, jumlah: 4, satuan: "Pak", harga_satuan: 15000, total: 60000, status: "DIAJUKAN" },
+      { id: 14, tanggal: "2026-12-06", divisi: "UFS", pemohon: "Wakil UFS", user_id: 2, pengadaan_id: null, barang_id: 71, nama_barang: "Pulpen", spesifikasi: null, jumlah: 10, satuan: "Pcs", harga_satuan: 3000, total: 30000, status: "DITOLAK" },
+      { id: 15, tanggal: "2026-11-20", divisi: "UFS", pemohon: "Wakil UFS", user_id: 2, pengadaan_id: null, barang_id: 70, nama_barang: "Kertas A4", spesifikasi: null, jumlah: 1, satuan: "Rim", harga_satuan: 50000, total: 50000, status: "DIAJUKAN" },
+      { id: 16, tanggal: "2026-12-07", divisi: "Kino MT", pemohon: "Admin GA", user_id: 1, pengadaan_id: null, barang_id: null, nama_barang: "kresek sampah uk.60", spesifikasi: null, jumlah: 6, satuan: "Pak", harga_satuan: 15000, total: 90000, status: "DIAJUKAN" },
+      { id: 17, tanggal: "2026-12-08", divisi: "Unilever", pemohon: "Admin GA", user_id: 1, pengadaan_id: null, barang_id: 71, nama_barang: "Pulpen", spesifikasi: null, jumlah: null, satuan: "Pcs", harga_satuan: 3000, total: null, status: "DIAJUKAN" },
+    ],
+    pengadaan: [],
+    pengadaan_item: [],
+    login_attempts: [],
+  };
+}
+
+let DB = fixtures();
+let tulis = [];
+let tanpaKolomUser = false;
+
+function jsonRes(status, obj) {
+  const teks = JSON.stringify(obj);
+  return { ok: status >= 200 && status < 300, status, text: async () => teks, json: async () => obj };
+}
+
+function cocokFilter(row, key, expr) {
+  if (key === "select" || key === "order" || key === "limit" || key === "offset") return true;
+  const mEq = /^eq\.(.*)$/.exec(expr);
+  if (mEq) return String(row[key] ?? "") === decodeURIComponent(mEq[1]);
+  const mIn = /^in\.\((.*)\)$/.exec(expr);
+  if (mIn) return mIn[1].split(",").map((s) => s.trim()).includes(String(row[key] ?? ""));
+  const mLike = /^like\.(.*)$/.exec(expr);
+  if (mLike) {
+    const pola = decodeURIComponent(mLike[1]).replace(/%/g, "");
+    return String(row[key] ?? "").includes(pola);
+  }
+  const mGte = /^gte\.(.*)$/.exec(expr);
+  if (mGte) return String(row[key] ?? "") >= decodeURIComponent(mGte[1]);
+  const mLte = /^lte\.(.*)$/.exec(expr);
+  if (mLte) return String(row[key] ?? "") <= decodeURIComponent(mLte[1]);
+  return true;
+}
+
+globalThis.fetch = async (url, opts = {}) => {
+  const method = opts.method || "GET";
+  const u = String(url);
+  if (u.includes("/storage/v1/")) return jsonRes(200, { signedURL: "/sign/foto.jpg" });
+  const m = /\/rest\/v1\/([^?]+)\??(.*)$/.exec(u);
+  if (!m) return jsonRes(404, { error: "tidak distub: " + u });
+  const [, tabel, qs] = m;
+  const params = new URLSearchParams(qs || "");
+  /* Sesi: cocokkan hash token. */
+  if (tabel === "sessions" && method === "GET") {
+    const hash = (params.get("token_hash") || "").replace(/^eq\./, "");
+    const s = DB.sessions[hash];
+    return jsonRes(200, s ? [s] : []);
+  }
+  if (tabel === "login_attempts") {
+    if (method === "GET") return jsonRes(200, []);
+    return jsonRes(201, {});
+  }
+  const rows = DB[tabel];
+  if (!rows) return jsonRes(404, { error: "tabel tidak distub: " + tabel });
+  if (method === "GET") {
+    let hasil = [...rows];
+    for (const [k, v] of params.entries()) hasil = hasil.filter((r) => cocokFilter(r, k, v));
+    const order = params.get("order");
+    if (order) {
+      const [kol, arah] = order.split(".");
+      hasil.sort((a, b) => {
+        const va = a[kol]; const vb = b[kol];
+        if (va == null && vb == null) return 0;
+        if (va == null) return 1;
+        if (vb == null) return -1;
+        const c = typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb));
+        return arah === "desc" ? -c : c;
+      });
+    }
+    const limit = params.get("limit");
+    if (limit) hasil = hasil.slice(0, Number(limit));
+    return jsonRes(200, hasil);
+  }
+  if (method === "POST") {
+    const body = JSON.parse(opts.body || "{}");
+    if (tabel === "permintaan_barang" && tanpaKolomUser && body.user_id !== undefined) {
+      return jsonRes(400, { message: 'column "user_id" does not exist' });
+    }
+    if (tabel === "sessions") {
+      /* buatSesi menyimpan token_hash -> email/nama; tabel sessions
+         di-stub sebagai peta, bukan array. */
+      DB.sessions[body.token_hash] = { email: body.email, nama: body.nama, expires_at: body.expires_at };
+      return jsonRes(201, {});
+    }
+    const daftar = Array.isArray(body) ? body : [body];
+    let idBerikut = Math.max(0, ...rows.map((r) => r.id || 0)) + 1;
+    const dibuat = daftar.map((b) => {
+      const row = { ...b, id: idBerikut++ };
+      rows.push(row);
+      return row;
+    });
+    tulis.push({ tabel, method, body });
+    const prefer = (opts.headers?.prefer || "");
+    return jsonRes(201, prefer.includes("return=representation") ? dibuat : {});
+  }
+  if (method === "PATCH") {
+    const body = JSON.parse(opts.body || "{}");
+    let kena = [...rows];
+    for (const [k, v] of params.entries()) kena = kena.filter((r) => cocokFilter(r, k, v));
+    for (const r of kena) Object.assign(r, body);
+    tulis.push({ tabel, method, body, ids: kena.map((r) => r.id) });
+    return jsonRes(200, {});
+  }
+  if (method === "DELETE") {
+    let kena = [...rows];
+    for (const [k, v] of params.entries()) kena = kena.filter((r) => cocokFilter(r, k, v));
+    for (const r of kena) rows.splice(rows.indexOf(r), 1);
+    /* Hanya catat bila benar-benar ada baris yang terhapus: DELETE yang
+       tidak kena baris (mis. sinkron KELUAR untuk permintaan baru) bukan
+       penghapusan dan tidak boleh membuat cek "tidak dihapus" gagal. */
+    if (kena.length > 0) tulis.push({ tabel, method, ids: kena.map((r) => r.id) });
+    return jsonRes(200, {});
+  }
+  return jsonRes(404, { error: "method tidak distub" });
+};
+
+const event = (action, args, token) => ({
+  httpMethod: "POST",
+  headers: { "x-ptr-request": "1", cookie: `ptr_session=${token}`, host: "test.local" },
+  body: JSON.stringify({ action, args }),
+});
+async function panggilNetlify(handler, action, args, token = "token-admin") {
+  const res = await handler(event(action, args, token));
+  return { status: res.statusCode, body: JSON.parse(res.body) };
+}
+async function panggilVercel(handler, action, args, token = "token-admin") {
+  let statusCode = 0;
+  let body = "";
+  const res = {
+    setHeader() {},
+    status(code) { statusCode = code; return this; },
+    send(b) { body = b; return this; },
+  };
+  const req = {
+    method: "POST",
+    headers: { "x-ptr-request": "1", cookie: `ptr_session=${token}`, host: "test.local" },
+    body: { action, args },
+  };
+  await handler(req, res);
+  return { status: statusCode, body: JSON.parse(body) };
+}
+
+const ARGS_PERMINTAAN = {
+  token: "x",
+  tanggal: "2026-12-11",
+  divisi: "FFI",
+  pemohon: "Orang Lain",
+  barangId: 70,
+  namaBarang: "Kertas A4",
+  jumlah: 2,
+  satuan: "Rim",
+  hargaSatuan: 50000,
+  total: 100000,
+  status: "DISETUJUI",
+};
+
+const modNetlify = await import(pathToFileURL(join(ROOT, "deploy", "netlify", "functions", "api.mjs")).href + "?uji=permintaan-digital");
+const modVercel = await import(pathToFileURL(join(ROOT, "deploy", "api", "index.js")).href + "?uji=permintaan-digital");
+
+function reset() {
+  DB = fixtures();
+  tulis = [];
+  tanpaKolomUser = false;
+}
+
+/* ================= 1. getData: skoping peran ================= */
+console.log("== 1. getData: wakil hanya lihat divisinya, admin lihat semua ==");
+{
+  reset();
+  const r = await panggilNetlify(modNetlify.handler, "getData", { token: "x" }, "token-wakil");
+  cek("wakil getData 200", r.status === 200, JSON.stringify(r.body));
+  cek("pengguna wakil dikenali (role + divisi)", r.body.result?.pengguna?.role === "WAKIL_DIVISI" && r.body.result?.pengguna?.divisi === "UFS", JSON.stringify(r.body.result?.pengguna));
+  const divisi = new Set((r.body.result?.permintaan || []).map((p) => p.divisi));
+  cek("wakil hanya dapat permintaan UFS", divisi.size === 1 && divisi.has("UFS"), JSON.stringify([...divisi]));
+  cek("wakil TIDAK dapat aset/kendaraan/pengadaan", (r.body.result?.assets || []).length === 0 && (r.body.result?.kendaraan || []).length === 0 && (r.body.result?.pengadaan || []).length === 0);
+  cek("wakil tetap dapat katalog barang (picker)", (r.body.result?.stokBarang || []).length === 3);
+  cek("diajukanOleh terisi dari user_id", (r.body.result?.permintaan || []).every((p) => p.diajukanOleh === "Wakil UFS"), JSON.stringify(r.body.result?.permintaan?.map((p) => p.diajukanOleh)));
+  cek("respons wakil tidak berisi password_hash", !JSON.stringify(r.body).includes("password_hash"));
+
+  const ra = await panggilNetlify(modNetlify.handler, "getData", { token: "x" }, "token-admin");
+  cek("admin getData 200", ra.status === 200);
+  cek("admin lihat semua divisi permintaan", new Set((ra.body.result?.permintaan || []).map((p) => p.divisi)).size === 4, JSON.stringify((ra.body.result?.permintaan || []).map((p) => p.divisi)));
+  cek("admin lihat pengadaan + stok", (ra.body.result?.stokBarang || []).length === 3);
+  cek("pengguna admin dikenali", ra.body.result?.pengguna?.role === "ADMIN");
+}
+
+/* ================= 2. createPermintaan: wakil dipaksa akunnya ================= */
+console.log("== 2. createPermintaan wakil: divisi/pemohon/status dipaksa dari akun ==");
+{
+  reset();
+  const r = await panggilNetlify(modNetlify.handler, "createPermintaan", ARGS_PERMINTAAN, "token-wakil");
+  cek("wakil create 200", r.status === 200, JSON.stringify(r.body));
+  const kirim = tulis.find((t) => t.tabel === "permintaan_barang" && t.method === "POST");
+  cek("divisi dipaksa UFS (bukan FFI kiriman)", kirim?.body?.divisi === "UFS", JSON.stringify(kirim?.body));
+  cek("pemohon dipaksa nama akun", kirim?.body?.pemohon === "Wakil UFS", JSON.stringify(kirim?.body));
+  cek("status dipaksa DIAJUKAN (bukan DISETUJUI kiriman)", kirim?.body?.status === "DIAJUKAN", JSON.stringify(kirim?.body));
+  cek("user_id tercatat", kirim?.body?.user_id === 2, JSON.stringify(kirim?.body));
+  cek("tidak ada baris KELUAR dibuat untuk DIAJUKAN", !tulis.some((t) => t.tabel === "stok_transaksi" && t.method === "POST"));
+
+  reset();
+  const ra = await panggilNetlify(modNetlify.handler, "createPermintaan", ARGS_PERMINTAAN, "token-admin");
+  cek("admin create 200", ra.status === 200, JSON.stringify(ra.body));
+  const kirimA = tulis.find((t) => t.tabel === "permintaan_barang" && t.method === "POST");
+  cek("admin: divisi/status dari form dipertahankan", kirimA?.body?.divisi === "FFI" && kirimA?.body?.status === "DISETUJUI", JSON.stringify(kirimA?.body));
+  cek("admin: user_id tercatat", kirimA?.body?.user_id === 1);
+  cek("admin DISETUJUI -> baris KELUAR dibuat", tulis.some((t) => t.tabel === "stok_transaksi" && t.method === "POST" && t.body?.jenis === "KELUAR"));
+}
+
+/* ================= 3. createPermintaan tanpa kolom user_id (pra-migrasi) ================= */
+console.log("== 3. Fallback pra-migrasi: insert tanpa user_id bila kolom belum ada ==");
+{
+  reset();
+  tanpaKolomUser = true;
+  const r = await panggilNetlify(modNetlify.handler, "createPermintaan", { ...ARGS_PERMINTAAN, divisi: "UFS", status: "DIAJUKAN" }, "token-admin");
+  cek("create tetap 200 walau kolom user_id belum ada", r.status === 200, JSON.stringify(r.body));
+  const kirim = tulis.filter((t) => t.tabel === "permintaan_barang" && t.method === "POST");
+  cek("percobaan kedua tanpa user_id yang tersimpan", kirim.length === 1 && kirim[0].body.user_id === undefined, JSON.stringify(kirim));
+}
+
+/* ================= 4. Wakil ditolak di aksi lain ================= */
+console.log("== 4. Wakil ditolak: update/hapus permintaan, pengadaan, stok, servis, pengguna ==");
+{
+  reset();
+  const uji = [
+    ["updatePermintaan", { token: "x", id: 10, ...ARGS_PERMINTAAN }],
+    ["deletePermintaan", { token: "x", id: 10 }],
+    ["createPengadaan", { token: "x", tanggalPengajuan: "2026-12-11", periodeKebutuhan: "Desember", divisi: "HRGA", pemohon: "X", items: [{ namaBarang: "Kertas A4", qty: 1 }] }],
+    ["createStokBarang", { token: "x", jenisBarang: "ATK", namaBarang: "Baru" }],
+    ["createStokTransaksi", { token: "x", tanggal: "2026-12-11", jenis: "MASUK", namaBarang: "Kertas A4", jumlah: 1 }],
+    ["createAsset", { token: "x", grup: "General Affair", jenis: "Furniture", nama: "Meja Kerja", divisi: "Kantor Pusat", hargaBeli: 100, tanggalMasuk: "2026-12-11", keterangan: "Baik", status: "DI LOKASI", jumlah: 1 }],
+    ["listServis", { token: "x" }],
+    ["listPengguna", { token: "x" }],
+    ["gabungPermintaanKePengadaan", { token: "x", permintaanIds: [10], tanggalPengajuan: "2026-12-11", periodeKebutuhan: "Desember", divisi: "Semua Divisi", pemohon: "Admin GA" }],
+  ];
+  for (const [aksi, args] of uji) {
+    const r = await panggilNetlify(modNetlify.handler, aksi, args, "token-wakil");
+    cek(`${aksi} wakil -> 403`, r.status === 403, JSON.stringify(r.body));
+  }
+  const r2 = await panggilNetlify(modNetlify.handler, "createPermintaan", ARGS_PERMINTAAN, "token-ffi");
+  cek("wakil FFI tetap bisa create (divisinya sendiri)", r2.status === 200, JSON.stringify(r2.body));
+}
+
+/* ================= 5. updatePermintaan: aturan DALAM PENGADAAN ================= */
+console.log("== 5. updatePermintaan admin: baris DALAM PENGADAAN statusnya dikunci ==");
+{
+  reset();
+  /* Tandai id 10 sebagai DALAM PENGADAAN dulu (simulasi hasil gabung). */
+  DB.permintaan_barang.find((p) => p.id === 10).status = "DALAM PENGADAAN";
+  DB.permintaan_barang.find((p) => p.id === 10).pengadaan_id = 50;
+  const r = await panggilNetlify(modNetlify.handler, "updatePermintaan", { token: "x", id: 10, ...ARGS_PERMINTAAN, divisi: "UFS", status: "DISETUJUI", jumlah: 6, total: 300000 }, "token-admin");
+  cek("edit baris DALAM -> 200", r.status === 200, JSON.stringify(r.body));
+  const patch = tulis.find((t) => t.tabel === "permintaan_barang" && t.method === "PATCH");
+  cek("PATCH status tetap DALAM PENGADAAN", patch?.body?.status === "DALAM PENGADAAN", JSON.stringify(patch?.body));
+  cek("PATCH jumlah baru tetap tersimpan", patch?.body?.jumlah === 6);
+
+  reset();
+  const r2 = await panggilNetlify(modNetlify.handler, "updatePermintaan", { token: "x", id: 10, ...ARGS_PERMINTAAN, divisi: "UFS", status: "DALAM PENGADAAN" }, "token-admin");
+  cek("set DALAM manual dari DIAJUKAN -> 400", r2.status === 400, JSON.stringify(r2.body));
+
+  reset();
+  /* DALAM PENGADAAN yang sebelumnya DISETUJUI: baris KELUAR dipertahankan. */
+  DB.permintaan_barang.find((p) => p.id === 12).status = "DALAM PENGADAAN";
+  DB.permintaan_barang.find((p) => p.id === 12).pengadaan_id = 50;
+  const r3 = await panggilNetlify(modNetlify.handler, "updatePermintaan", { token: "x", id: 12, tanggal: "2026-12-05", divisi: "FFI", pemohon: "Wakil FFI", barangId: 70, namaBarang: "Kertas A4", jumlah: 4, satuan: "Rim", hargaSatuan: 50000, total: 200000, status: "DALAM PENGADAAN" }, "token-admin");
+  cek("edit DALAM (ex-DISETUJUI) -> 200", r3.status === 200, JSON.stringify(r3.body));
+  cek("baris KELUAR TIDAK dihapus (tidak ada DELETE stok_transaksi)", !tulis.some((t) => t.tabel === "stok_transaksi" && t.method === "DELETE"));
+  const patchKeluar = tulis.find((t) => t.tabel === "stok_transaksi" && t.method === "PATCH");
+  cek("baris KELUAR qty diperbarui jadi 4", patchKeluar?.body?.jumlah === 4, JSON.stringify(patchKeluar?.body));
+}
+
+/* ================= 6. Gabung ke pengadaan ================= */
+console.log("== 6. gabungPermintaanKePengadaan: qty dijumlah, DITOLAK/DALAM ditolak ==");
+{
+  reset();
+  const r = await panggilNetlify(
+    modNetlify.handler,
+    "gabungPermintaanKePengadaan",
+    { token: "x", permintaanIds: [10, 12, 11, 13, 16], tanggalPengajuan: "2026-12-11", periodeKebutuhan: "Desember 2026", divisi: "Semua Divisi", pemohon: "Admin GA" },
+    "token-admin",
+  );
+  cek("gabung 200", r.status === 200, JSON.stringify(r.body));
+  cek("id pengadaan dikembalikan", r.body.result?.id > 0, JSON.stringify(r.body));
+  cek("jumlahPermintaan = 5", r.body.result?.jumlahPermintaan === 5, JSON.stringify(r.body));
+  const postPengadaan = tulis.find((t) => t.tabel === "pengadaan" && t.method === "POST");
+  cek("pengadaan baru status DIAJUKAN", postPengadaan?.body?.status === "DIAJUKAN", JSON.stringify(postPengadaan?.body));
+  const postItem = tulis.find((t) => t.tabel === "pengadaan_item" && t.method === "POST");
+  const items = postItem?.body || [];
+  cek("jumlahItem gabungan = 3 (Kertas A4, Pulpen, Kresek)", items.length === 3, JSON.stringify(items));
+  const kertas = items.find((i) => i.nama_barang === "Kertas A4");
+  cek("Kertas A4 qty dijumlah lintas divisi: 5 + 3 = 8", kertas?.qty === 8, JSON.stringify(kertas));
+  cek("Kertas A4 harga dari master (50000)", kertas?.harga_satuan === 50000, JSON.stringify(kertas));
+  cek("Kertas A4 barang_id dari master (70)", kertas?.barang_id === 70);
+  const kresek = items.find((i) => i.nama_barang === "Kresek Sampah Uk. 60");
+  cek("Kresek cocok-nama case-insensitive (id 13 + 16): qty 4 + 6 = 10", kresek?.qty === 10, JSON.stringify(kresek));
+  cek("Kresek tanpa barang_id (NULL) tetap masuk", kresek?.barang_id === null || kresek?.barang_id === undefined, JSON.stringify(kresek));
+  const pulpen = items.find((i) => i.nama_barang === "Pulpen");
+  cek("Pulpen qty 2 (hanya id 11; id 14 DITOLAK tidak ikut)", pulpen?.qty === 2, JSON.stringify(pulpen));
+  const patchMinta = tulis.filter((t) => t.tabel === "permintaan_barang" && t.method === "PATCH");
+  cek("5 permintaan di-PATCH ke DALAM PENGADAAN + pengadaan_id", patchMinta.length === 5 && patchMinta.every((t) => t.body?.status === "DALAM PENGADAAN" && t.body?.pengadaan_id === r.body.result.id), JSON.stringify(patchMinta));
+
+  /* Gabung kedua atas id yang sama -> ditolak. */
+  const r2 = await panggilNetlify(
+    modNetlify.handler,
+    "gabungPermintaanKePengadaan",
+    { token: "x", permintaanIds: [10, 12], tanggalPengajuan: "2026-12-11", periodeKebutuhan: "Desember 2026", divisi: "Semua Divisi", pemohon: "Admin GA" },
+    "token-admin",
+  );
+  cek("gabung kedua (sudah DALAM) -> 400", r2.status === 400, JSON.stringify(r2.body));
+
+  /* DITOLAK tidak bisa ikut. */
+  reset();
+  const r3 = await panggilNetlify(
+    modNetlify.handler,
+    "gabungPermintaanKePengadaan",
+    { token: "x", permintaanIds: [14], tanggalPengajuan: "2026-12-11", periodeKebutuhan: "Desember 2026", divisi: "Semua Divisi", pemohon: "Admin GA" },
+    "token-admin",
+  );
+  cek("gabung DITOLAK saja -> 400", r3.status === 400, JSON.stringify(r3.body));
+  cek("tidak ada pengadaan dibuat saat gabung gagal", !tulis.some((t) => t.tabel === "pengadaan" && t.method === "POST"));
+
+  /* Jumlah null -> item dilewati; bila semua null -> 400. */
+  reset();
+  const r4 = await panggilNetlify(
+    modNetlify.handler,
+    "gabungPermintaanKePengadaan",
+    { token: "x", permintaanIds: [17], tanggalPengajuan: "2026-12-11", periodeKebutuhan: "Desember 2026", divisi: "Semua Divisi", pemohon: "Admin GA" },
+    "token-admin",
+  );
+  cek("gabung semua jumlah null -> 400", r4.status === 400, JSON.stringify(r4.body));
+
+  /* Gabung campuran: satu null + satu berisi -> yang berisi masuk, yang null tetap ditandai. */
+  reset();
+  const r5 = await panggilNetlify(
+    modNetlify.handler,
+    "gabungPermintaanKePengadaan",
+    { token: "x", permintaanIds: [17, 11], tanggalPengajuan: "2026-12-11", periodeKebutuhan: "Desember 2026", divisi: "Semua Divisi", pemohon: "Admin GA" },
+    "token-admin",
+  );
+  cek("gabung campuran null+isi -> 200", r5.status === 200, JSON.stringify(r5.body));
+  const items5 = (tulis.find((t) => t.tabel === "pengadaan_item")?.body) || [];
+  cek("hanya Pulpen yang jadi item (qty 2)", items5.length === 1 && items5[0]?.nama_barang === "Pulpen", JSON.stringify(items5));
+  cek("permintaan null-qty tetap ditandai DALAM PENGADAAN", tulis.filter((t) => t.tabel === "permintaan_barang" && t.method === "PATCH").length === 2);
+}
+
+/* ================= 7. Kelola Pengguna ================= */
+console.log("== 7. Kelola Pengguna: peran, password, admin terakhir, nonaktif ==");
+{
+  reset();
+  const rList = await panggilNetlify(modNetlify.handler, "listPengguna", { token: "x" }, "token-wakil");
+  cek("listPengguna wakil -> 403", rList.status === 403, JSON.stringify(rList.body));
+  const rListA = await panggilNetlify(modNetlify.handler, "listPengguna", { token: "x" }, "token-admin");
+  cek("listPengguna admin 200", rListA.status === 200, JSON.stringify(rListA.body));
+  cek("daftar berisi 4 pengguna", (rListA.body.result?.pengguna || []).length === 4);
+  cek("respons tidak berisi password_hash/salt", !JSON.stringify(rListA.body).includes("password_hash") && !JSON.stringify(rListA.body).includes("salt"));
+
+  const lemah = await panggilNetlify(modNetlify.handler, "createPengguna", { token: "x", nama: "Tes", email: "tes@contoh.com", password: "lemah", role: "WAKIL_DIVISI", divisi: "UFS" }, "token-admin");
+  cek("password lemah ditolak (400)", lemah.status === 400, JSON.stringify(lemah.body));
+  const tanpaDivisi = await panggilNetlify(modNetlify.handler, "createPengguna", { token: "x", nama: "Tes", email: "tes@contoh.com", password: "Kuat123!", role: "WAKIL_DIVISI" }, "token-admin");
+  cek("wakil tanpa divisi ditolak (400)", tanpaDivisi.status === 400, JSON.stringify(tanpaDivisi.body));
+  const duplikat = await panggilNetlify(modNetlify.handler, "createPengguna", { token: "x", nama: "Tes", email: "wakil-ufs@contoh.com", password: "Kuat123!", role: "WAKIL_DIVISI", divisi: "UFS" }, "token-admin");
+  cek("email duplikat ditolak (400)", duplikat.status === 400, JSON.stringify(duplikat.body));
+  const ok = await panggilNetlify(modNetlify.handler, "createPengguna", { token: "x", nama: "Wakil Kino", email: "wakil-kino@contoh.com", password: "Kuat123!", role: "WAKIL_DIVISI", divisi: "Kino GT" }, "token-admin");
+  cek("buat wakil valid -> 200", ok.status === 200, JSON.stringify(ok.body));
+  const kirim = tulis.find((t) => t.tabel === "users" && t.method === "POST");
+  cek("POST users role + divisi benar", kirim?.body?.role === "WAKIL_DIVISI" && kirim?.body?.divisi === "Kino GT", JSON.stringify(kirim?.body));
+  cek("POST users menyimpan hash (bukan password asli)", kirim?.body?.password_hash && kirim.body.password_hash !== "Kuat123!");
+
+  const ubahDiri = await panggilNetlify(modNetlify.handler, "updatePengguna", { token: "x", id: 1, nama: "Admin GA", role: "WAKIL_DIVISI", divisi: "UFS" }, "token-admin");
+  cek("ubah peran diri sendiri -> 400", ubahDiri.status === 400, JSON.stringify(ubahDiri.body));
+  /* Buat admin kedua + ketiga dulu: setelah id 1 diturunkan, token-admin
+     bukan admin lagi, jadi uji "admin terakhir" butuh aktor admin lain. */
+  DB.users.push({ id: 5, nama: "Admin Dua", email: "admin2@contoh.com", password_hash: "x", salt: "x", role: "ADMIN", divisi: null, aktif: true, created_at: "2026-12-03T00:00:00Z" });
+  DB.sessions[sha256("token-admin2")] = { email: "admin2@contoh.com", nama: "Admin Dua", expires_at: new Date(Date.now() + 3600_000).toISOString() };
+  DB.users.push({ id: 6, nama: "Admin Tiga", email: "admin3@contoh.com", password_hash: "x", salt: "x", role: "ADMIN", divisi: null, aktif: true, created_at: "2026-12-03T00:00:00Z" });
+  DB.sessions[sha256("token-admin3")] = { email: "admin3@contoh.com", nama: "Admin Tiga", expires_at: new Date(Date.now() + 3600_000).toISOString() };
+  const turunTerakhir = await panggilNetlify(modNetlify.handler, "updatePengguna", { token: "x", id: 1, nama: "Admin GA", role: "WAKIL_DIVISI", divisi: "UFS" }, "token-admin2");
+  cek("turunkan peran admin bila masih ada admin lain -> 200", turunTerakhir.status === 200, JSON.stringify(turunTerakhir.body));
+  /* Sekarang id 1 wakil; admin tersisa id 5 dan id 6. Hapus id 5 pakai
+     token-admin3 (bukan diri sendiri) -> 200; lalu id 6 jadi satu-satunya
+     admin, jadi hapus dirinya sendiri -> 400. Catatan: penjaga "admin
+     terakhir" memang tidak bisa dipicu lewat API — bila hanya ada 1 admin
+     aktif, aktornya pasti admin itu sendiri dan sudah tertahan duluan
+     oleh larangan hapus diri sendiri; penjaga itu pertahanan lapis dua
+     di kode, bukan jalur yang bisa diuji lewat API. */
+  const hapusAdminBiasa = await panggilNetlify(modNetlify.handler, "deletePengguna", { token: "x", id: 5 }, "token-admin3");
+  cek("hapus admin bila masih ada admin lain -> 200", hapusAdminBiasa.status === 200, JSON.stringify(hapusAdminBiasa.body));
+  const hapusDiri = await panggilNetlify(modNetlify.handler, "deletePengguna", { token: "x", id: 6 }, "token-admin3");
+  cek("hapus diri sendiri -> 400", hapusDiri.status === 400, JSON.stringify(hapusDiri.body));
+  const hapusWakil = await panggilNetlify(modNetlify.handler, "deletePengguna", { token: "x", id: 2 }, "token-admin3");
+  cek("hapus wakil -> 200", hapusWakil.status === 200, JSON.stringify(hapusWakil.body));
+
+  const nonaktifDiri = await panggilNetlify(modNetlify.handler, "setAktifPengguna", { token: "x", id: 6, aktif: false }, "token-admin3");
+  cek("nonaktifkan diri sendiri -> 400", nonaktifDiri.status === 400, JSON.stringify(nonaktifDiri.body));
+  const resetLemah = await panggilNetlify(modNetlify.handler, "resetPasswordPengguna", { token: "x", id: 3, password: "abc" }, "token-admin3");
+  cek("reset password lemah -> 400", resetLemah.status === 400, JSON.stringify(resetLemah.body));
+  const resetOk = await panggilNetlify(modNetlify.handler, "resetPasswordPengguna", { token: "x", id: 3, password: "Baru123!" }, "token-admin3");
+  cek("reset password kuat -> 200", resetOk.status === 200, JSON.stringify(resetOk.body));
+  const patchPw = tulis.find((t) => t.tabel === "users" && t.method === "PATCH" && t.body?.password_hash);
+  cek("reset mengganti hash + salt", !!patchPw?.body?.password_hash && !!patchPw?.body?.salt);
+}
+
+/* ================= 8. Login akun nonaktif ================= */
+console.log("== 8. Login: akun nonaktif ditolak, akun aktif jalan ==");
+{
+  reset();
+  const r = await panggilNetlify(modNetlify.handler, "login", { email: "wakil-off@contoh.com", password: "Wakil123!" });
+  cek("login nonaktif -> ok:false + pesan dinonaktifkan", r.status === 200 && r.body.result?.ok === false && /dinonaktifkan/.test(r.body.result?.pesan || ""), JSON.stringify(r.body));
+  const r2 = await panggilNetlify(modNetlify.handler, "login", { email: "wakil-ufs@contoh.com", password: "Wakil123!" });
+  cek("login wakil aktif -> ok:true", r2.status === 200 && r2.body.result?.ok === true, JSON.stringify(r2.body));
+  const r3 = await panggilNetlify(modNetlify.handler, "login", { email: "wakil-ufs@contoh.com", password: "Salah123!" });
+  cek("login password salah -> ok:false", r3.status === 200 && r3.body.result?.ok === false, JSON.stringify(r3.body));
+}
+
+/* ================= 9. Handler Vercel: jalur utama sama ================= */
+console.log("== 9. Handler Vercel: getData wakil + gabung + tolak wakil ==");
+{
+  reset();
+  const r = await panggilVercel(modVercel.default, "getData", { token: "x" }, "token-wakil");
+  cek("Vercel getData wakil 200 + hanya UFS", r.status === 200 && (r.body.result?.permintaan || []).every((p) => p.divisi === "UFS"), JSON.stringify(r.body));
+  const r2 = await panggilVercel(modVercel.default, "createPengadaan", { token: "x", tanggalPengajuan: "2026-12-11", periodeKebutuhan: "Desember", divisi: "HRGA", pemohon: "X", items: [{ namaBarang: "Kertas A4", qty: 1 }] }, "token-wakil");
+  cek("Vercel createPengadaan wakil -> 403", r2.status === 403, JSON.stringify(r2.body));
+  reset();
+  const r3 = await panggilVercel(
+    modVercel.default,
+    "gabungPermintaanKePengadaan",
+    { token: "x", permintaanIds: [10, 11], tanggalPengajuan: "2026-12-11", periodeKebutuhan: "Desember 2026", divisi: "Semua Divisi", pemohon: "Admin GA" },
+    "token-admin",
+  );
+  cek("Vercel gabung 200", r3.status === 200, JSON.stringify(r3.body));
+  const items = (tulis.find((t) => t.tabel === "pengadaan_item")?.body) || [];
+  cek("Vercel gabung: Kertas A4 qty 5, Pulpen qty 2", items.length === 2 && items.find((i) => i.nama_barang === "Kertas A4")?.qty === 5, JSON.stringify(items));
+}
+
+/* ================= 10. Helper client ASLI (ekstrak dari App.tsx) ================= */
+console.log("== 10. Helper client: rekapBulanBerjalan + gabungPratinjauPermintaan ==");
+{
+  const app = readFileSync(join(ROOT, "client/src/App.tsx"), "utf8");
+  function ekstrak(src, nama) {
+    const awal = src.indexOf(`function ${nama}`);
+    if (awal < 0) return null;
+    /* Badan fungsi dibuka "{\n"; "{" di tipe balikan Array<{...}> selalu
+       diikuti spasi, jadi jangan salah ambil. */
+    const buka = src.indexOf("{\n", awal);
+    let dalam = 0;
+    for (let i = buka; i < src.length; i++) {
+      if (src[i] === "{") dalam++;
+      else if (src[i] === "}") { dalam--; if (dalam === 0) return src.slice(awal, i + 1); }
+    }
+    return null;
+  }
+  /* Hapus anotasi TypeScript supaya bisa dieval di Node. */
+  const bersih = (s) => s
+    .replace(/: Permintaan\[\]/g, "")
+    .replace(/: StokBarang\[\]/g, "")
+    .replace(/: string/g, "")
+    .replace(/: Array<[^>]+>/g, "")
+    .replace(/<string, \{[^}]+\}>/g, "")
+    .replace(/ as number\[\]/g, "")
+    .replace(/\} as number\[\]/g, "}")
+    .replace(/: \{[^}]*\}/g, "");
+  let rekap = null;
+  let gabungPratinjau = null;
+  const srcRekap = ekstrak(app, "rekapBulanBerjalan");
+  const srcGabung = ekstrak(app, "gabungPratinjauPermintaan");
+  cek("rekapBulanBerjalan bisa diekstrak", srcRekap != null);
+  cek("gabungPratinjauPermintaan bisa diekstrak", srcGabung != null);
+  /* Helper rekap memakai konstanta module-level DIVISI_STOK — ekstrak
+     juga dari App.tsx supaya eval memakai daftar yang sama dengan UI. */
+  const mDivisi = /const DIVISI_STOK = (\[[^\]]+\]);/.exec(app);
+  cek("DIVISI_STOK client bisa diekstrak", mDivisi != null);
+  const divisiClient = mDivisi ? JSON.parse(mDivisi[1]) : [];
+  const divisiApi = ["UFS", "Kino GT", "Kino MT", "FFI", "Head Office", "Unilever"];
+  cek("DIVISI_STOK client = API (Title Case, bukan KINO GT capslock)", JSON.stringify(divisiClient) === JSON.stringify(divisiApi), JSON.stringify(divisiClient));
+  const awalan = mDivisi ? `const DIVISI_STOK = ${mDivisi[1]};\n` : "";
+  /* rekapBulanBerjalan membaca DIVISI_STOK module-level: suntikkan
+     sebagai parameter Function supaya eval memakai daftar yang sama. */
+  try { rekap = new Function("DIVISI_STOK", `return (${bersih(srcRekap)})`)(divisiClient); } catch (e) { console.log(`  FAIL eval rekap: ${e}`); gagal++; }
+  try { gabungPratinjau = eval(`(${bersih(srcGabung)})`); } catch (e) { console.log(`  FAIL eval gabung: ${e}`); gagal++; }
+  cek("kedua helper bisa dievaluasi", typeof rekap === "function" && typeof gabungPratinjau === "function");
+
+  if (typeof rekap === "function") {
+    /* Bagian 9 tadi menggabung id 10+11 lewat handler Vercel, jadi
+       reset dulu supaya rekap diuji dari data asli. Helper client
+       memakai bentuk camelCase (barangId/namaBarang), bukan snake_case
+       kolom DB — petakan dulu. */
+    reset();
+    const keClient = (p) => ({ ...p, barangId: p.barang_id ?? null, namaBarang: p.nama_barang, hargaSatuan: p.harga_satuan });
+    const data = DB.permintaan_barang.map(keClient);
+    const r = rekap(data, "2026-12");
+    cek("rekap punya 6 divisi", r.length === 6, JSON.stringify(r.map((x) => x.divisi)));
+    const ufs = r.find((x) => x.divisi === "UFS");
+    cek("UFS Des: 3 baris (10, 11, 14)", ufs?.baris === 3, JSON.stringify(ufs));
+    cek("UFS Des: totalItem 5+2+10 = 17", ufs?.totalItem === 17, JSON.stringify(ufs));
+    cek("UFS Des: diajukan 2, ditolak 1", ufs?.diajukan === 2 && ufs?.ditolak === 1, JSON.stringify(ufs));
+    const kinoGt = r.find((x) => x.divisi === "Kino GT");
+    cek("Kino GT Des: 0 baris -> terdeteksi belum mengajukan", kinoGt?.baris === 0, JSON.stringify(kinoGt));
+    const kinoMt = r.find((x) => x.divisi === "Kino MT");
+    cek("Kino MT Des: 1 baris (id 16, cocok-nama Title Case)", kinoMt?.baris === 1 && kinoMt?.totalItem === 6, JSON.stringify(kinoMt));
+    const rNov = rekap(data, "2026-11");
+    cek("rekap Nov: hanya id 15 (UFS 1 baris)", rNov.find((x) => x.divisi === "UFS")?.baris === 1 && rNov.filter((x) => x.baris > 0).length === 1);
+    const dalam = rekap([{ ...data[0], status: "DALAM PENGADAAN" }], "2026-12");
+    cek("status DALAM PENGADAAN dihitung terpisah", dalam.find((x) => x.divisi === "UFS")?.dalamPengadaan === 1, JSON.stringify(dalam.find((x) => x.divisi === "UFS")));
+  }
+  if (typeof gabungPratinjau === "function") {
+    const keClient = (p) => ({ ...p, barangId: p.barang_id ?? null, namaBarang: p.nama_barang, hargaSatuan: p.harga_satuan });
+    const barang = DB.stok_barang.map((b) => ({ id: b.id, namaBarang: b.nama_barang, satuan: b.satuan, hargaSatuan: b.harga_satuan }));
+    const baris = DB.permintaan_barang.filter((p) => [10, 12, 11, 13, 16].includes(p.id)).map(keClient);
+    const hasil = gabungPratinjau(baris, barang);
+    cek("pratinjau: 3 item gabungan", hasil.length === 3, JSON.stringify(hasil));
+    cek("pratinjau: Kertas A4 qty 8 harga master 50000", hasil.find((i) => i.namaBarang === "Kertas A4")?.qty === 8 && hasil.find((i) => i.namaBarang === "Kertas A4")?.hargaSatuan === 50000);
+    cek("pratinjau: Kresek qty 10 (cocok-nama)", hasil.find((i) => i.namaBarang === "Kresek Sampah Uk. 60")?.qty === 10, JSON.stringify(hasil));
+    const campur = gabungPratinjau([DB.permintaan_barang.find((p) => p.id === 17), DB.permintaan_barang.find((p) => p.id === 11)].map(keClient), barang);
+    cek("pratinjau: item jumlah null dilewati", campur.length === 1 && campur[0].namaBarang === "Pulpen", JSON.stringify(campur));
+    cek("pratinjau kosong -> []", gabungPratinjau([], barang).length === 0);
+  }
+}
+
+/* ================= 11. Cek statis: UI + 1:1 API + migrasi ================= */
+console.log("== 11. Cek statis: UI wakil, 1:1 API, migrasi ==");
+{
+  const app = readFileSync(join(ROOT, "client/src/App.tsx"), "utf8");
+  const vercel = readFileSync(join(ROOT, "deploy", "api", "index.js"), "utf-8");
+  const netlify = readFileSync(join(ROOT, "deploy", "netlify", "functions", "api.mjs"), "utf-8");
+  const migrasi = readFileSync(join(ROOT, "supabase", "migrations", "202612110001_permintaan_digital.sql"), "utf-8");
+  cek("nav Kelola Pengguna ada di grup Lainnya", app.includes('{ view: "kelola-pengguna", label: "Kelola Pengguna"'));
+  cek("view kelola-pengguna ada di tipe View", app.includes('"kelola-pengguna"'));
+  cek("tombol Setujui/Tolak/Edit/Hapus disembunyikan untuk wakil", app.includes('!isWakil && p.status === "DIAJUKAN"'));
+  cek("nav difilter untuk wakil (hanya stok-permintaan)", app.includes('nav.filter((n) => n.view === "stok-permintaan")'));
+  cek("nav bawah wakil hanya 1 kolom", app.includes('isWakil ? "grid-cols-1" : "grid-cols-5"'));
+  cek("tombol Gabung Permintaan ada di PengadaanView", app.includes("Gabung Permintaan"));
+  cek("seksi Bulan Berjalan ada di PermintaanView", app.includes("Bulan Berjalan"));
+  cek("divisi wakil terkunci di form (readOnly)", app.includes('title="Divisi terkunci ke divisi akun Anda"'));
+  for (const pola of [
+    "function penggunaDariSesi", "function requireAdmin", "function gabungItemPermintaan",
+    "DALAM PENGADAAN", "gabungPermintaanKePengadaan", "listPengguna", "createPengguna",
+    "setAktifPengguna", "resetPasswordPengguna",
+  ]) {
+    cek(`pola "${pola}" ada di KEDUA file API`, vercel.includes(pola) && netlify.includes(pola));
+  }
+  cek("migrasi: kolom role + divisi + aktif di users", /add column if not exists role/.test(migrasi) && /add column if not exists divisi/.test(migrasi) && /add column if not exists aktif/.test(migrasi));
+  cek("migrasi: kolom user_id + pengadaan_id di permintaan_barang", /add column if not exists user_id/.test(migrasi) && /add column if not exists pengadaan_id/.test(migrasi));
+  cek("migrasi: status DALAM PENGADAAN di check constraint", migrasi.includes("'DALAM PENGADAAN'"));
+  cek("migrasi: GRANT service_role disertakan", migrasi.includes("grant select, insert, update, delete on table public.users to service_role"));
+  cek("migrasi: query verifikasi di akhir file", migrasi.includes("-- ---------- Verifikasi"));
+  cek("registrasi publik tetap tertutup di kode (ALLOW_REGISTRATION=false diuji di login)", !/ALLOW_REGISTRATION = process\.env\.ALLOW_REGISTRATION === "true"/.test(vercel) === false);
+}
+
+console.log(`\nRINGKASAN: ${lolos} lolos, ${gagal} gagal`);
+process.exit(gagal ? 1 : 0);

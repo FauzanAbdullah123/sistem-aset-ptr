@@ -43,7 +43,8 @@ CalendarDays,
 CalendarRange,
 ShoppingCart,
 FileSpreadsheet,
-Eye
+Eye,
+Users
 } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import { api, type ApiResponse } from "./api";
@@ -64,7 +65,7 @@ type Kendaraan = Data["kendaraan"][number];
 type Servis = Data["servis"][number];
 type Master = Data["masters"][number];
 type Category = Master["category"];
-type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monitoring-service" | "kartu-service" | "tambah" | "master" | "stok-barang" | "stok-transaksi" | "stok-permintaan" | "stok-summary-bulanan" | "stok-summary-mingguan" | "stok-pengadaan";
+type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monitoring-service" | "kartu-service" | "tambah" | "master" | "stok-barang" | "stok-transaksi" | "stok-permintaan" | "stok-summary-bulanan" | "stok-summary-mingguan" | "stok-pengadaan" | "kelola-pengguna";
 
 /* ---------------- Manajemen Stok: tipe data ----------------
    Divisi modul Stok (file Excel admin GA): UFS, KINO GT, KINO MT, FFI,
@@ -73,10 +74,19 @@ type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monito
 type StokGudang = { id: number; kode: string; nama: string; lokasi: string | null; penanggungJawab: string | null; keterangan: string | null };
 type StokBarang = { id: number; kodeBarang: string; jenisBarang: string | null; namaBarang: string; satuan: string | null; hargaSatuan: number | null; stokAwal: number; stokMinimum: number; keterangan: string | null };
 type StokTransaksi = { id: number; tanggal: string; jenis: "MASUK" | "KELUAR"; barangId: number | null; namaBarang: string; noNota: string | null; jumlah: number; satuan: string | null; hargaSatuan: number | null; total: number | null; supplier: string | null; gudangId: number | null; divisi: string | null; dicatatOleh: string | null; permintaanId: number | null; keterangan: string | null };
-type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string | null; barangId: number | null; namaBarang: string; spesifikasi: string | null; jumlah: number | null; satuan: string | null; hargaSatuan: number | null; total: number | null; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" };
+type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string | null; diajukanOleh: string | null; userId: number | null; pengadaanId: number | null; barangId: number | null; namaBarang: string; spesifikasi: string | null; jumlah: number | null; satuan: string | null; hargaSatuan: number | null; total: number | null; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DALAM PENGADAAN" };
 type PengadaanItem = { id: number; barangId: number | null; namaBarang: string; merkSpesifikasi: string | null; satuan: string | null; qty: number; hargaSatuan: number | null; keterangan: string | null };
 type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; status: "DIAJUKAN" | "DIPERIKSA" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
-const DIVISI_STOK = ["UFS", "KINO GT", "KINO MT", "FFI", "Head Office", "Unilever"];
+/* Pengguna Sistem Manajemen GA (Kelola Pengguna, Zan 11 Des 2026):
+   ADMIN = Admin GA (akses penuh); WAKIL_DIVISI = wakil satu divisi
+   (hanya Permintaan Divisi milik divisinya). */
+type Pengguna = { id: number; nama: string; email: string; role: "ADMIN" | "WAKIL_DIVISI"; divisi: string | null; aktif: boolean; dibuat: string };
+/* Divisi modul Stok — Title Case (sama persis dengan DIVISI_STOK di API
+   dan check constraint migrasi 202612110001). JANGAN tulis KINO GT /
+   KINO MT capslock: data permintaan di DB sudah Title Case ("Kino GT")
+   sejak migrasi 0006, jadi label capslock membuat rekap selalu 0 dan
+   create wakil Kino GT/MT ditolak server. */
+const DIVISI_STOK = ["UFS", "Kino GT", "Kino MT", "FFI", "Head Office", "Unilever"];
 const SATUAN_STOK = ["Pcs", "Box", "Rim", "Pak", "Botol", "Buku", "Lembar", "Sachet", "Strip", "Roll", "Lusin", "Pouch", "Set", "Dus", "Slong"];
 
 /* Jenis barang stok + prefix kode (Zan, 11 Des 2026): kode baru
@@ -4813,6 +4823,7 @@ const GRUP_VIEW: Record<View, string> = {
   "monitoring-service": "Kendaraan",
   "kartu-service": "Kendaraan",
   master: "Lainnya",
+  "kelola-pengguna": "Lainnya",
   "stok-barang": "Stok",
   "stok-transaksi": "Stok",
   "stok-permintaan": "Stok",
@@ -4912,6 +4923,8 @@ function PillStatus({ status }: { status: string }) {
       ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300"
       : status === "DITOLAK"
         ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
+        : status === "DALAM PENGADAAN"
+          ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
         : status === "DIPERIKSA" || status === "Perlu Restock"
           ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
           : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
@@ -6184,6 +6197,54 @@ function rentangMinggu(iso: string): string {
 
 /* ---------------- Rekapitulasi Permintaan Divisi ---------------- */
 
+/* Rekap permintaan per divisi untuk satu bulan ("YYYY-MM") — dipakai
+   seksi Bulan Berjalan di PermintaanView. Semua 6 divisi stok selalu
+   muncul, supaya divisi yang BELUM mengajukan bulan itu ketahuan. */
+function rekapBulanBerjalan(permintaan: Permintaan[], bulan: string): Array<{ divisi: string; baris: number; totalItem: number; diajukan: number; disetujui: number; ditolak: number; dalamPengadaan: number }> {
+  const hasil = DIVISI_STOK.map((divisi) => ({ divisi, baris: 0, totalItem: 0, diajukan: 0, disetujui: 0, ditolak: 0, dalamPengadaan: 0 }));
+  const byDivisi = new Map(hasil.map((r) => [r.divisi, r]));
+  for (const p of permintaan) {
+    if (!p.tanggal.startsWith(bulan)) continue;
+    const r = byDivisi.get(p.divisi);
+    if (!r) continue;
+    r.baris += 1;
+    r.totalItem += Number(p.jumlah ?? 0);
+    if (p.status === "DIAJUKAN") r.diajukan += 1;
+    else if (p.status === "DISETUJUI") r.disetujui += 1;
+    else if (p.status === "DITOLAK") r.ditolak += 1;
+    else if (p.status === "DALAM PENGADAAN") r.dalamPengadaan += 1;
+  }
+  return hasil;
+}
+
+/* Pratinjau gabung permintaan (client, untuk modal Gabung ke Pengadaan):
+   logika SAMA dengan gabungItemPermintaan di server — barang yang sama
+   (barang_id; bila NULL lewat nama, case-insensitive) qty-nya dijumlah,
+   harga/satuan dari master bila ada. */
+function gabungPratinjauPermintaan(baris: Permintaan[], barang: StokBarang[]): Array<{ barangId: number | null; namaBarang: string; satuan: string | null; hargaSatuan: number | null; qty: number; dariPermintaan: number[] }> {
+  const masterById = new Map(barang.map((b) => [b.id, b]));
+  const grup = new Map<string, { barangId: number | null; namaBarang: string; satuan: string | null; hargaSatuan: number | null; qty: number; dariPermintaan: number[] }>();
+  for (const p of baris) {
+    /* Kunci cocok-nama dinormalisasi seperti di server (gabungItemPermintaan):
+       huruf kecil + spasi/tanda baca diratakan, supaya "Kresek Sampah Uk. 60"
+       dan "kresek sampah uk.60" tetap satu barang. */
+    const kunci = p.barangId != null ? `id:${p.barangId}` : `nama:${p.namaBarang.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim()}`;
+    const g = grup.get(kunci) ?? { barangId: p.barangId ?? null, namaBarang: p.namaBarang, satuan: null, hargaSatuan: null, qty: 0, dariPermintaan: [] as number[] };
+    const m = p.barangId != null ? masterById.get(p.barangId) : undefined;
+    if (m) {
+      g.namaBarang = m.namaBarang;
+      if (g.satuan == null && m.satuan) g.satuan = m.satuan;
+      if (g.hargaSatuan == null && m.hargaSatuan != null) g.hargaSatuan = m.hargaSatuan;
+    }
+    if (g.satuan == null && p.satuan) g.satuan = p.satuan;
+    if (g.hargaSatuan == null && p.hargaSatuan != null) g.hargaSatuan = p.hargaSatuan;
+    g.qty += Number(p.jumlah ?? 0);
+    g.dariPermintaan.push(p.id);
+    grup.set(kunci, g);
+  }
+  return [...grup.values()].filter((g) => g.qty > 0);
+}
+
 interface PermintaanFormState {
   tanggal: string;
   divisi: string;
@@ -6193,10 +6254,10 @@ interface PermintaanFormState {
   jumlah: string;
   satuan: string;
   hargaSatuan: string;
-  status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK";
+  status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DALAM PENGADAAN";
 }
 
-function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan[]; barang: StokBarang[]; notify: (m: string) => void }) {
+function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { permintaan: Permintaan[]; barang: StokBarang[]; notify: (m: string) => void; pengguna: { id: number; nama: string; email: string; role: string; divisi: string | null } | null; isWakil: boolean }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [filterDivisi, setFilterDivisi] = useState("");
@@ -6211,6 +6272,9 @@ function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan
   const [editingId, setEditingId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [hapusTarget, setHapusTarget] = useState<Permintaan | null>(null);
+  /* Rekap Bulan Berjalan (admin): bulan yang dipilih, default bulan ini. */
+  const [bulanRekap, setBulanRekap] = useState(() => new Date().toISOString().slice(0, 7));
+  const rekapBulan = useMemo(() => rekapBulanBerjalan(permintaan, bulanRekap), [permintaan, bulanRekap]);
 
   /* Pemohon yang paling sering mengajukan per divisi (dari data yang ada)
      — dipakai untuk mengisi otomatis nama pemohon saat divisi dipilih. */
@@ -6374,7 +6438,7 @@ function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan
       ],
       baris: tampil.map((p) => ({
         tanggal: p.tanggal, bulan: labelBulan(p.tanggal), minggu: mingguISO(p.tanggal),
-        divisi: p.divisi, pemohon: p.pemohon, namaBarang: p.namaBarang, spesifikasi: p.spesifikasi,
+        divisi: p.divisi, pemohon: p.diajukanOleh ?? p.pemohon, namaBarang: p.namaBarang, spesifikasi: p.spesifikasi,
         jumlah: p.jumlah, satuan: p.satuan, hargaSatuan: p.hargaSatuan, total: p.total, status: p.status,
       })),
       total: { total: tampil.reduce((s, p) => s + (p.total ?? 0), 0) },
@@ -6388,13 +6452,13 @@ function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan
       <HeaderStok
         atas="Manajemen Stok"
         judul={`Permintaan Divisi — ${permintaan.length} permintaan`}
-        deskripsi="Permintaan barang dari tiap divisi. Permintaan yang DISETUJUI langsung mengurangi stok (baris KELUAR dibuat otomatis di Keluar Masuk Barang)."
+        deskripsi={isWakil ? "Permintaan barang divisi Anda. Permintaan yang Anda buat langsung tercatat dan diteruskan ke Admin GA — divisi terkunci ke divisi akun Anda." : "Permintaan barang dari tiap divisi. Permintaan yang DISETUJUI langsung mengurangi stok (baris KELUAR dibuat otomatis di Keluar Masuk Barang)."}
         aksi={
           <>
             <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
-            <button onClick={() => { setEditingId(null); setError(""); setForm({ tanggal: new Date().toISOString().slice(0, 10), divisi: "", pemohon: "", namaBarang: "", spesifikasi: "", jumlah: "", satuan: "Pcs", hargaSatuan: "", status: "DIAJUKAN" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
+            <button onClick={() => { setEditingId(null); setError(""); setForm({ tanggal: new Date().toISOString().slice(0, 10), divisi: isWakil ? (pengguna?.divisi ?? "") : "", pemohon: isWakil ? (pengguna?.nama ?? "") : "", namaBarang: "", spesifikasi: "", jumlah: "", satuan: "Pcs", hargaSatuan: "", status: "DIAJUKAN" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
               <Plus size={16} /> Catat Permintaan
             </button>
           </>
@@ -6408,7 +6472,58 @@ function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan
         <KartuRingkasan icon={<X size={20} />} label="Ditolak" value={String(jmlDitolak)} />
       </div>
 
-      {ringkasanDivisi.length > 0 && (
+      {/* Rekap Bulan Berjalan (admin saja, Zan 11 Des 2026): per divisi
+          pada bulan yang dipilih — divisi yang belum mengajukan bulan
+          itu ditandai "Belum ada permintaan" supaya admin GA langsung
+          tahu. Wakil divisi tidak melihat rekap ini. */}
+      {!isWakil && (
+        <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" aria-label="Rekap permintaan bulan berjalan">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="text-[var(--accent)]"><CalendarDays size={18} /></span>
+              <h2 className="text-lg font-extrabold text-[var(--text)]">Bulan Berjalan</h2>
+            </div>
+            <label className="flex items-center gap-2 text-sm font-bold text-[var(--text)]">
+              Bulan
+              <input type="month" aria-label="Pilih bulan rekap" value={bulanRekap} onChange={(e) => setBulanRekap(e.target.value)} className={inputCls} />
+            </label>
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">Permintaan tiap divisi pada bulan yang dipilih. Divisi yang belum mengajukan bulan itu ditandai supaya admin GA langsung tahu.</p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-[13px]">
+              <thead>
+                <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <th className="py-2 pr-2">Divisi</th>
+                  <th className="py-2 pr-2 text-right">Permintaan</th>
+                  <th className="py-2 pr-2 text-right">Total Item</th>
+                  <th className="py-2 pr-2 text-right">Diajukan</th>
+                  <th className="py-2 pr-2 text-right">Disetujui</th>
+                  <th className="py-2 pr-2 text-right">Ditolak</th>
+                  <th className="py-2 text-right">Dalam Pengadaan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {rekapBulan.map((r) => (
+                  <tr key={r.divisi} className="hover:bg-[var(--surface2)]">
+                    <td className="py-2.5 pr-2 font-bold text-[var(--text)]">
+                      {r.divisi}{" "}
+                      {r.baris === 0 && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">Belum ada permintaan</span>}
+                    </td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.baris}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.totalItem}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.diajukan}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.disetujui}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.ditolak}</td>
+                    <td className="whitespace-nowrap py-2.5 text-right text-[var(--text)]">{r.dalamPengadaan}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {!isWakil && ringkasanDivisi.length > 0 && (
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" aria-label="Ringkasan permintaan per divisi">
           <div className="flex items-center gap-2">
             <span className="text-[var(--accent)]"><Building2 size={18} /></span>
@@ -6484,17 +6599,20 @@ function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan
         {panelFilterTerbuka && (
           <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-3 sm:p-4">
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              <select aria-label="Filter divisi permintaan" value={filterDivisi} onChange={(e) => setFilterDivisi(e.target.value)} className={inputCls}>
-                <option value="">Semua Divisi</option>
-                {DIVISI_STOK.map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
+              {!isWakil && (
+                <select aria-label="Filter divisi permintaan" value={filterDivisi} onChange={(e) => setFilterDivisi(e.target.value)} className={inputCls}>
+                  <option value="">Semua Divisi</option>
+                  {DIVISI_STOK.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              )}
               <select aria-label="Filter status permintaan" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className={inputCls}>
                 <option value="">Semua Status</option>
                 <option value="DIAJUKAN">Diajukan</option>
                 <option value="DISETUJUI">Disetujui</option>
                 <option value="DITOLAK">Ditolak</option>
+                <option value="DALAM PENGADAAN">Dalam Pengadaan</option>
               </select>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -6523,18 +6641,27 @@ function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan
                 <input type="date" value={form.tanggal} onChange={(e) => set("tanggal")(e.target.value)} className={inputCls} />
               </Field>
               <Field label="Divisi">
-                <select value={form.divisi} onChange={(e) => pilihDivisi(e.target.value)} className={inputCls}>
-                  <option value="">Pilih divisi…</option>
-                  {DIVISI_STOK.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
+                {isWakil ? (
+                  <input value={form.divisi} readOnly aria-readonly className={`${inputCls} bg-[var(--surface)]`} title="Divisi terkunci ke divisi akun Anda" />
+                ) : (
+                  <select value={form.divisi} onChange={(e) => pilihDivisi(e.target.value)} className={inputCls}>
+                    <option value="">Pilih divisi…</option>
+                    {DIVISI_STOK.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                )}
               </Field>
               <Field label="Nama Pemohon">
-                <input value={form.pemohon} onChange={(e) => set("pemohon")(e.target.value)} placeholder="Nama staff yang meminta" className={inputCls} />
+                <input value={form.pemohon} onChange={(e) => set("pemohon")(e.target.value)} disabled={isWakil} placeholder="Nama staff yang meminta" title={isWakil ? "Pemohon mengikuti nama akun Anda" : undefined} className={inputCls} />
               </Field>
               <Field label="Nama Barang">
                 <input value={form.namaBarang} onChange={(e) => pilihBarang(e.target.value)} list="daftar-barang-stok" placeholder="Ketik / pilih dari katalog" className={inputCls} />
+                <datalist id="daftar-barang-stok">
+                  {barang.map((b) => (
+                    <option key={b.id} value={b.namaBarang}>{`${b.kodeBarang} · ${b.satuan ?? ""}`}</option>
+                  ))}
+                </datalist>
               </Field>
               <Field label="Spesifikasi / Catatan">
                 <input value={form.spesifikasi} onChange={(e) => set("spesifikasi")(e.target.value)} className={inputCls} />
@@ -6544,6 +6671,11 @@ function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan
               </Field>
               <Field label="Satuan">
                 <input value={form.satuan} onChange={(e) => set("satuan")(e.target.value)} list="satuan-stok" className={inputCls} />
+                <datalist id="satuan-stok">
+                  {SATUAN_STOK.map((s) => (
+                    <option key={s} value={s} />
+                  ))}
+                </datalist>
               </Field>
               <Field label="Harga Satuan (Rp)">
                 <input type="number" inputMode="numeric" min={0} value={form.hargaSatuan} onChange={(e) => set("hargaSatuan")(e.target.value)} placeholder="Kosong = tanpa harga" className={inputCls} />
@@ -6551,13 +6683,18 @@ function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan
               <Field label="Total Biaya (otomatis)">
                 <input value={totalForm == null ? "" : rupiah(totalForm)} readOnly aria-readonly className={`${inputCls} bg-[var(--surface)]`} />
               </Field>
-              <Field label="Status">
-                <select value={form.status} onChange={(e) => set("status")(e.target.value as "DIAJUKAN" | "DISETUJUI" | "DITOLAK")} className={inputCls}>
-                  <option value="DIAJUKAN">Diajukan</option>
-                  <option value="DISETUJUI">Disetujui</option>
-                  <option value="DITOLAK">Ditolak</option>
-                </select>
-              </Field>
+              {!isWakil && (
+                <Field label="Status">
+                  <select value={form.status} onChange={(e) => set("status")(e.target.value as "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DALAM PENGADAAN")} className={inputCls}>
+                    <option value="DIAJUKAN">Diajukan</option>
+                    <option value="DISETUJUI">Disetujui</option>
+                    <option value="DITOLAK">Ditolak</option>
+                    {/* Baris yang sudah digabung: tampilkan statusnya, tapi
+                        tidak bisa dipilih manual (server memaksa tetap). */}
+                    <option value="DALAM PENGADAAN" disabled>Dalam Pengadaan</option>
+                  </select>
+                </Field>
+              )}
             </div>
             <p className="mt-2 text-xs text-[var(--dim)]">Menyimpan dengan status “Disetujui” langsung membuat baris KELUAR di Keluar Masuk Barang dan mengurangi sisa stok.</p>
             {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
@@ -6587,23 +6724,30 @@ function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="font-bold text-[var(--text)]">{p.namaBarang}</p>
-                      <p className="text-xs text-[var(--dim)]">{tanggalID(p.tanggal)} · {p.divisi} · {p.pemohon ?? "—"}</p>
+                      <p className="text-xs text-[var(--dim)]">{tanggalID(p.tanggal)} · {p.divisi} · {p.diajukanOleh ?? p.pemohon ?? "—"}</p>
                     </div>
-                    <PillStatus status={p.status} />
+                    <div className="shrink-0 text-right">
+                      <PillStatus status={p.status} />
+                      {p.pengadaanId != null && <span className="mt-0.5 block text-[11px] font-semibold text-[var(--dim)]">Pengadaan #{p.pengadaanId}</span>}
+                    </div>
                   </div>
                   <div className="mt-2 flex items-baseline justify-between gap-2 text-sm">
                     <span className="text-[var(--dim)]">{p.jumlah == null ? "Jumlah belum diisi" : `${p.jumlah} ${p.satuan ?? ""}`}{p.hargaSatuan != null ? ` × ${rupiah(p.hargaSatuan)}` : ""}</span>
                     <span className="font-bold text-[var(--text)]">{p.total == null ? "—" : rupiah(p.total)}</span>
                   </div>
                   <div className="mt-3 flex flex-wrap justify-end gap-2">
-                    {p.status === "DIAJUKAN" && (
+                    {!isWakil && p.status === "DIAJUKAN" && (
                       <>
                         <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DISETUJUI" })} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui</button>
                         <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DITOLAK" })} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak</button>
                       </>
                     )}
-                    <BtnEdit label={`Edit permintaan ${p.namaBarang}`} onClick={() => { setEditingId(p.id); setError(""); setForm({ tanggal: p.tanggal, divisi: p.divisi, pemohon: p.pemohon ?? "", namaBarang: p.namaBarang, spesifikasi: p.spesifikasi ?? "", jumlah: p.jumlah == null ? "" : String(p.jumlah), satuan: p.satuan ?? "", hargaSatuan: p.hargaSatuan == null ? "" : String(p.hargaSatuan), status: p.status }); }} />
-                    <BtnHapus label={`Hapus permintaan ${p.namaBarang}`} onClick={() => setHapusTarget(p)} />
+                    {!isWakil && (
+                      <>
+                        <BtnEdit label={`Edit permintaan ${p.namaBarang}`} onClick={() => { setEditingId(p.id); setError(""); setForm({ tanggal: p.tanggal, divisi: p.divisi, pemohon: p.pemohon ?? "", namaBarang: p.namaBarang, spesifikasi: p.spesifikasi ?? "", jumlah: p.jumlah == null ? "" : String(p.jumlah), satuan: p.satuan ?? "", hargaSatuan: p.hargaSatuan == null ? "" : String(p.hargaSatuan), status: p.status }); }} />
+                        <BtnHapus label={`Hapus permintaan ${p.namaBarang}`} onClick={() => setHapusTarget(p)} />
+                      </>
+                    )}
                   </div>
                 </div>
               ))}
@@ -6630,24 +6774,28 @@ function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan
                     <tr key={p.id} className="hover:bg-[var(--surface2)]">
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{tanggalID(p.tanggal)}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 font-semibold text-[var(--text)]">{p.divisi}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{p.pemohon ?? "—"}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{p.diajukanOleh ?? p.pemohon ?? "—"}</td>
                       <td className="py-2.5 pr-2 font-semibold text-[var(--text)]">{p.namaBarang}</td>
                       <td className="max-w-40 truncate py-2.5 pr-2 text-[var(--text)]" title={p.spesifikasi ?? ""}>{p.spesifikasi ?? "—"}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{p.jumlah == null ? "—" : p.jumlah}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{p.satuan ?? "—"}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{p.hargaSatuan == null ? "—" : rupiah(p.hargaSatuan)}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-right font-semibold text-[var(--text)]">{p.total == null ? "—" : rupiah(p.total)}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-2"><PillStatus status={p.status} /></td>
+                      <td className="whitespace-nowrap py-2.5 pr-2"><PillStatus status={p.status} />{p.pengadaanId != null && <span className="mt-0.5 block text-[11px] font-semibold text-[var(--dim)]">Pengadaan #{p.pengadaanId}</span>}</td>
                       <td className="whitespace-nowrap py-2.5">
                         <div className="flex items-center gap-1.5">
-                          {p.status === "DIAJUKAN" && (
+                          {!isWakil && p.status === "DIAJUKAN" && (
                             <>
                               <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DISETUJUI" })} title="Setujui (stok berkurang otomatis)" className="rounded-lg bg-green-600 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui</button>
                               <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DITOLAK" })} title="Tolak" className="rounded-lg bg-red-600 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak</button>
                             </>
                           )}
-                          <BtnEdit label={`Edit permintaan ${p.namaBarang}`} onClick={() => { setEditingId(p.id); setError(""); setForm({ tanggal: p.tanggal, divisi: p.divisi, pemohon: p.pemohon ?? "", namaBarang: p.namaBarang, spesifikasi: p.spesifikasi ?? "", jumlah: p.jumlah == null ? "" : String(p.jumlah), satuan: p.satuan ?? "", hargaSatuan: p.hargaSatuan == null ? "" : String(p.hargaSatuan), status: p.status }); }} />
-                          <BtnHapus label={`Hapus permintaan ${p.namaBarang}`} onClick={() => setHapusTarget(p)} />
+                          {!isWakil && (
+                            <>
+                              <BtnEdit label={`Edit permintaan ${p.namaBarang}`} onClick={() => { setEditingId(p.id); setError(""); setForm({ tanggal: p.tanggal, divisi: p.divisi, pemohon: p.pemohon ?? "", namaBarang: p.namaBarang, spesifikasi: p.spesifikasi ?? "", jumlah: p.jumlah == null ? "" : String(p.jumlah), satuan: p.satuan ?? "", hargaSatuan: p.hargaSatuan == null ? "" : String(p.hargaSatuan), status: p.status }); }} />
+                              <BtnHapus label={`Hapus permintaan ${p.namaBarang}`} onClick={() => setHapusTarget(p)} />
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -6881,7 +7029,7 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
                     <tr key={p.id} className="hover:bg-[var(--surface2)]">
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{tanggalID(p.tanggal)}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 font-semibold text-[var(--text)]">{p.divisi}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{p.pemohon ?? "—"}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{p.diajukanOleh ?? p.pemohon ?? "—"}</td>
                       <td className="py-2.5 pr-2 text-[var(--text)]">{p.namaBarang}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{p.jumlah == null ? "—" : p.jumlah}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{p.satuan ?? "—"}</td>
@@ -7092,7 +7240,7 @@ async function kompresFotoForm(file: File): Promise<{ dataBase64: string; mimeTy
   }
 }
 
-function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; barang: StokBarang[]; notify: (m: string) => void }) {
+function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { pengadaan: Pengadaan[]; barang: StokBarang[]; permintaan: Permintaan[]; namaAdmin: string; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
@@ -7110,6 +7258,75 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
   const [unggahFoto, setUnggahFoto] = useState(false);
   const [errorFoto, setErrorFoto] = useState("");
   const [confirmHapusFotoTtd, setConfirmHapusFotoTtd] = useState(false);
+  /* Gabung Permintaan ke Pengadaan (Zan, 11 Des 2026): pilih bulan +
+     centang permintaan, barang yang sama qty-nya dijumlah jadi satu
+     pengadaan baru. */
+  const [gabungTerbuka, setGabungTerbuka] = useState(false);
+  const [bulanGabung, setBulanGabung] = useState(() => new Date().toISOString().slice(0, 7));
+  const [gabungTerpilih, setGabungTerpilih] = useState<Set<number>>(new Set());
+  const [gabungPeriode, setGabungPeriode] = useState("");
+  const [gabungDivisi, setGabungDivisi] = useState("Semua Divisi");
+  const [gabungPemohon, setGabungPemohon] = useState("");
+  const [gabungError, setGabungError] = useState("");
+
+  const labelBulanGabung = (bulan: string) => `${NAMA_BULAN[Number(bulan.slice(5, 7)) - 1] ?? ""} ${bulan.slice(0, 4)}`;
+  const permintaanBulan = useMemo(() => permintaan.filter((p) => p.tanggal.startsWith(bulanGabung)), [permintaan, bulanGabung]);
+  const gabungDipilih = useMemo(() => permintaanBulan.filter((p) => gabungTerpilih.has(p.id)), [permintaanBulan, gabungTerpilih]);
+  const gabungPratinjau = useMemo(() => gabungPratinjauPermintaan(gabungDipilih, barang), [gabungDipilih, barang]);
+
+  /* Buka modal gabung: bulan berjalan, semua permintaan yang layak
+     (Diajukan + Disetujui) langsung tercentang. */
+  function bukaGabung() {
+    const bulan = new Date().toISOString().slice(0, 7);
+    const layak = permintaan.filter((p) => p.tanggal.startsWith(bulan) && (p.status === "DIAJUKAN" || p.status === "DISETUJUI"));
+    setBulanGabung(bulan);
+    setGabungTerpilih(new Set(layak.map((p) => p.id)));
+    setGabungPeriode(labelBulanGabung(bulan));
+    setGabungDivisi("Semua Divisi");
+    setGabungPemohon(namaAdmin);
+    setGabungError("");
+    setGabungTerbuka(true);
+  }
+  /* Ganti bulan di dalam modal: centang ulang yang layak bulan itu. */
+  function aturBulanGabung(bulan: string) {
+    const layak = permintaan.filter((p) => p.tanggal.startsWith(bulan) && (p.status === "DIAJUKAN" || p.status === "DISETUJUI"));
+    setBulanGabung(bulan);
+    setGabungTerpilih(new Set(layak.map((p) => p.id)));
+    setGabungPeriode(labelBulanGabung(bulan));
+  }
+  function toggleGabung(id: number) {
+    setGabungTerpilih((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  const gabung = useMutation({
+    mutationFn: async () => {
+      if (!gabungPeriode.trim()) throw new Error("Periode kebutuhan wajib diisi");
+      if (!gabungDivisi.trim()) throw new Error("Divisi wajib diisi");
+      if (!gabungPemohon.trim()) throw new Error("Nama pemohon wajib diisi");
+      const res = await api.gabungPermintaanKePengadaan({
+        token: sesiToken(),
+        permintaanIds: [...gabungTerpilih],
+        tanggalPengajuan: new Date().toISOString().slice(0, 10),
+        periodeKebutuhan: gabungPeriode.trim(),
+        divisi: gabungDivisi.trim(),
+        pemohon: gabungPemohon.trim(),
+      });
+      return res as { id: number; jumlahPermintaan: number; jumlahItem: number };
+    },
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+      notify(`Pengadaan gabungan dibuat dari ${res.jumlahPermintaan} permintaan (${res.jumlahItem} item) — silakan tinjau & tambah item bila perlu`);
+      setGabungTerbuka(false);
+      setGabungError("");
+      setDetailId(res.id);
+    },
+    onError: (e) => setGabungError(e instanceof Error ? e.message : "Gagal menggabungkan permintaan"),
+  });
 
   /* Cetak: setelah form cetak ter-render, buka dialog print browser.
      afterprint menutup kembali form cetak. */
@@ -7525,7 +7742,10 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
             <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
-            <button onClick={() => { setEditingId(null); setError(""); setDetailId(null); setForm({ tanggalPengajuan: new Date().toISOString().slice(0, 10), periodeKebutuhan: "", divisi: "", pemohon: "", keterangan: "", items: [{ ...ITEM_PENGADAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
+            <button onClick={bukaGabung} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
+              <ArrowLeftRight size={16} /> Gabung Permintaan
+            </button>
+            <button onClick={() => { setEditingId(null); setError(""); setDetailId(null); setForm({ tanggalPengajuan: new Date().toISOString().slice(0, 10), periodeKebutuhan: "", divisi: "", pemohon: "", keterangan: "", items: [{ ...ITEM_PENGADAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
               <Plus size={16} /> Buat Pengajuan
             </button>
           </>
@@ -7603,6 +7823,106 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
               <button type="button" onClick={() => { setForm(null); setError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
             </div>
           </form>
+          </ModalForm>
+        )}
+
+        {gabungTerbuka && (
+          <ModalForm judul="Gabung Permintaan ke Pengadaan" onClose={() => { setGabungTerbuka(false); setGabungError(""); }} lebar="xl">
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Bulan Permintaan">
+                <input type="month" value={bulanGabung} onChange={(e) => aturBulanGabung(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="Periode Kebutuhan">
+                <input value={gabungPeriode} onChange={(e) => setGabungPeriode(e.target.value)} placeholder="Desember 2026" className={inputCls} />
+              </Field>
+              <Field label="Divisi / Departemen">
+                <input value={gabungDivisi} onChange={(e) => setGabungDivisi(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="Nama Pemohon">
+                <input value={gabungPemohon} onChange={(e) => setGabungPemohon(e.target.value)} className={inputCls} />
+              </Field>
+            </div>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">Centang permintaan yang mau digabung. Yang sudah disetujui dan yang masih menunggu ikut; yang ditolak dan yang sudah digabung tidak bisa dipilih. Barang yang sama dari beberapa divisi qty-nya dijumlah jadi satu item.</p>
+            {permintaanBulan.length === 0 ? (
+              <p className="mt-3 rounded-xl bg-[var(--surface2)] px-4 py-3 text-sm font-semibold text-[var(--dim)]">Belum ada permintaan pada bulan ini.</p>
+            ) : (
+              <div className="mt-3 max-h-72 overflow-y-auto rounded-xl border border-[var(--border)]">
+                <table className="w-full min-w-[620px] text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                      <th className="w-10 py-2 pl-3 pr-2"><span className="sr-only">Pilih</span></th>
+                      <th className="py-2 pr-2">Tanggal</th>
+                      <th className="py-2 pr-2">Divisi</th>
+                      <th className="py-2 pr-2">Barang</th>
+                      <th className="py-2 pr-2 text-right">Qty</th>
+                      <th className="py-2 pr-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border)]">
+                    {permintaanBulan.map((p) => {
+                      const layak = p.status === "DIAJUKAN" || p.status === "DISETUJUI";
+                      return (
+                        <tr key={p.id} className={layak ? "hover:bg-[var(--surface2)]" : "opacity-60"}>
+                          <td className="py-2.5 pl-3 pr-2">
+                            <input type="checkbox" aria-label={`Pilih permintaan ${p.namaBarang} (${p.divisi})`} checked={gabungTerpilih.has(p.id)} disabled={!layak} onChange={() => toggleGabung(p.id)} className="h-4 w-4 accent-[var(--accent)]" />
+                          </td>
+                          <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{tanggalID(p.tanggal)}</td>
+                          <td className="whitespace-nowrap py-2.5 pr-2 font-semibold text-[var(--text)]">{p.divisi}</td>
+                          <td className="py-2.5 pr-2 text-[var(--text)]">{p.namaBarang} <span className="text-xs text-[var(--dim)]">· {p.diajukanOleh ?? p.pemohon ?? "—"}</span></td>
+                          <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{p.jumlah == null ? "—" : `${p.jumlah} ${p.satuan ?? ""}`}</td>
+                          <td className="whitespace-nowrap py-2.5 pr-2">
+                            <PillStatus status={p.status} />
+                            {p.status === "DALAM PENGADAAN" && p.pengadaanId != null && <span className="mt-0.5 block text-[11px] font-semibold text-[var(--dim)]">Pengadaan #{p.pengadaanId}</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {gabungPratinjau.length > 0 && (
+              <div className="mt-4">
+                <h4 className="font-extrabold text-[var(--text)]">Pratinjau Item Gabungan ({gabungPratinjau.length} item dari {gabungTerpilih.size} permintaan)</h4>
+                <div className="mt-2 overflow-x-auto rounded-xl border border-[var(--border)]">
+                  <table className="w-full min-w-[520px] text-left text-[13px]">
+                    <thead>
+                      <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                        <th className="py-2 pl-3 pr-2">Nama Barang</th>
+                        <th className="py-2 pr-2 text-right">Qty</th>
+                        <th className="py-2 pr-2">Satuan</th>
+                        <th className="py-2 pr-2 text-right">Harga Satuan</th>
+                        <th className="py-2 pr-2 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {gabungPratinjau.map((it) => (
+                        <tr key={it.barangId != null ? `id:${it.barangId}` : `nama:${it.namaBarang.toLowerCase()}`}>
+                          <td className="py-2.5 pl-3 pr-2 font-semibold text-[var(--text)]">{it.namaBarang}</td>
+                          <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{it.qty}</td>
+                          <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{it.satuan ?? "—"}</td>
+                          <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{it.hargaSatuan == null ? "—" : rupiah(it.hargaSatuan)}</td>
+                          <td className="whitespace-nowrap py-2.5 pr-2 text-right font-semibold text-[var(--text)]">{it.hargaSatuan == null ? "—" : rupiah(it.qty * it.hargaSatuan)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t-2 border-[var(--border)] font-extrabold text-[var(--text)]">
+                        <td colSpan={4} className="py-2 pl-3 pr-2 text-right">TOTAL</td>
+                        <td className="py-2 pr-2 text-right">{rupiah(gabungPratinjau.reduce((s, it) => s + it.qty * (it.hargaSatuan ?? 0), 0))}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            )}
+            {gabungError && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{gabungError}</p>}
+            <div className="mt-4 flex gap-2">
+              <button type="button" disabled={gabung.isPending || gabungTerpilih.size === 0 || gabungPratinjau.length === 0} onClick={() => gabung.mutate()} className={`rounded-xl bg-[var(--accent)] px-5 py-2.5 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
+                {gabung.isPending ? "Menggabungkan…" : `Buat Pengadaan dari ${gabungTerpilih.size} Permintaan`}
+              </button>
+              <button type="button" onClick={() => { setGabungTerbuka(false); setGabungError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
+            </div>
           </ModalForm>
         )}
 
@@ -7869,6 +8189,327 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
   );
 }
 
+/* ---------------- Kelola Pengguna (Admin GA saja, Zan 11 Des 2026) -----
+   Admin GA membuat akun wakil divisi di sini (registrasi publik tetap
+   tertutup): nama, email, password, peran, divisi. Aturan yang ditegakkan
+   server (dan dicerminkan di tombol): tidak bisa menghapus/menonaktifkan
+   diri sendiri, tidak bisa menghapus/menonaktifkan/menurunkan peran
+   admin terakhir. Akun nonaktif tidak bisa login. */
+function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: number; nama: string; email: string; role: string; divisi: string | null } | null; notify: (m: string) => void }) {
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState<{ nama: string; email: string; password: string; role: "ADMIN" | "WAKIL_DIVISI"; divisi: string } | null>(null);
+  const [editing, setEditing] = useState<Pengguna | null>(null);
+  const [editNama, setEditNama] = useState("");
+  const [editRole, setEditRole] = useState<"ADMIN" | "WAKIL_DIVISI">("WAKIL_DIVISI");
+  const [editDivisi, setEditDivisi] = useState("");
+  const [resetTarget, setResetTarget] = useState<Pengguna | null>(null);
+  const [passwordBaru, setPasswordBaru] = useState("");
+  const [hapusTarget, setHapusTarget] = useState<Pengguna | null>(null);
+  const [error, setError] = useState("");
+
+  const daftar = useQuery({ queryKey: ["pengguna"], queryFn: () => api.listPengguna({ token: sesiToken() }) });
+  const penggunaList: Pengguna[] = (daftar.data as unknown as { pengguna: Pengguna[] } | undefined)?.pengguna ?? [];
+  const jumlahAdminAktif = penggunaList.filter((u) => u.role === "ADMIN" && u.aktif).length;
+  const adalahSaya = (u: Pengguna) => penggunaSaya != null && u.id === penggunaSaya.id;
+  /* Admin terakhir yang masih aktif: tombol hapus/nonaktif/turun-peran
+     dimatikan (server juga menolak bila dipaksa). */
+  const adminTerakhir = (u: Pengguna) => u.role === "ADMIN" && u.aktif && jumlahAdminAktif <= 1;
+
+  const muatUlang = () => queryClient.invalidateQueries({ queryKey: ["pengguna"] });
+
+  const simpanBaru = useMutation({
+    mutationFn: async () => {
+      if (!form) return;
+      if (!form.nama.trim()) throw new Error("Nama lengkap wajib diisi");
+      if (!form.email.trim()) throw new Error("Email wajib diisi");
+      if (form.role === "WAKIL_DIVISI" && !form.divisi) throw new Error("Divisi wajib dipilih untuk Wakil Divisi");
+      await api.createPengguna({
+        token: sesiToken(),
+        nama: form.nama.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        role: form.role,
+        divisi: form.role === "WAKIL_DIVISI" ? form.divisi : null,
+      });
+    },
+    onSuccess: () => {
+      muatUlang();
+      notify(`Akun ${form?.nama ?? ""} berhasil dibuat — bagikan email & passwordnya ke yang bersangkutan`);
+      setForm(null);
+      setError("");
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : "Gagal membuat akun"),
+  });
+
+  const simpanEdit = useMutation({
+    mutationFn: async () => {
+      if (!editing) return;
+      if (!editNama.trim()) throw new Error("Nama lengkap wajib diisi");
+      if (editRole === "WAKIL_DIVISI" && !editDivisi) throw new Error("Divisi wajib dipilih untuk Wakil Divisi");
+      await api.updatePengguna({
+        token: sesiToken(),
+        id: editing.id,
+        nama: editNama.trim(),
+        role: editRole,
+        divisi: editRole === "WAKIL_DIVISI" ? editDivisi : null,
+      });
+    },
+    onSuccess: () => {
+      muatUlang();
+      notify("Pengguna berhasil diubah");
+      setEditing(null);
+      setError("");
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : "Gagal mengubah pengguna"),
+  });
+
+  const resetPassword = useMutation({
+    mutationFn: async () => {
+      if (!resetTarget) return;
+      await api.resetPasswordPengguna({ token: sesiToken(), id: resetTarget.id, password: passwordBaru });
+    },
+    onSuccess: () => {
+      muatUlang();
+      notify(`Password ${resetTarget?.nama ?? ""} berhasil direset — bagikan password barunya ke yang bersangkutan`);
+      setResetTarget(null);
+      setPasswordBaru("");
+      setError("");
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : "Gagal mereset password"),
+  });
+
+  const setAktif = useMutation({
+    mutationFn: ({ u, aktif }: { u: Pengguna; aktif: boolean }) =>
+      api.setAktifPengguna({ token: sesiToken(), id: u.id, aktif }),
+    onSuccess: (_d, v) => {
+      muatUlang();
+      notify(v.aktif ? `Akun ${v.u.nama} diaktifkan kembali` : `Akun ${v.u.nama} dinonaktifkan — tidak bisa login lagi`);
+    },
+    onError: (e) => notify(e instanceof Error ? e.message : "Gagal mengubah status akun"),
+  });
+
+  const hapus = useMutation({
+    mutationFn: (id: number) => api.deletePengguna({ token: sesiToken(), id }),
+    onSuccess: () => {
+      muatUlang();
+      notify("Pengguna dihapus");
+      setHapusTarget(null);
+    },
+    onError: (e) => notify(e instanceof Error ? e.message : "Gagal menghapus pengguna"),
+  });
+
+  function bukaEdit(u: Pengguna) {
+    setEditing(u);
+    setEditNama(u.nama);
+    setEditRole(u.role);
+    setEditDivisi(u.divisi ?? "");
+    setError("");
+  }
+
+  return (
+    <div className="space-y-4">
+      <HeaderStok
+        atas="Data Master"
+        judul={`Kelola Pengguna — ${penggunaList.length} akun`}
+        deskripsi="Admin GA membuat akun wakil divisi di sini. Wakil divisi hanya bisa membuat permintaan untuk divisinya sendiri; akun Admin GA punya akses penuh. Akun yang dinonaktifkan tidak bisa login."
+        aksi={
+          <button onClick={() => { setError(""); setForm({ nama: "", email: "", password: "", role: "WAKIL_DIVISI", divisi: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
+            <Plus size={16} /> Tambah Pengguna
+          </button>
+        }
+      />
+
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+        {daftar.isPending && <p className="py-10 text-center text-[var(--dim)]">Memuat daftar pengguna…</p>}
+        {daftar.error && (
+          <div className="py-10 text-center">
+            <p className="font-semibold text-red-600">Gagal memuat daftar pengguna.</p>
+            <button onClick={() => daftar.refetch()} className={`mt-3 rounded-lg bg-[var(--accent)] px-4 py-2.5 font-bold text-white ${btnAksi}`}>Coba Lagi</button>
+          </div>
+        )}
+        {daftar.data && penggunaList.length === 0 && (
+          <p className="py-10 text-center text-[var(--dim)]">Belum ada pengguna lain — tambah wakil divisi lewat tombol di atas.</p>
+        )}
+        {daftar.data && penggunaList.length > 0 && (
+          <>
+            <div className="space-y-3 sm:hidden">
+              {penggunaList.map((u) => (
+                <div key={u.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface2)] p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-[var(--text)]">{u.nama}{adalahSaya(u) && <span className="ml-1 text-xs font-semibold text-[var(--dim)]">(Anda)</span>}</p>
+                      <p className="truncate text-xs text-[var(--dim)]">{u.email}</p>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${u.aktif ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>{u.aktif ? "Aktif" : "Nonaktif"}</span>
+                  </div>
+                  <p className="mt-2 text-sm text-[var(--text)]">{u.role === "ADMIN" ? "Admin GA" : `Wakil Divisi · ${u.divisi ?? "—"}`}</p>
+                  <div className="mt-3 flex flex-wrap justify-end gap-2">
+                    <button type="button" onClick={() => bukaEdit(u)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] ${btnOutline}`}>Edit</button>
+                    <button type="button" onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] ${btnOutline}`}>Reset Password</button>
+                    <button type="button" disabled={adalahSaya(u) || adminTerakhir(u) || setAktif.isPending} onClick={() => setAktif.mutate({ u, aktif: !u.aktif })} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40">
+                      {u.aktif ? "Nonaktifkan" : "Aktifkan"}
+                    </button>
+                    {!adalahSaya(u) && !adminTerakhir(u) && <BtnHapus label={`Hapus pengguna ${u.nama}`} onClick={() => setHapusTarget(u)} />}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="hidden overflow-x-auto sm:block">
+              <table className="w-full min-w-[760px] text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                    <th className="py-2 pr-2">Nama</th>
+                    <th className="py-2 pr-2">Email</th>
+                    <th className="py-2 pr-2">Peran</th>
+                    <th className="py-2 pr-2">Divisi</th>
+                    <th className="py-2 pr-2">Status</th>
+                    <th className="py-2 pr-2">Dibuat</th>
+                    <th className="py-2">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {penggunaList.map((u) => (
+                    <tr key={u.id} className="hover:bg-[var(--surface2)]">
+                      <td className="py-2.5 pr-2 font-semibold text-[var(--text)]">{u.nama}{adalahSaya(u) && <span className="ml-1 text-xs font-semibold text-[var(--dim)]">(Anda)</span>}</td>
+                      <td className="py-2.5 pr-2 text-[var(--text)]">{u.email}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{u.role === "ADMIN" ? "Admin GA" : "Wakil Divisi"}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{u.divisi ?? "—"}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2"><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${u.aktif ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>{u.aktif ? "Aktif" : "Nonaktif"}</span></td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{u.dibuat ? tanggalID(u.dibuat.slice(0, 10)) : "—"}</td>
+                      <td className="whitespace-nowrap py-2.5">
+                        <div className="flex items-center gap-1.5">
+                          <BtnEdit label={`Edit pengguna ${u.nama}`} onClick={() => bukaEdit(u)} />
+                          <button type="button" onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} title="Reset password" aria-label={`Reset password ${u.nama}`} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] ${btnOutline}`}>Reset</button>
+                          <button type="button" disabled={adalahSaya(u) || adminTerakhir(u) || setAktif.isPending} onClick={() => setAktif.mutate({ u, aktif: !u.aktif })} title={u.aktif ? "Nonaktifkan akun (tidak bisa login)" : "Aktifkan kembali"} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>
+                            {u.aktif ? "Nonaktifkan" : "Aktifkan"}
+                          </button>
+                          {!adalahSaya(u) && !adminTerakhir(u) && <BtnHapus label={`Hapus pengguna ${u.nama}`} onClick={() => setHapusTarget(u)} />}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+
+      {form && (
+        <ModalForm judul="Tambah Pengguna Baru" onClose={() => { setForm(null); setError(""); }} lebar="md">
+          <form onSubmit={(e) => { e.preventDefault(); setError(""); simpanBaru.mutate(); }}>
+            <div className="mt-4 grid gap-4">
+              <Field label="Nama Lengkap">
+                <input value={form.nama} onChange={(e) => setForm({ ...form, nama: e.target.value })} placeholder="Nama wakil divisi" className={inputCls} />
+              </Field>
+              <Field label="Email">
+                <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="nama@contoh.com" className={inputCls} />
+              </Field>
+              <Field label="Password">
+                <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Min. 8 karakter, huruf besar + angka + simbol" className={inputCls} />
+              </Field>
+              <Field label="Peran">
+                <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as "ADMIN" | "WAKIL_DIVISI", divisi: e.target.value === "ADMIN" ? "" : form.divisi })} className={inputCls}>
+                  <option value="WAKIL_DIVISI">Wakil Divisi</option>
+                  <option value="ADMIN">Admin GA</option>
+                </select>
+              </Field>
+              {form.role === "WAKIL_DIVISI" && (
+                <Field label="Divisi">
+                  <select value={form.divisi} onChange={(e) => setForm({ ...form, divisi: e.target.value })} className={inputCls}>
+                    <option value="">Pilih divisi…</option>
+                    {DIVISI_STOK.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+            </div>
+            <p className="mt-2 text-xs text-[var(--dim)]">Wakil divisi login dengan email & password ini, lalu hanya bisa membuat permintaan untuk divisinya. Bagikan passwordnya langsung ke yang bersangkutan (password tidak ditampilkan lagi setelah disimpan).</p>
+            {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
+            <div className="mt-4 flex gap-2">
+              <button type="submit" disabled={simpanBaru.isPending} className={`rounded-xl bg-[var(--accent)] px-5 py-2.5 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
+                {simpanBaru.isPending ? "Menyimpan…" : "Buat Akun"}
+              </button>
+              <button type="button" onClick={() => { setForm(null); setError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
+            </div>
+          </form>
+        </ModalForm>
+      )}
+
+      {editing && (
+        <ModalForm judul={`Edit Pengguna — ${editing.nama}`} onClose={() => { setEditing(null); setError(""); }} lebar="md">
+          <form onSubmit={(e) => { e.preventDefault(); setError(""); simpanEdit.mutate(); }}>
+            <div className="mt-4 grid gap-4">
+              <Field label="Nama Lengkap">
+                <input value={editNama} onChange={(e) => setEditNama(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="Email">
+                <input value={editing.email} readOnly aria-readonly className={`${inputCls} bg-[var(--surface)]`} title="Email tidak bisa diubah" />
+              </Field>
+              <Field label="Peran">
+                <select value={editRole} disabled={adalahSaya(editing)} onChange={(e) => setEditRole(e.target.value as "ADMIN" | "WAKIL_DIVISI")} className={inputCls}>
+                  <option value="WAKIL_DIVISI">Wakil Divisi</option>
+                  <option value="ADMIN">Admin GA</option>
+                </select>
+                {adalahSaya(editing) && <p className="mt-1 text-xs text-[var(--dim)]">Peran akun sendiri tidak bisa diubah di sini.</p>}
+                {adminTerakhir(editing) && <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Ini admin terakhir yang aktif — perannya tidak bisa diturunkan.</p>}
+              </Field>
+              {editRole === "WAKIL_DIVISI" && (
+                <Field label="Divisi">
+                  <select value={editDivisi} onChange={(e) => setEditDivisi(e.target.value)} className={inputCls}>
+                    <option value="">Pilih divisi…</option>
+                    {DIVISI_STOK.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+            </div>
+            {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
+            <div className="mt-4 flex gap-2">
+              <button type="submit" disabled={simpanEdit.isPending} className={`rounded-xl bg-[var(--accent)] px-5 py-2.5 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
+                {simpanEdit.isPending ? "Menyimpan…" : "Simpan Perubahan"}
+              </button>
+              <button type="button" onClick={() => { setEditing(null); setError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
+            </div>
+          </form>
+        </ModalForm>
+      )}
+
+      {resetTarget && (
+        <ModalForm judul={`Reset Password — ${resetTarget.nama}`} onClose={() => { setResetTarget(null); setPasswordBaru(""); setError(""); }} lebar="sm">
+          <form onSubmit={(e) => { e.preventDefault(); setError(""); resetPassword.mutate(); }}>
+            <div className="mt-4 grid gap-4">
+              <Field label="Password Baru">
+                <input type="password" value={passwordBaru} onChange={(e) => setPasswordBaru(e.target.value)} placeholder="Min. 8 karakter, huruf besar + angka + simbol" className={inputCls} autoFocus />
+              </Field>
+            </div>
+            <p className="mt-2 text-xs text-[var(--dim)]">Password lama langsung tidak berlaku. Bagikan password baru ini ke {resetTarget.nama}.</p>
+            {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
+            <div className="mt-4 flex gap-2">
+              <button type="submit" disabled={resetPassword.isPending} className={`rounded-xl bg-[var(--accent)] px-5 py-2.5 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
+                {resetPassword.isPending ? "Menyimpan…" : "Reset Password"}
+              </button>
+              <button type="button" onClick={() => { setResetTarget(null); setPasswordBaru(""); setError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
+            </div>
+          </form>
+        </ModalForm>
+      )}
+
+      {hapusTarget && (
+        <ModalHapusStok
+          judul="Hapus Pengguna?"
+          isi={<>Akun <strong className="text-[var(--text)]">{hapusTarget.nama}</strong> ({hapusTarget.email}) akan dihapus permanen dan tidak bisa login lagi. Permintaan yang pernah diajukannya tetap ada di daftar (tanpa nama pengaju).</>}
+          pending={hapus.isPending}
+          onYa={() => hapus.mutate(hapusTarget.id)}
+          onBatal={() => setHapusTarget(null)}
+        />
+      )}
+    </div>
+  );
+}
+
 /* ---------------- App utama ---------------- */
 
 export function App() {
@@ -7925,6 +8566,13 @@ export function App() {
 
   const data = useQuery({ queryKey: ["data"], queryFn: () => api.getData({ token: sesiToken() }), enabled: !!user });
 
+  /* Peran pengguna dari server (getData.pengguna): ADMIN = Admin GA,
+     WAKIL_DIVISI = wakil satu divisi. Wakil hanya melihat Permintaan
+     Divisi (viewAktif dipaksa ke sana di bawah + di render). */
+  const pengguna = data.data?.pengguna ?? null;
+  const isWakil = pengguna?.role === "WAKIL_DIVISI";
+  const viewAktif: View = isWakil ? "stok-permintaan" : view;
+
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(""), 5000);
@@ -7952,9 +8600,16 @@ export function App() {
   /* Grup halaman aktif otomatis terbuka saat pindah halaman. HARUS di sini
      (sebelum early return login) — hook tidak boleh ada setelah return. */
   useEffect(() => {
-    const g = GRUP_VIEW[view];
+    const g = GRUP_VIEW[viewAktif];
     if (g) setGrupTerbuka((prev) => (prev[g] ? prev : { ...prev, [g]: true }));
-  }, [view]);
+  }, [viewAktif]);
+
+  /* Wakil divisi: halaman awal + satu-satunya halaman adalah Permintaan
+     Divisi. Efek ini menjaga wakil tetap di sana walau view sempat
+     berubah (mis. setelah login yang awalnya membuka dashboard). */
+  useEffect(() => {
+    if (isWakil && view !== "stok-permintaan") setView("stok-permintaan");
+  }, [isWakil, view]);
 
   /* Judul tab browser mengikuti menu (meniru NHC: "Aset | NHC Enterprise"):
      SPA ini ganti view lewat state (bukan route URL), jadi document.title
@@ -7979,6 +8634,7 @@ export function App() {
       "kartu-service": "Kartu Service",
       tambah: "Tambah Aset",
       master: "Master Data",
+      "kelola-pengguna": "Kelola Pengguna",
       "stok-barang": "Stok Gudang",
       "stok-transaksi": "Keluar Masuk Barang",
       "stok-permintaan": "Permintaan Divisi",
@@ -7986,8 +8642,8 @@ export function App() {
       "stok-summary-mingguan": "Summary Mingguan",
       "stok-pengadaan": "Pengadaan Barang",
     };
-    document.title = `${judul[view] ?? "Sistem Manajemen GA"} | ${BRAND}`;
-  }, [scanId, user, detail, editing, view]);
+    document.title = `${judul[viewAktif] ?? "Sistem Manajemen GA"} | ${BRAND}`;
+  }, [scanId, user, detail, editing, viewAktif]);
 
   const hapusAset = useMutation({
     mutationFn: (id: number) => api.deleteAsset({ token: sesiToken(), id }),
@@ -8245,12 +8901,22 @@ export function App() {
     { view: "kendaraan", label: "Data Kendaraan", short: "Kendaraan", icon: <Car size={18} />, grup: "Kendaraan", bawah: true },
     { view: "monitoring-service", label: "Monitoring Service", short: "Servis", icon: <Wrench size={18} />, grup: "Kendaraan" },
     { view: "master", label: "Data Master", short: "Master", icon: <Database size={18} />, grup: "Lainnya", bawah: true },
+    { view: "kelola-pengguna", label: "Kelola Pengguna", short: "Pengguna", icon: <Users size={18} />, grup: "Lainnya" },
   ];
+
+  /* Wakil divisi hanya melihat Permintaan Divisi (Zan, 11 Des 2026):
+     sidebar/drawer/nav bawah difilter di sini; penegakan sesungguhnya
+     ada di server (getData + aksi admin-only). */
+  const navTampil = isWakil ? nav.filter((n) => n.view === "stok-permintaan") : nav;
 
   /* Urutan bottom navigation mobile (Zan, 11 Des 2026): Dash, Aset,
      Kendaraan, Stok, Master. Dipisah dari urutan array nav (yang mengatur
      sidebar: Aset di atas Stok) supaya nav bawah tetap ke-4 untuk Stok. */
   const URUTAN_BAWAH: View[] = ["dashboard", "aset", "kendaraan", "stok-barang", "master"];
+
+  /* Nav bawah wakil: hanya Permintaan (1 kolom — jumlah kolom harus sama
+     dengan jumlah tombol, seperti pelajaran grid-cols-5 di atas). */
+  const bawahTampil: View[] = isWakil ? ["stok-permintaan"] : URUTAN_BAWAH;
 
   function keluar() {
     const token = sesiToken();
@@ -8261,6 +8927,9 @@ export function App() {
   }
 
   function go(v: View) {
+    /* Wakil divisi tidak bisa pindah ke menu lain (pengaman UI;
+       server juga menolak aksinya). */
+    if (isWakil && v !== "stok-permintaan") return;
     if (v !== "tambah") setEditing(null);
     if (v !== "kartu-service") setKartuPlat(null);
     setView(v);
@@ -8295,7 +8964,7 @@ export function App() {
           </div>
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu utama">
-          <MenuGrup nav={nav} view={view} go={go} grupTerbuka={grupTerbuka} toggleGrup={toggleGrup} />
+          <MenuGrup nav={navTampil} view={viewAktif} go={go} grupTerbuka={grupTerbuka} toggleGrup={toggleGrup} />
         </nav>
         <div className="border-t border-white/10 px-6 py-4">
           <div className="flex items-center gap-2.5">
@@ -8304,7 +8973,7 @@ export function App() {
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold">Halo, {user}</p>
-              <p className="text-xs text-slate-300">Pengguna terdaftar</p>
+              <p className="text-xs text-slate-300">{isWakil ? `Wakil Divisi · ${pengguna?.divisi ?? ""}` : "Pengguna terdaftar"}</p>
             </div>
           </div>
           <button
@@ -8364,7 +9033,7 @@ export function App() {
             </div>
           )}
 
-                    {data.data && view === "dashboard" && (
+                    {data.data && viewAktif === "dashboard" && (
             <DashboardView
               assets={assets}
               stats={stats}
@@ -8377,7 +9046,7 @@ export function App() {
 
           {/* Daftar aset tetap dirender di belakang modal tambah/ubah
               (view "tambah") supaya ada konteks saat mengisi form. */}
-          {data.data && (view === "aset" || view === "tambah") && (
+          {data.data && (viewAktif === "aset" || viewAktif === "tambah") && (
             <>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {[
@@ -8935,7 +9604,7 @@ export function App() {
             </>
           )}
 
-          {data.data && view === "tambah" && (
+          {data.data && viewAktif === "tambah" && (
             <ModalForm judul={editing ? `Edit Aset ${editing.kode}` : "Tambah Aset Baru"} onClose={() => { setEditing(null); setView("aset"); }} lebar="xl">
             <AssetForm
               key={editing ? `edit-${editing.id}` : "baru"}
@@ -8946,37 +9615,40 @@ export function App() {
             />
             </ModalForm>
           )}
-          {data.data && view === "dashboard-kendaraan" && (
+          {data.data && viewAktif === "dashboard-kendaraan" && (
             <DashboardKendaraanView kendaraan={data.data.kendaraan} onGo={go} notify={setNotice} />
           )}
-          {data.data && view === "kendaraan" && (
+          {data.data && viewAktif === "kendaraan" && (
             <KendaraanView kendaraan={data.data.kendaraan} servis={data.data.servis} onGo={go} onKartuService={bukaKartuService} notify={setNotice} />
           )}
-          {data.data && view === "monitoring-service" && (
+          {data.data && viewAktif === "monitoring-service" && (
             <MonitoringServiceView kendaraan={data.data.kendaraan} servis={data.data.servis} onKartuService={bukaKartuService} />
           )}
-          {data.data && view === "stok-barang" && (
+          {data.data && viewAktif === "stok-barang" && (
             <StokBarangView barang={data.data.stokBarang ?? []} transaksi={data.data.stokTransaksi ?? []} notify={setNotice} />
           )}
-          {data.data && view === "stok-transaksi" && (
+          {data.data && viewAktif === "stok-transaksi" && (
             <StokTransaksiView transaksi={data.data.stokTransaksi ?? []} barang={data.data.stokBarang ?? []} gudang={data.data.gudang ?? []} notify={setNotice} />
           )}
-          {data.data && view === "stok-permintaan" && (
-            <PermintaanView permintaan={data.data.permintaan ?? []} barang={data.data.stokBarang ?? []} notify={setNotice} />
+          {data.data && viewAktif === "stok-permintaan" && (
+            <PermintaanView permintaan={data.data.permintaan ?? []} barang={data.data.stokBarang ?? []} notify={setNotice} pengguna={pengguna} isWakil={isWakil} />
           )}
-          {data.data && view === "stok-summary-bulanan" && (
+          {data.data && viewAktif === "stok-summary-bulanan" && (
             <SummaryBulananView permintaan={data.data.permintaan ?? []} pengadaan={data.data.pengadaan ?? []} />
           )}
-          {data.data && view === "stok-summary-mingguan" && (
+          {data.data && viewAktif === "stok-summary-mingguan" && (
             <SummaryMingguanView permintaan={data.data.permintaan ?? []} pengadaan={data.data.pengadaan ?? []} />
           )}
-          {data.data && view === "stok-pengadaan" && (
-            <PengadaanView pengadaan={data.data.pengadaan ?? []} barang={data.data.stokBarang ?? []} notify={setNotice} />
+          {data.data && viewAktif === "stok-pengadaan" && (
+            <PengadaanView pengadaan={data.data.pengadaan ?? []} barang={data.data.stokBarang ?? []} permintaan={data.data.permintaan ?? []} namaAdmin={user} notify={setNotice} />
           )}
-          {data.data && view === "kartu-service" && kartuPlat && (
+          {data.data && viewAktif === "kartu-service" && kartuPlat && (
             <KartuServiceView plat={kartuPlat} kendaraan={data.data.kendaraan} servis={data.data.servis} onKembali={() => go("monitoring-service")} notify={setNotice} />
           )}
-          {data.data && view === "master" && <MasterView masters={masters} gudang={data.data?.gudang ?? []} barang={data.data?.stokBarang ?? []} transaksi={data.data?.stokTransaksi ?? []} notify={setNotice} />}
+          {data.data && viewAktif === "master" && <MasterView masters={masters} gudang={data.data?.gudang ?? []} barang={data.data?.stokBarang ?? []} transaksi={data.data?.stokTransaksi ?? []} notify={setNotice} />}
+          {data.data && viewAktif === "kelola-pengguna" && !isWakil && (
+            <KelolaPenggunaView penggunaSaya={pengguna} notify={setNotice} />
+          )}
         </main>
 
         {/* Nav bawah mobile */}
@@ -8989,14 +9661,14 @@ export function App() {
               dari menu Scan QR yang dihapus dulu: grid-cols-5 dengan
               4 tombol membuat kolom ke-5 kosong dan menu condong kiri).
               Susunan: Dash, Aset, Kendaraan, Stok, Master (Zan, 11 Des 2026). */}
-          <div className="grid grid-cols-5">
-            {URUTAN_BAWAH.map((v) => nav.find((x) => x.view === v)!).map((n) => (
+          <div className={`grid ${isWakil ? "grid-cols-1" : "grid-cols-5"}`}>
+            {bawahTampil.map((v) => navTampil.find((x) => x.view === v)!).map((n) => (
               <button
                 key={n.view}
                 onClick={() => go(n.view)}
-                aria-current={view === n.view ? "page" : undefined}
+                aria-current={viewAktif === n.view ? "page" : undefined}
                 className={`flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2.5 text-[10px] font-bold ${
-                  view === n.view ? "text-[var(--accent)]" : "text-[var(--dim)]"
+                  viewAktif === n.view ? "text-[var(--accent)]" : "text-[var(--dim)]"
                 } ${btnTeks}`}
               >
                 {n.icon}
@@ -9031,7 +9703,7 @@ export function App() {
               </button>
             </div>
             <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu utama">
-              <MenuGrup nav={nav} view={view} go={go} grupTerbuka={grupTerbuka} toggleGrup={toggleGrup} onNavigasi={() => setDrawerTerbuka(false)} />
+              <MenuGrup nav={navTampil} view={viewAktif} go={go} grupTerbuka={grupTerbuka} toggleGrup={toggleGrup} onNavigasi={() => setDrawerTerbuka(false)} />
             </nav>
             <div className="border-t border-white/10 px-6 py-4">
               <div className="flex items-center gap-2.5">
@@ -9040,7 +9712,7 @@ export function App() {
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">Halo, {user}</p>
-                  <p className="text-xs text-slate-300">Pengguna terdaftar</p>
+                  <p className="text-xs text-slate-300">{isWakil ? `Wakil Divisi · ${pengguna?.divisi ?? ""}` : "Pengguna terdaftar"}</p>
                 </div>
               </div>
               <button

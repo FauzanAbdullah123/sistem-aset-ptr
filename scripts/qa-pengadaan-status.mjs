@@ -44,6 +44,12 @@ globalThis.fetch = async (url, opts = {}) => {
   if (u.includes("/rest/v1/sessions?")) {
     return jsonRes(200, [{ email: "tes@contoh.com", nama: "Tes", expires_at: new Date(Date.now() + 3600_000).toISOString() }]);
   }
+  /* Sejak Permintaan Digital (11 Des 2026), penggunaDariSesi memuat baris
+     user lengkap (select=*) untuk memeriksa peran/aktif — stub harus
+     menjawab lookup ini supaya aksi admin bisa jalan. */
+  if (u.includes("/rest/v1/users?")) {
+    return jsonRes(200, [{ id: 1, nama: "Tes", email: "tes@contoh.com", role: "ADMIN", divisi: null, aktif: true }]);
+  }
   /* Perhatian: "/rest/v1/pengadaan_item" mengandung "/rest/v1/pengadaan",
      jadi cek item DULU. POST create/update tidak membawa query string
      (tanpa "?"), tidak seperti PATCH/GET yang memakai "?id=eq.…". */
