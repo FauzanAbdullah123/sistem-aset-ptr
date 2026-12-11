@@ -58,6 +58,25 @@ function sesiToken(): string {
   return localStorage.getItem("ptr-token") ?? "";
 }
 
+/* Epoch sesi: penanda unik per login, dipakai sebagai bagian kunci
+   query React Query (["data", epoch], ["pengguna", epoch]). Token di
+   localStorage hanya penanda "cookie-session" yang sama untuk semua
+   akun (token asli di cookie HttpOnly), jadi kunci query tidak bisa
+   memakai token/nama (nama pun tidak unik). Tanpa epoch, cache data
+   admin sempat ter-render sekilas setelah login wakil di browser yang
+   sama (temuan verifikasi live 11 Des 2026) — dengan epoch, data
+   pengguna sebelumnya berada di kunci lain dan tidak pernah tampil
+   untuk pengguna baru, termasuk bila fetch lama baru selesai belakangan. */
+function sesiEpoch(): string {
+  return localStorage.getItem("ptr-sesi-epoch") ?? "";
+}
+
+function epochBaru(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 type Data = ApiResponse<typeof api, "getData">;
 type Asset = Data["assets"][number];
 type Kendaraan = Data["kendaraan"][number];
@@ -1778,7 +1797,7 @@ function AssetForm({
   const addMaster = useMutation({
     mutationFn: (args: { category: Category; name: string }) => api.addMaster({ token: sesiToken(), ...args }),
     onSuccess: (_res, args) => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       const target = quickAdd;
       if (target && target.itemKunci != null) {
         if (args.category === "jenis") ubahItem(target.itemKunci, { jenis: args.name });
@@ -1826,7 +1845,7 @@ function AssetForm({
           ...payloadItem(items[0]),
           ...(hapusFoto ? { hapusFoto: true } : {}),
         });
-        queryClient.invalidateQueries({ queryKey: ["data"] });
+        queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
         onDone(`Aset ${editing.kode} berhasil diubah`);
         return;
       }
@@ -1842,7 +1861,7 @@ function AssetForm({
         },
         (list) => setItems(list),
       );
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       const semuaKodes = berhasil.flatMap((b) => b.kodes);
       if (gagal.length === 0) {
         onDone(`${semuaKodes.length} aset berhasil dibuat: ${semuaKodes.join(", ")}`);
@@ -2252,7 +2271,7 @@ function AssetDetail({
   const del = useMutation({
     mutationFn: () => api.deleteAsset({ token: sesiToken(), id: asset.id }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       onDeleted(`Aset ${asset.kode} dihapus`);
     },
   });
@@ -2266,7 +2285,7 @@ function AssetDetail({
         pembeli: pembeli.trim() || undefined,
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       const msg = `${asset.nama} (${asset.kode}) terjual ${rupiah(Number(hargaJual || 0))}`;
       setPesanJual(msg);
       onNotify(msg);
@@ -2280,7 +2299,7 @@ function AssetDetail({
   const batalJual = useMutation({
     mutationFn: () => api.batalJualAsset({ token: sesiToken(), id: asset.id }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       const msg = `Penjualan ${asset.nama} (${asset.kode}) dibatalkan`;
       setPesanJual(msg);
       onNotify(msg);
@@ -2629,7 +2648,7 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       notify(editingId != null ? "Data kendaraan berhasil diubah" : "Kendaraan berhasil ditambahkan");
       setForm(null);
       setEditingId(null);
@@ -2641,7 +2660,7 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
   const hapus = useMutation({
     mutationFn: (id: number) => api.deleteKendaraan({ token: sesiToken(), id }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       notify(`Kendaraan ${hapusTarget?.nomorPolisi ?? ""} dihapus`);
       setHapusTarget(null);
     },
@@ -3939,7 +3958,7 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       notify(editingId != null ? "Item service berhasil diubah" : "Item service berhasil ditambahkan");
       setForm(null);
       setEditingId(null);
@@ -3951,7 +3970,7 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
   const hapus = useMutation({
     mutationFn: (id: number) => api.deleteServis({ token: sesiToken(), id }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       notify("Item service dihapus");
       setHapusTarget(null);
     },
@@ -4274,7 +4293,7 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
   const items = masters.filter((m) => m.category === tab);
   const jenisList = masters.filter((m) => m.category === "jenis");
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["data"] });
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
   const add = useMutation({
     mutationFn: () =>
       api.addMaster({
@@ -5412,7 +5431,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
       else await api.createStokBarang({ token: sesiToken(), ...base });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       notify(editingId != null ? "Barang berhasil diubah" : "Barang berhasil ditambahkan");
       setForm(null);
       setEditingId(null);
@@ -5424,7 +5443,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
   const hapus = useMutation({
     mutationFn: (id: number) => api.deleteStokBarang({ token: sesiToken(), id }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       notify(`Barang ${hapusTarget?.namaBarang ?? ""} dihapus`);
       setHapusTarget(null);
     },
@@ -5767,7 +5786,7 @@ function StokGudangView({ gudang, notify, atas = "Manajemen Stok" }: { gudang: S
       else await api.createStokGudang({ token: sesiToken(), ...base });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       notify(editingId != null ? "Gudang berhasil diubah" : "Gudang berhasil ditambahkan");
       setForm(null);
       setEditingId(null);
@@ -5779,7 +5798,7 @@ function StokGudangView({ gudang, notify, atas = "Manajemen Stok" }: { gudang: S
   const hapus = useMutation({
     mutationFn: (id: number) => api.deleteStokGudang({ token: sesiToken(), id }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       notify(`Gudang ${hapusTarget?.nama ?? ""} dihapus`);
       setHapusTarget(null);
     },
@@ -6077,7 +6096,7 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
       else await api.createStokTransaksi({ token: sesiToken(), ...base });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       notify(editingId != null ? "Transaksi berhasil diubah" : "Transaksi berhasil dicatat");
       setForm(null);
       setEditingId(null);
@@ -6089,7 +6108,7 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
   const hapus = useMutation({
     mutationFn: (id: number) => api.deleteStokTransaksi({ token: sesiToken(), id }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       notify("Transaksi dihapus");
       setHapusTarget(null);
     },
@@ -6971,7 +6990,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
     /* Optimis: daftar langsung berubah; rollback bila server menolak. */
     onMutate: () => {
       if (!form) return { sebelumnya: undefined as Data | undefined };
-      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
+      const sebelumnya = queryClient.getQueryData<Data>(["data", sesiEpoch()]);
       const hitungBaris = (it: PermintaanItemForm) => {
         const jumlah = it.jumlah === "" ? null : Number(it.jumlah);
         const harga = isWakil || it.hargaSatuan === "" ? null : Number(it.hargaSatuan);
@@ -6986,13 +7005,13 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       };
       if (editingId != null) {
         const patch = hitungBaris(form.items[0]);
-        queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPermintaan(lama, { jenis: "ubah", id: editingId, patch }) : lama));
+        queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPermintaan(lama, { jenis: "ubah", id: editingId, patch }) : lama));
       } else {
         const grupSementara = `tmp-${Date.now()}`;
         const baris: Permintaan[] = form.items
           .filter((it) => it.namaBarang.trim() !== "")
           .map((it, i) => ({ id: -Date.now() - i, ...hitungBaris(it), diajukanOleh: pengguna?.nama ?? null, userId: pengguna?.id ?? null, grupId: grupSementara, pengadaanId: null, statusSebelumGabung: null }));
-        queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPermintaan(lama, { jenis: "tambahBanyak", baris }) : lama));
+        queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPermintaan(lama, { jenis: "tambahBanyak", baris }) : lama));
       }
       return { sebelumnya };
     },
@@ -7003,11 +7022,11 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       setError("");
     },
     onError: (e, _v, ctx) => {
-      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data", sesiEpoch()], ctx.sebelumnya);
       setError(e instanceof Error ? e.message : "Gagal menyimpan permintaan");
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
     },
   });
 
@@ -7022,19 +7041,19 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       });
     },
     onMutate: (v: { p: Permintaan; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" }) => {
-      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
-      queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPermintaan(lama, { jenis: "ubah", id: v.p.id, patch: { status: v.status } }) : lama));
+      const sebelumnya = queryClient.getQueryData<Data>(["data", sesiEpoch()]);
+      queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPermintaan(lama, { jenis: "ubah", id: v.p.id, patch: { status: v.status } }) : lama));
       return { sebelumnya };
     },
     onSuccess: (_d, v) => {
       notify(v.status === "DISETUJUI" ? `Permintaan ${v.p.namaBarang} disetujui — stok berkurang otomatis` : v.status === "DITOLAK" ? `Permintaan ${v.p.namaBarang} ditolak` : `Permintaan ${v.p.namaBarang} dikembalikan ke Diajukan`);
     },
     onError: (e, _v, ctx) => {
-      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data", sesiEpoch()], ctx.sebelumnya);
       notify(e instanceof Error ? e.message : "Gagal mengubah status");
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
     },
   });
 
@@ -7046,9 +7065,9 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
     const target = g.items.filter((p) => p.status === "DIAJUKAN");
     if (target.length === 0 || ubahBanyakPending) return;
     setUbahBanyakPending(true);
-    const sebelumnya = queryClient.getQueryData<Data>(["data"]);
+    const sebelumnya = queryClient.getQueryData<Data>(["data", sesiEpoch()]);
     try {
-      queryClient.setQueryData<Data>(["data"], (lama) => {
+      queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => {
         if (!lama) return lama;
         let data = lama;
         for (const p of target) data = optimisPermintaan(data, { jenis: "ubah", id: p.id, patch: { status } });
@@ -7065,19 +7084,19 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       }
       notify(status === "DISETUJUI" ? `${target.length} permintaan ${g.divisi} disetujui — stok berkurang otomatis` : `${target.length} permintaan ${g.divisi} ditolak`);
     } catch (e) {
-      if (sebelumnya) queryClient.setQueryData(["data"], sebelumnya);
+      if (sebelumnya) queryClient.setQueryData(["data", sesiEpoch()], sebelumnya);
       notify(e instanceof Error ? e.message : "Gagal mengubah status");
     } finally {
       setUbahBanyakPending(false);
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
     }
   }
 
   const hapus = useMutation({
     mutationFn: (id: number) => api.deletePermintaan({ token: sesiToken(), id }),
     onMutate: (id: number) => {
-      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
-      queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPermintaan(lama, { jenis: "hapus", id }) : lama));
+      const sebelumnya = queryClient.getQueryData<Data>(["data", sesiEpoch()]);
+      queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPermintaan(lama, { jenis: "hapus", id }) : lama));
       return { sebelumnya };
     },
     onSuccess: () => {
@@ -7085,11 +7104,11 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       setHapusTarget(null);
     },
     onError: (e, _v, ctx) => {
-      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data", sesiEpoch()], ctx.sebelumnya);
       notify(e instanceof Error ? e.message : "Gagal menghapus permintaan");
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
     },
   });
 
@@ -8192,7 +8211,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
     },
     onMutate: () => {
       const idSementara = -Date.now();
-      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
+      const sebelumnya = queryClient.getQueryData<Data>(["data", sesiEpoch()]);
       const subtotal = gabungPratinjau.reduce((s, it) => s + it.qty * (it.hargaSatuan ?? 0), 0);
       const baris: Pengadaan = {
         id: idSementara,
@@ -8209,12 +8228,12 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
         verifikasiFoto: null,
         alasanVerifikasi: null,
       };
-      queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "gabung", baris, permintaanIds: [...gabungTerpilih] }) : lama));
+      queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPengadaan(lama, { jenis: "gabung", baris, permintaanIds: [...gabungTerpilih] }) : lama));
       return { sebelumnya, idSementara };
     },
     onSuccess: (res, _v, ctx) => {
       if (ctx?.idSementara != null) {
-        queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "gantiId", lama: ctx.idSementara, baru: res.id }) : lama));
+        queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPengadaan(lama, { jenis: "gantiId", lama: ctx.idSementara, baru: res.id }) : lama));
       }
       notify(`Pengadaan gabungan dibuat dari ${res.jumlahPermintaan} permintaan (${res.jumlahItem} item) — silakan tinjau & tambah item bila perlu`);
       setGabungTerbuka(false);
@@ -8222,11 +8241,11 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
       setDetailId(res.id);
     },
     onError: (e, _v, ctx) => {
-      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data", sesiEpoch()], ctx.sebelumnya);
       setGabungError(e instanceof Error ? e.message : "Gagal menggabungkan permintaan");
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
     },
   });
 
@@ -8343,16 +8362,16 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
     },
     onMutate: () => {
       if (!form) return { sebelumnya: undefined as Data | undefined };
-      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
+      const sebelumnya = queryClient.getQueryData<Data>(["data", sesiEpoch()]);
       const items: PengadaanItem[] = form.items
         .filter((it) => it.namaBarang.trim() !== "")
         .map((it, i) => ({ id: -Date.now() - i, barangId: it.barangId ?? null, namaBarang: it.namaBarang.trim(), merkSpesifikasi: it.merkSpesifikasi.trim() || null, satuan: it.satuan.trim() || null, qty: Number(it.qty) || 0, hargaSatuan: it.hargaSatuan === "" ? null : Number(it.hargaSatuan), keterangan: it.keterangan.trim() || null }));
       const subtotal = items.reduce((s, it) => s + it.qty * (it.hargaSatuan ?? 0), 0);
       if (editingId != null) {
-        queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "ubah", id: editingId, patch: { tanggalPengajuan: form.tanggalPengajuan, periodeKebutuhan: form.periodeKebutuhan.trim(), divisi: form.divisi.trim(), pemohon: form.pemohon.trim(), keterangan: form.keterangan.trim() || null, items, subtotal, grandTotal: subtotal } }) : lama));
+        queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPengadaan(lama, { jenis: "ubah", id: editingId, patch: { tanggalPengajuan: form.tanggalPengajuan, periodeKebutuhan: form.periodeKebutuhan.trim(), divisi: form.divisi.trim(), pemohon: form.pemohon.trim(), keterangan: form.keterangan.trim() || null, items, subtotal, grandTotal: subtotal } }) : lama));
       } else {
         const baris: Pengadaan = { id: -Date.now(), tanggalPengajuan: form.tanggalPengajuan, periodeKebutuhan: form.periodeKebutuhan.trim(), divisi: form.divisi.trim(), pemohon: form.pemohon.trim(), status: "DIAJUKAN", keterangan: form.keterangan.trim() || null, items, subtotal, grandTotal: subtotal, fotoTtdUrl: null, verifikasiFoto: null, alasanVerifikasi: null };
-        queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "tambah", baris }) : lama));
+        queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPengadaan(lama, { jenis: "tambah", baris }) : lama));
       }
       return { sebelumnya };
     },
@@ -8363,11 +8382,11 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
       setError("");
     },
     onError: (e, _v, ctx) => {
-      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data", sesiEpoch()], ctx.sebelumnya);
       setError(e instanceof Error ? e.message : "Gagal menyimpan pengadaan");
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
     },
   });
 
@@ -8377,19 +8396,19 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
     mutationFn: ({ id, status }: { id: number; status: "DIAJUKAN" | "DITOLAK" }) =>
       api.updateStatusPengadaan({ token: sesiToken(), id, status }),
     onMutate: (v: { id: number; status: "DIAJUKAN" | "DITOLAK" }) => {
-      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
-      queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "ubah", id: v.id, patch: { status: v.status } }) : lama));
+      const sebelumnya = queryClient.getQueryData<Data>(["data", sesiEpoch()]);
+      queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPengadaan(lama, { jenis: "ubah", id: v.id, patch: { status: v.status } }) : lama));
       return { sebelumnya };
     },
     onSuccess: () => {
       notify("Pengadaan ditolak");
     },
     onError: (e, _v, ctx) => {
-      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data", sesiEpoch()], ctx.sebelumnya);
       notify(e instanceof Error ? e.message : "Gagal mengubah status");
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
     },
   });
 
@@ -8397,7 +8416,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
     mutationFn: (args: { id: number; foto: { dataBase64: string; mimeType: string } }) =>
       api.uploadFotoTtdPengadaan({ token: sesiToken(), ...args }),
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       if (res.verifikasiFoto === "VALID") notify("Foto terverifikasi — pengajuan disetujui Manager/Finance");
       else if (res.verifikasiFoto === "TIDAK_VALID") notify(res.alasanVerifikasi || "Foto tidak valid");
       else notify("Foto tersimpan — menunggu verifikasi");
@@ -8409,7 +8428,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
   const hapusFotoTtd = useMutation({
     mutationFn: (id: number) => api.hapusFotoTtdPengadaan({ token: sesiToken(), id }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       setConfirmHapusFotoTtd(false);
       notify("Foto form dihapus — status pengajuan tidak berubah");
     },
@@ -8432,8 +8451,8 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
   const hapus = useMutation({
     mutationFn: (id: number) => api.deletePengadaan({ token: sesiToken(), id }),
     onMutate: (id: number) => {
-      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
-      queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "hapus", id }) : lama));
+      const sebelumnya = queryClient.getQueryData<Data>(["data", sesiEpoch()]);
+      queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPengadaan(lama, { jenis: "hapus", id }) : lama));
       return { sebelumnya };
     },
     onSuccess: () => {
@@ -8442,11 +8461,11 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
       setDetailId(null);
     },
     onError: (e, _v, ctx) => {
-      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data", sesiEpoch()], ctx.sebelumnya);
       notify(e instanceof Error ? e.message : "Gagal menghapus pengadaan");
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
     },
   });
 
@@ -9161,7 +9180,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
   const [hapusTarget, setHapusTarget] = useState<Pengguna | null>(null);
   const [error, setError] = useState("");
 
-  const daftar = useQuery({ queryKey: ["pengguna"], queryFn: () => api.listPengguna({ token: sesiToken() }) });
+  const daftar = useQuery({ queryKey: ["pengguna", sesiEpoch()], queryFn: () => api.listPengguna({ token: sesiToken() }) });
   const penggunaList: Pengguna[] = (daftar.data as unknown as { pengguna: Pengguna[] } | undefined)?.pengguna ?? [];
   const sayaSuper = penggunaSaya?.role === "SUPER_ADMIN";
   const jumlahSuperAdminAktif = penggunaList.filter((u) => u.role === "SUPER_ADMIN" && u.aktif).length;
@@ -9173,7 +9192,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
      SUPER_ADMIN hanya bisa dikelola Super Admin. */
   const bolehKelolaAkun = (u: Pengguna) => sayaSuper || u.role === "WAKIL_DIVISI";
 
-  const muatUlang = () => queryClient.invalidateQueries({ queryKey: ["pengguna"] });
+  const muatUlang = () => queryClient.invalidateQueries({ queryKey: ["pengguna", sesiEpoch()] });
 
   const simpanBaru = useMutation({
     mutationFn: async () => {
@@ -9192,9 +9211,9 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
     },
     onMutate: () => {
       if (!form) return { sebelumnya: undefined as { pengguna: Pengguna[] } | undefined };
-      const sebelumnya = queryClient.getQueryData<{ pengguna: Pengguna[] }>(["pengguna"]);
+      const sebelumnya = queryClient.getQueryData<{ pengguna: Pengguna[] }>(["pengguna", sesiEpoch()]);
       const baris: Pengguna = { id: -Date.now(), nama: form.nama.trim(), email: form.email.trim(), role: form.role, divisi: form.role === "WAKIL_DIVISI" ? form.divisi : null, aktif: true, dibuat: new Date().toISOString() };
-      queryClient.setQueryData<{ pengguna: Pengguna[] }>(["pengguna"], (lama) => (lama ? { ...lama, pengguna: optimisPengguna(lama.pengguna, { jenis: "tambah", baris }) } : lama));
+      queryClient.setQueryData<{ pengguna: Pengguna[] }>(["pengguna", sesiEpoch()], (lama) => (lama ? { ...lama, pengguna: optimisPengguna(lama.pengguna, { jenis: "tambah", baris }) } : lama));
       return { sebelumnya };
     },
     onSuccess: () => {
@@ -9203,7 +9222,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
       setError("");
     },
     onError: (e, _v, ctx) => {
-      if (ctx?.sebelumnya) queryClient.setQueryData(["pengguna"], ctx.sebelumnya);
+      if (ctx?.sebelumnya) queryClient.setQueryData(["pengguna", sesiEpoch()], ctx.sebelumnya);
       setError(e instanceof Error ? e.message : "Gagal membuat akun");
     },
     onSettled: () => muatUlang(),
@@ -9224,8 +9243,8 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
     },
     onMutate: () => {
       if (!editing) return { sebelumnya: undefined as { pengguna: Pengguna[] } | undefined };
-      const sebelumnya = queryClient.getQueryData<{ pengguna: Pengguna[] }>(["pengguna"]);
-      queryClient.setQueryData<{ pengguna: Pengguna[] }>(["pengguna"], (lama) => (lama ? { ...lama, pengguna: optimisPengguna(lama.pengguna, { jenis: "ubah", id: editing.id, patch: { nama: editNama.trim(), role: editRole, divisi: editRole === "WAKIL_DIVISI" ? editDivisi : null } }) } : lama));
+      const sebelumnya = queryClient.getQueryData<{ pengguna: Pengguna[] }>(["pengguna", sesiEpoch()]);
+      queryClient.setQueryData<{ pengguna: Pengguna[] }>(["pengguna", sesiEpoch()], (lama) => (lama ? { ...lama, pengguna: optimisPengguna(lama.pengguna, { jenis: "ubah", id: editing.id, patch: { nama: editNama.trim(), role: editRole, divisi: editRole === "WAKIL_DIVISI" ? editDivisi : null } }) } : lama));
       return { sebelumnya };
     },
     onSuccess: () => {
@@ -9234,7 +9253,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
       setError("");
     },
     onError: (e, _v, ctx) => {
-      if (ctx?.sebelumnya) queryClient.setQueryData(["pengguna"], ctx.sebelumnya);
+      if (ctx?.sebelumnya) queryClient.setQueryData(["pengguna", sesiEpoch()], ctx.sebelumnya);
       setError(e instanceof Error ? e.message : "Gagal mengubah pengguna");
     },
     onSettled: () => muatUlang(),
@@ -9259,15 +9278,15 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
     mutationFn: ({ u, aktif }: { u: Pengguna; aktif: boolean }) =>
       api.setAktifPengguna({ token: sesiToken(), id: u.id, aktif }),
     onMutate: (v: { u: Pengguna; aktif: boolean }) => {
-      const sebelumnya = queryClient.getQueryData<{ pengguna: Pengguna[] }>(["pengguna"]);
-      queryClient.setQueryData<{ pengguna: Pengguna[] }>(["pengguna"], (lama) => (lama ? { ...lama, pengguna: optimisPengguna(lama.pengguna, { jenis: "ubah", id: v.u.id, patch: { aktif: v.aktif } }) } : lama));
+      const sebelumnya = queryClient.getQueryData<{ pengguna: Pengguna[] }>(["pengguna", sesiEpoch()]);
+      queryClient.setQueryData<{ pengguna: Pengguna[] }>(["pengguna", sesiEpoch()], (lama) => (lama ? { ...lama, pengguna: optimisPengguna(lama.pengguna, { jenis: "ubah", id: v.u.id, patch: { aktif: v.aktif } }) } : lama));
       return { sebelumnya };
     },
     onSuccess: (_d, v) => {
       notify(v.aktif ? `Akun ${v.u.nama} diaktifkan kembali` : `Akun ${v.u.nama} dinonaktifkan — tidak bisa login lagi`);
     },
     onError: (e, _v, ctx) => {
-      if (ctx?.sebelumnya) queryClient.setQueryData(["pengguna"], ctx.sebelumnya);
+      if (ctx?.sebelumnya) queryClient.setQueryData(["pengguna", sesiEpoch()], ctx.sebelumnya);
       notify(e instanceof Error ? e.message : "Gagal mengubah status akun");
     },
     onSettled: () => muatUlang(),
@@ -9276,8 +9295,8 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
   const hapus = useMutation({
     mutationFn: (id: number) => api.deletePengguna({ token: sesiToken(), id }),
     onMutate: (id: number) => {
-      const sebelumnya = queryClient.getQueryData<{ pengguna: Pengguna[] }>(["pengguna"]);
-      queryClient.setQueryData<{ pengguna: Pengguna[] }>(["pengguna"], (lama) => (lama ? { ...lama, pengguna: optimisPengguna(lama.pengguna, { jenis: "hapus", id }) } : lama));
+      const sebelumnya = queryClient.getQueryData<{ pengguna: Pengguna[] }>(["pengguna", sesiEpoch()]);
+      queryClient.setQueryData<{ pengguna: Pengguna[] }>(["pengguna", sesiEpoch()], (lama) => (lama ? { ...lama, pengguna: optimisPengguna(lama.pengguna, { jenis: "hapus", id }) } : lama));
       return { sebelumnya };
     },
     onSuccess: () => {
@@ -9285,7 +9304,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
       setHapusTarget(null);
     },
     onError: (e, _v, ctx) => {
-      if (ctx?.sebelumnya) queryClient.setQueryData(["pengguna"], ctx.sebelumnya);
+      if (ctx?.sebelumnya) queryClient.setQueryData(["pengguna", sesiEpoch()], ctx.sebelumnya);
       notify(e instanceof Error ? e.message : "Gagal menghapus pengguna");
     },
     onSettled: () => muatUlang(),
@@ -9566,7 +9585,7 @@ export function App() {
   const [drawerTerbuka, setDrawerTerbuka] = useState(false);
   const queryClient = useQueryClient();
 
-  const data = useQuery({ queryKey: ["data"], queryFn: () => api.getData({ token: sesiToken() }), enabled: !!user });
+  const data = useQuery({ queryKey: ["data", sesiEpoch()], queryFn: () => api.getData({ token: sesiToken() }), enabled: !!user });
 
   /* Peran pengguna dari server (getData.pengguna): ADMIN = HRGA,
      WAKIL_DIVISI = wakil satu divisi. Wakil hanya melihat Permintaan
@@ -9574,6 +9593,49 @@ export function App() {
   const pengguna = data.data?.pengguna ?? null;
   const isWakil = pengguna?.role === "WAKIL_DIVISI";
   const viewAktif: View = isWakil ? "stok-permintaan" : view;
+
+  /* Ganti akun (logout/login) tidak boleh mewariskan apa pun dari
+     pengguna sebelumnya: cache query dibuang (prefix ["data"] &
+     ["pengguna"] mencakup semua epoch) dan state layar direset.
+     Dipanggil SEBELUM setUser berganti supaya frame pertama pengguna
+     baru tidak pernah menampilkan menu/data/harga pengguna lama. */
+  function bersihkanCachePengguna() {
+    void queryClient.cancelQueries({ queryKey: ["data"] });
+    void queryClient.cancelQueries({ queryKey: ["pengguna"] });
+    queryClient.removeQueries({ queryKey: ["data"] });
+    queryClient.removeQueries({ queryKey: ["pengguna"] });
+  }
+
+  function resetStatePengguna() {
+    setView("dashboard");
+    setEditing(null);
+    setDetail(null);
+    setHapusTarget(null);
+    setNotice("");
+    setSearch("");
+    setFilterDivisi("");
+    setFilterLokasi("");
+    setFilterJenis("");
+    setFilterRuangan("");
+    setFilterPengguna("");
+    setFilterKondisi("");
+    setFilterStatus("");
+    setFilterHargaDari("");
+    setFilterHargaSampai("");
+    setFilterTglDari("");
+    setFilterTglSampai("");
+    setPanelFilterTerbuka(false);
+    setHalaman(1);
+    setSortKey(null);
+    setSortArah("asc");
+    setTerpilihPrint([]);
+    setGrupUnitTerbuka(new Set());
+    setPrintPending("");
+    setKonfirmasiHapusTerpilih(false);
+    setKartuPlat(null);
+    setGrupTerbuka({});
+    setDrawerTerbuka(false);
+  }
 
   useEffect(() => {
     if (!notice) return;
@@ -9650,7 +9712,7 @@ export function App() {
   const hapusAset = useMutation({
     mutationFn: (id: number) => api.deleteAsset({ token: sesiToken(), id }),
     onSuccess: (_res, id) => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       setNotice(`Aset ${hapusTarget?.kode ?? id} dihapus`);
       setTerpilihPrint((prev) => prev.filter((x) => x !== id));
       setHapusTarget(null);
@@ -9661,7 +9723,7 @@ export function App() {
   const hapusTerpilih = useMutation({
     mutationFn: (ids: number[]) => api.deleteAssets({ token: sesiToken(), ids }),
     onSuccess: (res, ids) => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
       setNotice(`${res.dihapus} aset terpilih dihapus`);
       setTerpilihPrint((prev) => prev.filter((id) => !ids.includes(id)));
       setKonfirmasiHapusTerpilih(false);
@@ -9866,12 +9928,48 @@ export function App() {
     return (
       <Login
         onLogin={(nama, token) => {
+          /* Pengguna baru mulai dari nol: buang cache + state pengguna
+             sebelumnya dan buat epoch sesi baru SEBELUM setUser, supaya
+             query pertama pengguna ini tidak pernah membaca data lama.
+             scanDetailTunda sengaja dipertahankan (detail dari QR publik
+             dibuka begitu login + data termuat). */
+          bersihkanCachePengguna();
+          resetStatePengguna();
           localStorage.setItem("ptr-user", nama);
           localStorage.setItem("ptr-token", token);
+          localStorage.setItem("ptr-sesi-epoch", epochBaru());
           setUser(nama);
-          setView("dashboard");
         }}
       />
+    );
+  }
+
+  /* Gerbang identitas: selama profil pengguna saat ini belum termuat
+     dari server, JANGAN render shell aplikasi sama sekali — menu,
+     chip peran, dan data semuanya bergantung pada peran, dan menebak
+     (mis. menu lengkap + chip "HRGA") adalah persis flicker/bocor
+     tampilan yang diperbaiki di sini. Layar ini juga yang tampil pada
+     muat pertama sesi tersimpan dan sesaat setelah ganti akun. */
+  if (!pengguna) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--bg)] px-4 text-center">
+        <LogoPtr className="h-14 w-14" />
+        {data.error ? (
+          <>
+            <p className="font-semibold text-red-600">Gagal memuat data.</p>
+            <div className="flex gap-2">
+              <button onClick={() => data.refetch()} className={`rounded-lg bg-[var(--accent)] px-4 py-2.5 font-bold text-white ${btnAksi}`}>
+                Coba Lagi
+              </button>
+              <button onClick={keluar} className={`flex items-center gap-2 rounded-lg border border-[var(--border)] px-4 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>
+                <LogOut size={15} /> Keluar
+              </button>
+            </div>
+          </>
+        ) : (
+          <p role="status" className="text-[var(--dim)]">Memuat data…</p>
+        )}
+      </div>
     );
   }
 
@@ -9923,8 +10021,15 @@ export function App() {
   function keluar() {
     const token = sesiToken();
     if (token) void api.logout({ token }).catch(() => undefined);
+    /* Buang cache + state pengguna ini sekarang juga — jangan tunggu
+       login berikutnya; data (termasuk harga) tidak boleh tertinggal
+       di memori browser untuk akun lain yang masuk sesudahnya. */
+    bersihkanCachePengguna();
+    resetStatePengguna();
+    setScanDetailTunda(null);
     localStorage.removeItem("ptr-user");
     localStorage.removeItem("ptr-token");
+    localStorage.removeItem("ptr-sesi-epoch");
     setUser(null);
   }
 
@@ -9975,7 +10080,7 @@ export function App() {
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold">Halo, {user}</p>
-              <p className="text-xs text-slate-300">{isWakil ? `Wakil Divisi · ${pengguna?.divisi ?? ""}` : pengguna?.role === "SUPER_ADMIN" ? "Super Admin" : "HRGA"}</p>
+              <p className="text-xs text-slate-300">{pengguna ? labelPeran(pengguna.role, pengguna.divisi) : "Memuat…"}</p>
             </div>
           </div>
           <button
@@ -10719,7 +10824,7 @@ export function App() {
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">Halo, {user}</p>
-                  <p className="text-xs text-slate-300">{isWakil ? `Wakil Divisi · ${pengguna?.divisi ?? ""}` : pengguna?.role === "SUPER_ADMIN" ? "Super Admin" : "HRGA"}</p>
+                  <p className="text-xs text-slate-300">{pengguna ? labelPeran(pengguna.role, pengguna.divisi) : "Memuat…"}</p>
                 </div>
               </div>
               <button

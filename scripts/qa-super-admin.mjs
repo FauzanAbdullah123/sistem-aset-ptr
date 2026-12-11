@@ -472,7 +472,10 @@ console.log("== 6. Cek statis: migrasi 0002, 1:1 API, client ==");
   const wNetlify = wilayah(netlify, "export async function handler(event)");
   cek("wilayah logika bisnis Vercel = Netlify (1:1)", wVercel.length > 1000 && wVercel === wNetlify, `panjang Vercel ${wVercel.length} vs Netlify ${wNetlify.length}`);
   cek("client: labelPeran + helper optimis ada", app.includes("function labelPeran") && app.includes("function optimisPermintaan") && app.includes("function optimisPengadaan") && app.includes("function optimisPengguna"));
-  cek("client: sidebar tampilkan Super Admin", app.includes('"Super Admin" : "HRGA"'));
+  /* Chip sidebar/drawer memakai labelPeran dari profil server; pola lama
+     `... ? "Super Admin" : "HRGA"` adalah flicker peran salah sebelum
+     profil termuat (diperbaiki 11 Des 2026, lihat qa-ganti-akun.mjs). */
+  cek("client: sidebar tampilkan Super Admin", app.includes("labelPeran(pengguna.role, pengguna.divisi)") && !app.includes('"Super Admin" : "HRGA"'));
   cek("client: indikator Memuat ulang data ada", app.includes("Memuat ulang data…"));
   cek("client: Kelola Pengguna batasi aksi akun ADMIN/SUPER_ADMIN", app.includes("bolehKelolaAkun") && app.includes("Hanya Super Admin yang bisa mengubah akun Admin/Super Admin"));
   cek("client: opsi Super Admin hanya untuk Super Admin", app.includes('{sayaSuper && <option value="SUPER_ADMIN">Super Admin</option>}'));
