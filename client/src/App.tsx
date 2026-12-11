@@ -2064,11 +2064,9 @@ function AssetForm({
           intrinsik input (khususnya date picker iOS) tidak mendorong
           grid meluber ke kanan. */}
       <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="Group">
-          {/* Grup tetap "General Affair" (Zan, 9 Des 2026) — tampil saja,
-              tidak bisa diubah; server juga memaksanya. */}
-          <input aria-label="Group" value={GRUP_DEFAULT} readOnly className={`${inputCls} opacity-70`} />
-        </Field>
+        {/* Kolom Group tidak ditampilkan (Zan, 11 Des 2026); grup tetap
+            "General Affair" dari GRUP_DEFAULT di payload, server juga
+            memaksanya. */}
         <Field label="Divisi *">{masterSelect("divisi", header.divisi, setHeaderField("divisi"), "— Pilih divisi —")}</Field>
         <Field label="Lokasi">{masterSelect("lokasi", header.lokasi, setHeaderField("lokasi"), "— Kosongkan bila tidak ada —")}</Field>
         <Field label="Ruangan">{masterSelect("ruangan", header.ruangan, setHeaderField("ruangan"), "— Kosongkan bila tidak ada —")}</Field>

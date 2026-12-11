@@ -42,11 +42,12 @@ console.log("== 1. Struktur form aset multi-item ==");
 cek("badan form aset ditemukan", awalForm > 0 && akhirForm > awalForm);
 cek("tanpa teks judul seksi atas (\"Data Bersama\" dihapus, Zan 11 Des 2026); Daftar Item tetap ada",
   !form.includes("Data Bersama") && form.indexOf("Daftar Item") > 0);
-for (const label of ["Group", "Divisi *", "Lokasi", "Ruangan", "Tanggal Masuk *", "Tahun Perolehan"]) {
+for (const label of ["Divisi *", "Lokasi", "Ruangan", "Tanggal Masuk *", "Tahun Perolehan"]) {
   cek(`kolom bersama "${label}" ada di bagian atas`,
     form.slice(0, form.indexOf("Daftar Item")).includes(`label="${label}"`));
 }
-cek("Group read-only General Affair", form.includes("value={GRUP_DEFAULT} readOnly"));
+cek("kolom Group tidak ditampilkan; grup tetap General Affair dari payload (Zan 11 Des 2026)",
+  !form.includes('label="Group"') && app.includes("grup: GRUP_DEFAULT"));
 cek("Tahun Perolehan kosong = ikut tanggal masuk (placeholder dipertahankan)",
   form.includes('placeholder="Kosongkan = ikut tanggal masuk"'));
 for (const label of ["Jenis *", "Nama Aset *", "Spesifikasi", "Pengguna", "Harga Beli (Rp)",
