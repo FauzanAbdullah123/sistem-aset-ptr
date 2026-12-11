@@ -912,6 +912,7 @@ const DEFAULT_MASTER = [
   { category: "jenis", name: "Furniture" },
   { category: "jenis", name: "Elektronik" },
   { category: "jenis", name: "Peralatan Kantor" },
+  { category: "jenis", name: "Peralatan Gudang" },
   { category: "jenis", name: "Kendaraan" },
   { category: "jenis", name: "Lainnya" },
   { category: "nama_aset", name: "Meja Kerja", extra: "Furniture", harga: 450000 },

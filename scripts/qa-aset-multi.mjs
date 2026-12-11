@@ -48,6 +48,28 @@ for (const label of ["Divisi *", "Lokasi", "Ruangan", "Tanggal Masuk *", "Tahun 
 }
 cek("kolom Group tidak ditampilkan; grup tetap General Affair dari payload (Zan 11 Des 2026)",
   !form.includes('label="Group"') && app.includes("grup: GRUP_DEFAULT"));
+/* Jenis aset Indonesia (Zan 11 Des 2026 15:11 WIB): Office/Warehouse
+   Equipment diganti Peralatan Kantor/Gudang; seed bawaan kedua API
+   memuat keduanya, tidak ada lagi jenis Inggris hardcoded di
+   client/API, dan migrasi rename tersedia untuk parent jalankan. */
+{
+  const apiVercel = readFileSync(join(ROOT, "deploy", "api", "index.js"), "utf-8");
+  const apiNetlify = readFileSync(join(ROOT, "deploy", "netlify", "functions", "api.mjs"), "utf-8");
+  const migrasi = readFileSync(join(ROOT, "supabase", "migrations", "202612110006_jenis_aset_indonesia.sql"), "utf-8");
+  cek("seed jenis bawaan kedua API: Peralatan Kantor + Peralatan Gudang",
+    [apiVercel, apiNetlify].every((s) =>
+      s.includes('{ category: "jenis", name: "Peralatan Kantor" }') &&
+      s.includes('{ category: "jenis", name: "Peralatan Gudang" }')));
+  cek("tidak ada jenis Inggris hardcoded di client + kedua API",
+    [app, apiVercel, apiNetlify].every((s) =>
+      !s.includes("Office Equipment") && !s.includes("Warehouse Equipment")));
+  cek("migrasi rename jenis: assets + extra nama_aset + gabung master jenis",
+    migrasi.includes("set jenis = 'Peralatan Kantor'") &&
+    migrasi.includes("set jenis = 'Peralatan Gudang'") &&
+    migrasi.includes("set extra = 'Peralatan Kantor'") &&
+    migrasi.includes("set extra = 'Peralatan Gudang'") &&
+    migrasi.includes("on conflict (category, name) do nothing"));
+}
 cek("Tahun Perolehan kosong = ikut tanggal masuk (placeholder dipertahankan)",
   form.includes('placeholder="Kosongkan = ikut tanggal masuk"'));
 for (const label of ["Jenis *", "Nama Aset *", "Spesifikasi", "Pengguna", "Harga Beli (Rp)",
