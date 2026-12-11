@@ -2031,9 +2031,6 @@ function AssetForm({
           2026). Kolom tunggal HP memakai minmax(0,1fr) supaya lebar
           intrinsik input (khususnya date picker iOS) tidak mendorong
           grid meluber ke kanan. */}
-      <h3 className="mt-5 text-sm font-extrabold uppercase tracking-wide text-[var(--text)]">
-        Data Bersama
-      </h3>
       <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Group">
           {/* Grup tetap "General Affair" (Zan, 9 Des 2026) — tampil saja,

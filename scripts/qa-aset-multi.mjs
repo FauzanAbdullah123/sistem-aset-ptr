@@ -40,8 +40,8 @@ const form = app.slice(awalForm, akhirForm);
 /* ================= 1. Struktur form (statis) ================= */
 console.log("== 1. Struktur form aset multi-item ==");
 cek("badan form aset ditemukan", awalForm > 0 && akhirForm > awalForm);
-cek("ada seksi Data Bersama (atas) sebelum Daftar Item (bawah)",
-  form.indexOf("Data Bersama") > 0 && form.indexOf("Data Bersama") < form.indexOf("Daftar Item"));
+cek("tanpa teks judul seksi atas (\"Data Bersama\" dihapus, Zan 11 Des 2026); Daftar Item tetap ada",
+  !form.includes("Data Bersama") && form.indexOf("Daftar Item") > 0);
 for (const label of ["Group", "Divisi *", "Lokasi", "Ruangan", "Tanggal Masuk *", "Tahun Perolehan"]) {
   cek(`kolom bersama "${label}" ada di bagian atas`,
     form.slice(0, form.indexOf("Daftar Item")).includes(`label="${label}"`));
