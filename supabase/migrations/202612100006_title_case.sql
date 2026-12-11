@@ -185,14 +185,14 @@ update public.servis_kendaraan set item = 'Master Kopling Atas (Samyoon)' where 
 update public.servis_kendaraan set item = 'Master Kopling Atas (Samyoon) Kit Master Kopling Bawah Oli Rem (Seiken)' where btrim(item) = 'Master kopling atas (samyoon) Kit master kopling bawah oli rem (seiken)';
 -- item: 'Master kopling atas (sanyco) Master kopling bawah (sanyco)' -> 'Master Kopling Atas (Sanyco) Master Kopling Bawah (Sanyco)' (1 baris)
 update public.servis_kendaraan set item = 'Master Kopling Atas (Sanyco) Master Kopling Bawah (Sanyco)' where btrim(item) = 'Master kopling atas (sanyco) Master kopling bawah (sanyco)';
+-- item: 'Oli rem (1000ml)' -> 'Oli Rem (1000 ml)' (1 baris)
+update public.servis_kendaraan set item = 'Oli Rem (1000 ml)' where btrim(item) = 'Oli rem (1000ml)';
 -- item: 'Oli Rem (1000 ml)' -> 'Oli Rem (1000 Ml)' (1 baris)
 update public.servis_kendaraan set item = 'Oli Rem (1000 Ml)' where btrim(item) = 'Oli Rem (1000 ml)';
 -- item: 'Oli mesin diesel meditrans' -> 'Oli Mesin Diesel Meditrans' (6 baris)
 update public.servis_kendaraan set item = 'Oli Mesin Diesel Meditrans' where btrim(item) = 'Oli mesin diesel meditrans';
 -- item: 'Oli rem (1000 ml)' -> 'Oli Rem (1000 Ml)' (1 baris)
 update public.servis_kendaraan set item = 'Oli Rem (1000 Ml)' where btrim(item) = 'Oli rem (1000 ml)';
--- item: 'Oli rem (1000ml)' -> 'Oli Rem (1000 ml)' (1 baris)
-update public.servis_kendaraan set item = 'Oli Rem (1000 ml)' where btrim(item) = 'Oli rem (1000ml)';
 -- item: 'Ongkos Tes Bosch pump' -> 'Ongkos Tes Bosch Pump' (1 baris)
 update public.servis_kendaraan set item = 'Ongkos Tes Bosch Pump' where btrim(item) = 'Ongkos Tes Bosch pump';
 -- item: 'Overbosh silinder 4 Lobang' -> 'Overbosh Silinder 4 Lubang' (1 baris)

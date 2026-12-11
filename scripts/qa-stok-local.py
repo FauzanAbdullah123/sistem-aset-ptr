@@ -2,10 +2,15 @@
 """QA lokal migrasi + seed Sistem Manajemen GA di PostgreSQL sementara (pgserver).
 
 Jalur yang diuji (Zan, 11 Des 2026):
-- FASE A (jalur live): migrasi 0001+0002 + seed FFI/kendaraan/servis, lalu
-  0003 + SEED STOK LAMA (dari commit 30e9924, sebelum standardisasi) +
+- FASE A (jalur live): migrasi 0001+0002 + seed FFI/kendaraan/servis,
+  lalu 0003 + SEED STOK LAMA (dari commit 30e9924, sebelum standardisasi) +
   0004 + 0005 + 0006 + 0007.
   -> membuktikan migrasi 0005/0006/0007 mengubah data lama dengan benar.
+  SEMUA seed fase A dari commit 30e9924 (sebelum Title Case): seed HEAD
+  sudah berisi nilai BARU, sehingga DB lokal tidak lagi berisi nilai
+  lama dan tes konversi jadi hampa — celah ini yang membuat bug urutan
+  'Oli Rem (1000 ml)' di 0006 lolos tanpa ketahuan (ditemukan QA chunk
+  11 Des 2026). Jangan kembalikan ke HEAD.
 - FASE B (jalur fresh): seed-stok.sql baru + 0007 -> hasil harus KONVERGEN
   dengan fase A (kode/jenis/nama sama, total sama). Seed baru masih
   membawa nama snapshot LAMA (generator seed tidak menormalisasi riwayat),
@@ -253,6 +258,19 @@ def main():
     seed_lama.write_text(subprocess.run(
         ["git", "-C", str(REPO), "show", f"{SEED_LAMA_REF}:supabase/seed-stok.sql"],
         check=True, capture_output=True, text=True).stdout, encoding="utf-8")
+    # Seed FFI/kendaraan/servis JUGA dari 30e9924, alasan yang sama:
+    # seed HEAD sudah berisi nilai Title Case BARU (commit 3dbd58c),
+    # sehingga 0006 jadi no-op untuk tabel-tabel itu dan bug urutan
+    # (mis. 'Oli Rem (1000 ml)') tidak ketahuan di QA ini.
+    def seed_ref(nama_file):
+        p = Path(f"/tmp/seed-lama-qa-{Path(nama_file).stem}.sql")
+        p.write_text(subprocess.run(
+            ["git", "-C", str(REPO), "show", f"{SEED_LAMA_REF}:{nama_file}"],
+            check=True, capture_output=True, text=True).stdout, encoding="utf-8")
+        return p
+    seed_ffi_lama = seed_ref("supabase/seed-ffi-horeca-kopo.sql")
+    seed_kendaraan_lama = seed_ref("supabase/seed-kendaraan-pengiriman.sql")
+    seed_servis_lama = seed_ref("supabase/seed-monitoring-service.sql")
 
     server = pgserver.get_server("/tmp/pg-qa-stok")
     uri = server.get_uri("postgres")
@@ -270,9 +288,9 @@ def main():
                 jalankan(cur, mig / "202612090002_tambah-email.sql")
                 jalankan(cur, mig / "202612100001_spesifikasi_tahun_perolehan_kendaraan.sql")
                 jalankan(cur, mig / "202612100002_divisi_kategori_servis.sql")
-                jalankan(cur, REPO / "supabase" / "seed-ffi-horeca-kopo.sql")
-                jalankan(cur, REPO / "supabase" / "seed-kendaraan-pengiriman.sql")
-                jalankan(cur, REPO / "supabase" / "seed-monitoring-service.sql")
+                jalankan(cur, seed_ffi_lama)
+                jalankan(cur, seed_kendaraan_lama)
+                jalankan(cur, seed_servis_lama)
                 print("== FASE A (jalur live): 0003 + seed LAMA + 0004 + 0005 + 0006 + 0007 ==")
                 jalankan(cur, mig / "202612100003_stok.sql")
                 jalankan(cur, seed_lama)

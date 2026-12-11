@@ -180,6 +180,48 @@ def main():
         gabung[k] = gabung.get(k, 0) + n
     perubahan = sorted(gabung.items())
 
+    # ---- Urutan aman dalam tiap (tabel, kolom) ----
+    # title_case TIDAK idempoten untuk semua nilai: ada nilai baru yang
+    # sama persis dengan nilai lama lain ('Oli rem (1000ml)' ->
+    # 'Oli Rem (1000 ml)', sementara 'Oli Rem (1000 ml)' -> 'Oli Rem
+    # (1000 Ml)'). Bila konsumen ('Oli Rem (1000 ml)') jalan SEBELUM
+    # produsen ('Oli rem (1000ml)'), produsen menciptakan lagi nilai lama
+    # itu dan migrasi sekali jalan menyisakan 1 baris (ditemukan QA chunk
+    # 11 Des 2026). Karena itu, dalam tiap (tabel, kolom), produsen harus
+    # jalan SEBELUM konsumen nilai yang diproduksinya.
+    def urutkan_tanpa_siklus(grup):
+        """grup: [(lama, baru, n)] terurut alfabetis -> urutan aman."""
+        grup = list(grup)
+        for _ in range(len(grup) ** 2 + 1):
+            buruk = None
+            for i in range(len(grup)):
+                for j in range(i + 1, len(grup)):
+                    if grup[i][0] == grup[j][1]:
+                        buruk = (i, j)
+                        break
+                if buruk:
+                    break
+            if not buruk:
+                return grup
+            i, j = buruk
+            produsen = grup.pop(j)
+            grup.insert(i, produsen)
+        raise AssertionError("siklus produsen/konsumen di migrasi Title Case")
+
+    perubahan_urut = []
+    grup_saat_ini, isi_grup = None, []
+    for kunci, n in perubahan + [((None, None, None, None), 0)]:
+        if kunci[:2] != grup_saat_ini and isi_grup:
+            perubahan_urut.extend(
+                ((grup_saat_ini[0], grup_saat_ini[1], lama, baru), jml)
+                for lama, baru, jml in urutkan_tanpa_siklus(isi_grup))
+            isi_grup = []
+        if kunci[0] is None:
+            break
+        grup_saat_ini = kunci[:2]
+        isi_grup.append((kunci[2], kunci[3], n))
+    perubahan = perubahan_urut
+
     # ---- Tulis SQL ----
     out = []
     out.append("-- Migrasi Title Case (Zan, 11 Des 2026 07:47 WIB): semua data")
