@@ -435,9 +435,12 @@ async function requireSession(event) {
 
 /* ---------------- Pengguna dari sesi + penegakan peran ----------------
    Permintaan Digital (Zan, 11 Des 2026): peran disimpan di users.role
-   ('ADMIN' | 'WAKIL_DIVISI') + divisi. select=* supaya tetap jalan bila
-   kolom role/divisi/aktif belum ada (migrasi belum dijalankan): nilai
-   yang belum ada dianggap ADMIN + aktif. */
+   ('SUPER_ADMIN' | 'OWNER' | 'ADMIN' | 'WAKIL_DIVISI') + divisi.
+   OWNER (Pak Yudha, Zan 11 Des 2026 20:08 WIB) hak operasionalnya sama
+   seperti ADMIN/HRGA; bedanya hanya label + hierarki Kelola Pengguna
+   (akun OWNER hanya boleh dikelola Super Admin). select=* supaya tetap
+   jalan bila kolom role/divisi/aktif belum ada (migrasi belum
+   dijalankan): nilai yang belum ada dianggap ADMIN + aktif. */
 async function penggunaDariSesi(event) {
   const sesi = await requireSession(event);
   const rows = await db(`users?email=eq.${q(sesi.email)}&select=*&limit=1`);
@@ -449,22 +452,23 @@ async function penggunaDariSesi(event) {
     nama: u.nama,
     email: u.email,
     role:
-      u.role === "SUPER_ADMIN" || u.role === "WAKIL_DIVISI" ? u.role : "ADMIN",
+      u.role === "SUPER_ADMIN" || u.role === "OWNER" || u.role === "WAKIL_DIVISI" ? u.role : "ADMIN",
     divisi: u.divisi ?? null,
     aktif: u.aktif !== false,
   };
 }
 
-/* ADMIN + SUPER_ADMIN (akses penuh). Wakil divisi yang memanggil
-   aksi admin mendapat 403. */
+/* ADMIN + OWNER + SUPER_ADMIN (akses operasional penuh). Wakil
+   divisi yang memanggil aksi admin mendapat 403. */
 async function requireAdmin(event) {
   const me = await penggunaDariSesi(event);
   if (me.role === "WAKIL_DIVISI") throw new UserError("Akses ini hanya untuk HRGA", 403);
   return me;
 }
 
-/* Hanya Super Admin (Zan, 11 Des 2026): mengelola akun ADMIN /
-   SUPER_ADMIN — HRGA hanya boleh mengelola Wakil Divisi. */
+/* Hanya Super Admin (Zan, 11 Des 2026): mengelola akun OWNER /
+   ADMIN / SUPER_ADMIN — HRGA dan Owner hanya boleh mengelola Wakil
+   Divisi. */
 async function requireSuperAdmin(event) {
   const me = await penggunaDariSesi(event);
   if (me.role !== "SUPER_ADMIN") throw new UserError("Akses ini hanya untuk Super Admin", 403);
@@ -481,7 +485,8 @@ async function jumlahAktifPeran(role) {
 
 /* Nama HRGA (Zan, 11 Des 2026): pemohon pengadaan adalah HRGA — nama
    diambil dari akun ADMIN yang aktif (id terkecil bila ada lebih dari
-   satu), BUKAN hardcode dan BUKAN nama akun yang login. Dipakai
+   satu), BUKAN hardcode dan BUKAN nama akun yang login — akun OWNER
+   pun tidak pernah jadi pemohon. Dipakai
    createPengadaan, gabungPermintaanKePengadaan, dan getData (default
    kolom pemohon pengadaan di client). null bila tidak ada akun ADMIN
    aktif — pemanggil memakai fallback (isian client / nama sesi). */
@@ -874,14 +879,14 @@ const schemas = {
     nama: z.string().trim().min(2, "Nama lengkap wajib diisi").max(80),
     email: z.string().trim().toLowerCase().email("Email tidak valid").max(100),
     password: passwordKuat,
-    role: z.enum(["SUPER_ADMIN", "ADMIN", "WAKIL_DIVISI"]),
+    role: z.enum(["SUPER_ADMIN", "OWNER", "ADMIN", "WAKIL_DIVISI"]),
     divisi: z.enum(["UFS", "Kino GT", "Kino MT", "FFI", "Head Office", "Unilever"]).nullable().optional(),
   }),
   updatePengguna: z.object({
     token: tokenField,
     id: z.number().int().positive(),
     nama: z.string().trim().min(2, "Nama lengkap wajib diisi").max(80),
-    role: z.enum(["SUPER_ADMIN", "ADMIN", "WAKIL_DIVISI"]),
+    role: z.enum(["SUPER_ADMIN", "OWNER", "ADMIN", "WAKIL_DIVISI"]),
     divisi: z.enum(["UFS", "Kino GT", "Kino MT", "FFI", "Head Office", "Unilever"]).nullable().optional(),
   }),
   resetPasswordPengguna: z.object({
@@ -1700,9 +1705,14 @@ async function ambilPengadaan(id) {
 
 const actions = {
   async register(ctx, args) {
-    /* Registrasi ditutup (Zan, 11 Des 2026 07:54 WIB): endpoint menolak
-       dengan 403 bila env ALLOW_REGISTRATION=false (diubah parent di
-       Vercel + redeploy). Akun yang sudah ada tetap bisa login. */
+    /* Registrasi digerbang env (Zan, 11 Des 2026): endpoint menolak
+       dengan 403 bila env ALLOW_REGISTRATION bukan "true" (diubah
+       parent di Vercel + redeploy). Dibuka lagi sementara 20:08 WIB
+       supaya Pak Yudha (owner) bisa daftar sendiri, lalu ditutup lagi.
+       KEAMANAN: akun hasil daftar sendiri SELALU WAKIL_DIVISI dengan
+       divisi kosong — tidak melihat data apa pun sampai Super Admin
+       mengubah perannya di Kelola Pengguna. Role tidak pernah diambil
+       dari input client dan tidak otomatis berdasarkan nama. */
     if (!ALLOW_REGISTRATION) {
       throw new UserError("Pendaftaran akun ditutup. Hubungi HRGA untuk dibuatkan akun.", 403);
     }
@@ -1717,7 +1727,7 @@ const actions = {
     try {
       await db("users", {
         method: "POST",
-        body: { nama: args.nama, email: args.email, password_hash: passwordHash, salt },
+        body: { nama: args.nama, email: args.email, password_hash: passwordHash, salt, role: "WAKIL_DIVISI", divisi: null },
         headers: { prefer: "return=minimal" },
       });
     } catch (e) {
@@ -1796,11 +1806,16 @@ const actions = {
        semua tabel diambil lalu dibuang. Permintaan disaring divisi
        langsung di query. */
     if (me.role === "WAKIL_DIVISI") {
-      const [barangRows, permintaanRows, userRows] = await Promise.all([
-        dbAman("stok_barang?select=*&order=nama_barang.asc"),
-        dbAman(`permintaan_barang?divisi=eq.${q(me.divisi ?? "")}&select=*&order=tanggal.desc,id.desc`),
-        db("users?select=id,nama"),
-      ]);
+      /* Wakil tanpa divisi = akun daftar sendiri yang belum diaktifkan
+         Super Admin (Zan, 11 Des 2026): payload kosong total — katalog
+         pun tidak dikirim — sampai perannya diubah di Kelola Pengguna. */
+      const [barangRows, permintaanRows, userRows] = me.divisi
+        ? await Promise.all([
+            dbAman("stok_barang?select=*&order=nama_barang.asc"),
+            dbAman(`permintaan_barang?divisi=eq.${q(me.divisi)}&select=*&order=tanggal.desc,id.desc`),
+            db("users?select=id,nama"),
+          ])
+        : [[], [], []];
       const namaById = new Map((userRows || []).map((u) => [u.id, u.nama]));
       return {
         result: {
@@ -2331,6 +2346,9 @@ const actions = {
 
   async createPermintaan(ctx, args) {
     const me = await penggunaDariSesi(ctx.event);
+    if (me.role === "WAKIL_DIVISI" && !me.divisi) {
+      throw new UserError("Akun Anda belum diaktifkan. Hubungi admin untuk mengaktifkan akun Anda.", 403);
+    }
     /* Permintaan baru SELALU DIAJUKAN (Zan, 11 Des 2026) — status dari
        client diabaikan untuk SEMUA peran, termasuk admin: pemohon tidak
        boleh memasang status sendiri (bisa menyetujui permintaannya
@@ -2380,6 +2398,9 @@ const actions = {
      pola yang sama dengan createPengadaan. */
   async createPermintaanMulti(ctx, args) {
     const me = await penggunaDariSesi(ctx.event);
+    if (me.role === "WAKIL_DIVISI" && !me.divisi) {
+      throw new UserError("Akun Anda belum diaktifkan. Hubungi admin untuk mengaktifkan akun Anda.", 403);
+    }
     const divisi = me.role === "WAKIL_DIVISI" ? me.divisi : titleCaseID(args.divisi);
     const pemohon = me.role === "WAKIL_DIVISI" ? me.nama : (args.pemohon ? titleCaseID(args.pemohon) : null);
     /* Status SELALU DIAJUKAN (Zan, 11 Des 2026) — args.status dari
@@ -2634,7 +2655,7 @@ const actions = {
     return { result: { ok: true } };
   },
 
-  /* ---------------- Kelola Pengguna (HRGA saja) ---------------- */
+  /* ---------------- Kelola Pengguna (HRGA/Owner/Super Admin) ---- */
 
   async listPengguna(ctx) {
     await requireAdmin(ctx.event);
@@ -2658,10 +2679,10 @@ const actions = {
 
   async createPengguna(ctx, args) {
     const me = await requireAdmin(ctx.event);
-    /* Akun ADMIN / SUPER_ADMIN hanya boleh dibuat Super Admin;
-       HRGA hanya boleh membuat Wakil Divisi. */
+    /* Akun OWNER / ADMIN / SUPER_ADMIN hanya boleh dibuat Super Admin;
+       HRGA dan Owner hanya boleh membuat Wakil Divisi. */
     if (args.role !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
-      throw new UserError("Hanya Super Admin yang bisa membuat akun Admin/Super Admin", 403);
+      throw new UserError("Hanya Super Admin yang bisa membuat akun Owner/Admin/Super Admin", 403);
     }
     if (args.role === "WAKIL_DIVISI" && !args.divisi) {
       throw new UserError("Divisi wajib dipilih untuk Wakil Divisi");
@@ -2699,10 +2720,10 @@ const actions = {
     const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
     const peranTarget = target.role ?? "ADMIN";
-    /* Akun ADMIN / SUPER_ADMIN hanya boleh diubah Super Admin;
-       HRGA hanya boleh mengubah Wakil Divisi. */
+    /* Akun OWNER / ADMIN / SUPER_ADMIN hanya boleh diubah Super Admin;
+       HRGA dan Owner hanya boleh mengubah Wakil Divisi. */
     if ((peranTarget !== "WAKIL_DIVISI" || args.role !== "WAKIL_DIVISI") && me.role !== "SUPER_ADMIN") {
-      throw new UserError("Hanya Super Admin yang bisa mengubah akun Admin/Super Admin", 403);
+      throw new UserError("Hanya Super Admin yang bisa mengubah akun Owner/Admin/Super Admin", 403);
     }
     /* Super Admin terakhir tidak boleh diturunkan perannya. */
     if (peranTarget === "SUPER_ADMIN" && args.role !== "SUPER_ADMIN") {
@@ -2722,10 +2743,10 @@ const actions = {
     const me = await requireAdmin(ctx.event);
     const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
-    /* Password akun ADMIN / SUPER_ADMIN hanya boleh direset Super
-       Admin (reset = pengambilalihan akun). */
+    /* Password akun OWNER / ADMIN / SUPER_ADMIN hanya boleh direset
+       Super Admin (reset = pengambilalihan akun). */
     if ((target.role ?? "ADMIN") !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
-      throw new UserError("Hanya Super Admin yang bisa mereset password akun Admin/Super Admin", 403);
+      throw new UserError("Hanya Super Admin yang bisa mereset password akun Owner/Admin/Super Admin", 403);
     }
     const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
     const passwordHash = await hashPassword(args.password, salt);
@@ -2743,10 +2764,10 @@ const actions = {
     const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
     const peranTarget = target.role ?? "ADMIN";
-    /* Akun ADMIN / SUPER_ADMIN hanya boleh diaktifkan/dinonaktifkan
-       Super Admin. */
+    /* Akun OWNER / ADMIN / SUPER_ADMIN hanya boleh
+       diaktifkan/dinonaktifkan Super Admin. */
     if (peranTarget !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
-      throw new UserError("Hanya Super Admin yang bisa mengubah status akun Admin/Super Admin", 403);
+      throw new UserError("Hanya Super Admin yang bisa mengubah status akun Owner/Admin/Super Admin", 403);
     }
     /* Super Admin terakhir tidak boleh dinonaktifkan. */
     if (!args.aktif && peranTarget === "SUPER_ADMIN") {
@@ -2768,9 +2789,9 @@ const actions = {
     const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
     const peranTarget = target.role ?? "ADMIN";
-    /* Akun ADMIN / SUPER_ADMIN hanya boleh dihapus Super Admin. */
+    /* Akun OWNER / ADMIN / SUPER_ADMIN hanya boleh dihapus Super Admin. */
     if (peranTarget !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
-      throw new UserError("Hanya Super Admin yang bisa menghapus akun Admin/Super Admin", 403);
+      throw new UserError("Hanya Super Admin yang bisa menghapus akun Owner/Admin/Super Admin", 403);
     }
     /* Super Admin terakhir tidak boleh dihapus. */
     if (peranTarget === "SUPER_ADMIN") {

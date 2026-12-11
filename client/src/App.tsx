@@ -138,11 +138,14 @@ type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string
 type PengadaanItem = { id: number; barangId: number | null; namaBarang: string; merkSpesifikasi: string | null; satuan: string | null; qty: number; hargaSatuan: number | null; keterangan: string | null };
 type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
 /* Pengguna Sistem Manajemen GA (Kelola Pengguna, Zan 11 Des 2026):
-   SUPER_ADMIN = Super Admin (Zan — akses penuh + kelola akun ADMIN /
-   SUPER_ADMIN); ADMIN = HRGA (akses penuh, kelola pengguna hanya
-   untuk Wakil Divisi); WAKIL_DIVISI = wakil satu divisi (hanya
-   Permintaan Divisi milik divisinya). */
-type Pengguna = { id: number; nama: string; email: string; role: "SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI"; divisi: string | null; aktif: boolean; dibuat: string };
+   SUPER_ADMIN = Super Admin (Zan — akses penuh + kelola akun OWNER /
+   ADMIN / SUPER_ADMIN); OWNER = Pak Yudha (operasional penuh seperti
+   HRGA, kelola pengguna hanya Wakil Divisi); ADMIN = HRGA (akses
+   penuh, kelola pengguna hanya untuk Wakil Divisi); WAKIL_DIVISI =
+   wakil satu divisi (hanya Permintaan Divisi milik divisinya; divisi
+   kosong = akun daftar sendiri yang belum diaktifkan Super Admin). */
+type Peran = "SUPER_ADMIN" | "OWNER" | "ADMIN" | "WAKIL_DIVISI";
+type Pengguna = { id: number; nama: string; email: string; role: Peran; divisi: string | null; aktif: boolean; dibuat: string };
 /* Divisi modul Stok — Title Case (sama persis dengan DIVISI_STOK di API
    dan check constraint migrasi 202612110001). JANGAN tulis KINO GT /
    KINO MT capslock: data permintaan di DB sudah Title Case ("Kino GT")
@@ -1510,14 +1513,20 @@ function tanggalFile(): string {
 
 /* ---------------- Login ---------------- */
 
-/* Registrasi ditutup (Zan, 11 Des 2026 07:54 WIB): halaman login hanya
-   menampilkan form masuk — tidak ada lagi tab/menu "Daftar". Akun yang
-   sudah terdaftar tetap bisa login normal. Endpoint register di server
-   tetap ada tapi menolak bila env ALLOW_REGISTRATION=false (HTTP 403). */
+/* Registrasi digerbang env ALLOW_REGISTRATION di server (Zan, 11 Des
+   2026): ditutup 07:54 WIB, dibuka lagi sementara 20:08 WIB supaya Pak
+   Yudha (owner) bisa daftar sendiri. UI daftar selalu tampil di sini;
+   bila env mati server menolak 403 dan pesannya ditampilkan apa adanya
+   ("Pendaftaran akun ditutup…"). Akun hasil daftar sendiri adalah
+   Wakil Divisi tanpa divisi (belum diaktifkan, tidak melihat data)
+   sampai Super Admin mengubah perannya di Kelola Pengguna. */
 
 function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: string) => void; pesanAwal?: string }) {
+  const [mode, setMode] = useState<"masuk" | "daftar">("masuk");
+  const [nama, setNama] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [konfirmasi, setKonfirmasi] = useState("");
   const [error, setError] = useState("");
 
   const login = useMutation({
@@ -1528,15 +1537,44 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
     },
     onError: (e) => setError(e instanceof Error ? e.message : "Login gagal, coba lagi"),
   });
-  const pending = login.isPending;
+  /* Daftar akun baru: server membuat sesi langsung (alur lama), jadi
+     sesudah daftar pengguna langsung masuk — akunnya belum diaktifkan
+     sampai Super Admin mengubah perannya di Kelola Pengguna. */
+  const daftar = useMutation({
+    mutationFn: () => api.register({ nama: nama.trim(), email: email.trim(), password }),
+    onSuccess: (res) => {
+      if (res.ok) onLogin(res.nama, res.token);
+      else setError(res.pesan);
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : "Pendaftaran gagal, coba lagi"),
+  });
+  const pending = login.isPending || daftar.isPending;
+
+  function gantiMode(m: "masuk" | "daftar") {
+    setMode(m);
+    setError("");
+    setPassword("");
+    setKonfirmasi("");
+  }
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
+    if (mode === "daftar" && nama.trim().length < 2) return setError("Nama lengkap wajib diisi");
     if (!email.trim()) return setError("Email wajib diisi");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Email tidak valid");
     if (!password) return setError("Password wajib diisi");
-    login.mutate();
+    if (mode === "daftar") {
+      /* Aturan password sama dengan server: min 8, huruf besar, angka,
+         simbol. Dicek di client supaya pesannya langsung jelas. */
+      if (!/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$/.test(password)) {
+        return setError("Password minimal 8 karakter dan harus mengandung huruf besar, angka, dan simbol");
+      }
+      if (konfirmasi !== password) return setError("Konfirmasi password tidak sama");
+      daftar.mutate();
+    } else {
+      login.mutate();
+    }
   }
 
   const inputCls =
@@ -1565,15 +1603,34 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
           className="animasi-panel-modal w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl"
         >
           <h2 className="mt-1 text-xl font-bold text-[var(--text)]">
-            Masuk
+            {mode === "daftar" ? "Daftar Akun" : "Masuk"}
           </h2>
           <p className="mt-1 text-sm text-[var(--dim)]">
-            Gunakan akun kamu untuk melanjutkan.
+            {mode === "daftar"
+              ? "Buat akun baru untuk Sistem Manajemen GA."
+              : "Gunakan akun kamu untuk melanjutkan."}
           </p>
-          {pesanAwal && (
+          {pesanAwal && mode === "masuk" && (
             <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
               {pesanAwal}
             </p>
+          )}
+
+          {mode === "daftar" && (
+            <>
+              <label htmlFor="nama" className={labelCls}>
+                Nama Lengkap
+              </label>
+              <input
+                id="nama"
+                type="text"
+                value={nama}
+                onChange={(e) => setNama(e.target.value)}
+                autoComplete="name"
+                placeholder="Nama lengkap"
+                className={inputCls}
+              />
+            </>
           )}
 
           <label htmlFor="email" className={labelCls}>
@@ -1599,10 +1656,27 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            placeholder="••••••••"
+            autoComplete={mode === "daftar" ? "new-password" : "current-password"}
+            placeholder={mode === "daftar" ? "Min. 8 karakter, huruf besar + angka + simbol" : "••••••••"}
             className={inputCls}
           />
+
+          {mode === "daftar" && (
+            <>
+              <label htmlFor="konfirmasi" className={labelCls}>
+                Konfirmasi Password
+              </label>
+              <input
+                id="konfirmasi"
+                type="password"
+                value={konfirmasi}
+                onChange={(e) => setKonfirmasi(e.target.value)}
+                autoComplete="new-password"
+                placeholder="Ulangi password"
+                className={inputCls}
+              />
+            </>
+          )}
 
           {error && (
             <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
@@ -1614,8 +1688,19 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
             disabled={pending}
             className={`mt-5 w-full rounded-lg bg-[var(--accent)] py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}
           >
-            {pending ? "Memeriksa…" : "Masuk"}
+            {pending ? "Memeriksa…" : mode === "daftar" ? "Daftar" : "Masuk"}
           </button>
+          <p className="mt-4 text-center text-sm text-[var(--dim)]">
+            {mode === "masuk" ? (
+              <button type="button" onClick={() => gantiMode("daftar")} className={`font-bold text-[var(--accent)] ${btnTeks}`}>
+                Daftar akun
+              </button>
+            ) : (
+              <button type="button" onClick={() => gantiMode("masuk")} className={`font-bold text-[var(--accent)] ${btnTeks}`}>
+                Masuk
+              </button>
+            )}
+          </p>
         </form>
       </div>
     </div>
@@ -6729,11 +6814,14 @@ function gabungPratinjauPermintaan(baris: Permintaan[], barang: StokBarang[]): A
   return [...grup.values()].filter((g) => g.qty > 0);
 }
 
-/* Label peran untuk ditampilkan (Super Admin, Zan 11 Des 2026). */
+/* Label peran untuk ditampilkan (Super Admin + Owner, Zan 11 Des
+   2026). Wakil tanpa divisi = akun daftar sendiri yang belum
+   diaktifkan Super Admin. */
 function labelPeran(role: string, divisi: string | null): string {
   if (role === "SUPER_ADMIN") return "Super Admin";
+  if (role === "OWNER") return "Owner";
   if (role === "ADMIN") return "HRGA";
-  return `Wakil Divisi · ${divisi ?? "—"}`;
+  return divisi ? `Wakil Divisi · ${divisi}` : "Belum diaktifkan";
 }
 
 /* ---- Update optimis cache (Zan, 11 Des 2026): daftar harus langsung
@@ -7243,6 +7331,28 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
   }
 
   const totalForm = form ? form.items.reduce((s, it) => s + (Number(it.jumlah) || 0) * (Number(it.hargaSatuan) || 0), 0) : 0;
+
+  /* Akun daftar sendiri yang belum diaktifkan Super Admin (wakil tanpa
+     divisi, Zan 11 Des 2026): belum bisa melihat/membuat apa pun —
+     tampilkan pesan menunggu aktivasi, bukan tabel kosong yang
+     membingungkan. Server juga mengosongkan payload + menolak create. */
+  if (isWakil && !pengguna?.divisi) {
+    return (
+      <div className="space-y-4">
+        <HeaderStok
+          atas="Manajemen Stok"
+          judul="Permintaan Divisi"
+          deskripsi="Akun Anda belum diaktifkan."
+        />
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center sm:p-8">
+          <p className="text-base font-bold text-[var(--text)]">Akun Anda belum diaktifkan</p>
+          <p className="mx-auto mt-2 max-w-md text-sm text-[var(--dim)]">
+            Pendaftaran Anda sudah tercatat. Hubungi admin untuk mengaktifkan akun Anda — setelah diaktifkan, menu dan data akan tampil di sini.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -9255,18 +9365,20 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
   );
 }
 
-/* ---------------- Kelola Pengguna (HRGA saja, Zan 11 Des 2026) -----
-   HRGA membuat akun wakil divisi di sini (registrasi publik tetap
-   tertutup): nama, email, password, peran, divisi. Aturan yang ditegakkan
-   server (dan dicerminkan di tombol): tidak bisa menghapus/menonaktifkan
-   diri sendiri, tidak bisa menghapus/menonaktifkan/menurunkan peran
-   admin terakhir. Akun nonaktif tidak bisa login. */
+/* ---------------- Kelola Pengguna (Zan 11 Des 2026) --------------
+   HRGA/Owner membuat akun wakil divisi di sini; Super Admin juga bisa
+   membuat/mengubah akun Owner/HRGA/Super Admin (mis. mempromosikan
+   akun Pak Yudha yang daftar sendiri jadi Owner). Aturan yang
+   ditegakkan server (dan dicerminkan di tombol): tidak bisa
+   menghapus/menonaktifkan diri sendiri, tidak bisa
+   menghapus/menonaktifkan/menurunkan peran Super Admin terakhir.
+   Akun nonaktif tidak bisa login. */
 function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: number; nama: string; email: string; role: string; divisi: string | null } | null; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<{ nama: string; email: string; password: string; role: "SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI"; divisi: string } | null>(null);
+  const [form, setForm] = useState<{ nama: string; email: string; password: string; role: Peran; divisi: string } | null>(null);
   const [editing, setEditing] = useState<Pengguna | null>(null);
   const [editNama, setEditNama] = useState("");
-  const [editRole, setEditRole] = useState<"SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI">("WAKIL_DIVISI");
+  const [editRole, setEditRole] = useState<Peran>("WAKIL_DIVISI");
   const [editDivisi, setEditDivisi] = useState("");
   const [resetTarget, setResetTarget] = useState<Pengguna | null>(null);
   const [passwordBaru, setPasswordBaru] = useState("");
@@ -9281,8 +9393,8 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
   /* Super Admin terakhir yang masih aktif: tombol hapus/nonaktif/
      turun-peran dimatikan (server juga menolak bila dipaksa). */
   const superAdminTerakhir = (u: Pengguna) => u.role === "SUPER_ADMIN" && u.aktif && jumlahSuperAdminAktif <= 1;
-  /* HRGA hanya boleh mengelola akun Wakil Divisi; akun ADMIN /
-     SUPER_ADMIN hanya bisa dikelola Super Admin. */
+  /* HRGA dan Owner hanya boleh mengelola akun Wakil Divisi; akun
+     OWNER / ADMIN / SUPER_ADMIN hanya bisa dikelola Super Admin. */
   const bolehKelolaAkun = (u: Pengguna) => sayaSuper || u.role === "WAKIL_DIVISI";
 
   const muatUlang = () => queryClient.invalidateQueries({ queryKey: ["pengguna", sesiEpoch()] });
@@ -9416,7 +9528,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
       <HeaderStok
         atas="Data Master"
         judul={`Kelola Pengguna — ${penggunaList.length} akun`}
-        deskripsi="Super Admin mengelola semua akun; HRGA hanya bisa mengelola akun Wakil Divisi. Wakil divisi hanya bisa membuat permintaan untuk divisinya sendiri. Akun yang dinonaktifkan tidak bisa login."
+        deskripsi="Super Admin mengelola semua akun; HRGA dan Owner hanya bisa mengelola akun Wakil Divisi. Wakil divisi hanya bisa membuat permintaan untuk divisinya sendiri. Akun yang dinonaktifkan tidak bisa login."
         aksi={
           <button onClick={() => { setError(""); setForm({ nama: "", email: "", password: "", role: "WAKIL_DIVISI", divisi: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
             <Plus size={16} /> Tambah Pengguna
@@ -9449,8 +9561,8 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                   </div>
                   <p className="mt-2 text-sm text-[var(--text)]">{labelPeran(u.role, u.divisi)}</p>
                   <div className="mt-3 flex flex-wrap justify-end gap-2">
-                    <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Edit pengguna" : "Hanya Super Admin yang bisa mengubah akun Admin/Super Admin"} onClick={() => bukaEdit(u)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Edit</button>
-                    <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Reset password" : "Hanya Super Admin yang bisa mereset password akun Admin/Super Admin"} onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Reset Password</button>
+                    <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Edit pengguna" : "Hanya Super Admin yang bisa mengubah akun Owner/Admin/Super Admin"} onClick={() => bukaEdit(u)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Edit</button>
+                    <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Reset password" : "Hanya Super Admin yang bisa mereset password akun Owner/Admin/Super Admin"} onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Reset Password</button>
                     <button type="button" disabled={adalahSaya(u) || superAdminTerakhir(u) || !bolehKelolaAkun(u) || setAktif.isPending} onClick={() => setAktif.mutate({ u, aktif: !u.aktif })} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40">
                       {u.aktif ? "Nonaktifkan" : "Aktifkan"}
                     </button>
@@ -9486,11 +9598,11 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                           {bolehKelolaAkun(u) ? (
                             <BtnEdit label={`Edit pengguna ${u.nama}`} onClick={() => bukaEdit(u)} />
                           ) : (
-                            <span title="Hanya Super Admin yang bisa mengubah akun Admin/Super Admin" aria-label="Edit tidak tersedia" className="inline-block rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--dim)] opacity-50">
+                            <span title="Hanya Super Admin yang bisa mengubah akun Owner/Admin/Super Admin" aria-label="Edit tidak tersedia" className="inline-block rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--dim)] opacity-50">
                               <Pencil size={15} />
                             </span>
                           )}
-                          <button type="button" disabled={!bolehKelolaAkun(u)} onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} title={bolehKelolaAkun(u) ? "Reset password" : "Hanya Super Admin yang bisa mereset password akun Admin/Super Admin"} aria-label={`Reset password ${u.nama}`} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Reset</button>
+                          <button type="button" disabled={!bolehKelolaAkun(u)} onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} title={bolehKelolaAkun(u) ? "Reset password" : "Hanya Super Admin yang bisa mereset password akun Owner/Admin/Super Admin"} aria-label={`Reset password ${u.nama}`} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Reset</button>
                           <button type="button" disabled={adalahSaya(u) || superAdminTerakhir(u) || !bolehKelolaAkun(u) || setAktif.isPending} onClick={() => setAktif.mutate({ u, aktif: !u.aktif })} title={u.aktif ? "Nonaktifkan akun (tidak bisa login)" : "Aktifkan kembali"} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>
                             {u.aktif ? "Nonaktifkan" : "Aktifkan"}
                           </button>
@@ -9520,8 +9632,9 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                 <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Min. 8 karakter, huruf besar + angka + simbol" className={inputCls} />
               </Field>
               <Field label="Peran">
-                <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as "SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI", divisi: e.target.value === "WAKIL_DIVISI" ? form.divisi : "" })} className={inputCls}>
+                <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Peran, divisi: e.target.value === "WAKIL_DIVISI" ? form.divisi : "" })} className={inputCls}>
                   <option value="WAKIL_DIVISI">Wakil Divisi</option>
+                  {sayaSuper && <option value="OWNER">Owner</option>}
                   {sayaSuper && <option value="ADMIN">HRGA</option>}
                   {sayaSuper && <option value="SUPER_ADMIN">Super Admin</option>}
                 </select>
@@ -9560,13 +9673,14 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                 <input value={editing.email} readOnly aria-readonly className={`${inputCls} bg-[var(--surface)]`} title="Email tidak bisa diubah" />
               </Field>
               <Field label="Peran">
-                <select value={editRole} disabled={adalahSaya(editing) || !bolehKelolaAkun(editing)} onChange={(e) => setEditRole(e.target.value as "SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI")} className={inputCls}>
+                <select value={editRole} disabled={adalahSaya(editing) || !bolehKelolaAkun(editing)} onChange={(e) => setEditRole(e.target.value as Peran)} className={inputCls}>
                   <option value="WAKIL_DIVISI">Wakil Divisi</option>
+                  {sayaSuper && <option value="OWNER">Owner</option>}
                   {sayaSuper && <option value="ADMIN">HRGA</option>}
                   {sayaSuper && <option value="SUPER_ADMIN">Super Admin</option>}
                 </select>
                 {adalahSaya(editing) && <p className="mt-1 text-xs text-[var(--dim)]">Peran akun sendiri tidak bisa diubah di sini.</p>}
-                {!bolehKelolaAkun(editing) && <p className="mt-1 text-xs text-[var(--dim)]">Hanya Super Admin yang bisa mengubah akun Admin/Super Admin.</p>}
+                {!bolehKelolaAkun(editing) && <p className="mt-1 text-xs text-[var(--dim)]">Hanya Super Admin yang bisa mengubah akun Owner/Admin/Super Admin.</p>}
                 {superAdminTerakhir(editing) && <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Ini Super Admin terakhir yang aktif — perannya tidak bisa diturunkan.</p>}
               </Field>
               {editRole === "WAKIL_DIVISI" && (
