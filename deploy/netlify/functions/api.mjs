@@ -2648,13 +2648,19 @@ const actions = {
   /* ---------------- Kelola Pengguna (HRGA/Owner/Super Admin) ---- */
 
   async listPengguna(ctx) {
-    await requireAdmin(ctx.event);
+    const me = await requireAdmin(ctx.event);
     /* select=* + petakan hanya field aman (tanpa password_hash/salt),
        supaya tetap jalan bila kolom role/divisi/aktif belum ada. */
     const rows = await db("users?select=*&order=nama.asc");
+    /* Akun Super Admin tidak ditampilkan ke siapa pun selain Super Admin
+       sendiri (permintaan Zan 11 Des 2026: akunnya jangan bisa dilihat
+       siapa pun). HRGA/Owner hanya melihat akun non-Super-Admin. */
+    const terlihat = (rows || []).filter(
+      (u) => me.role === "SUPER_ADMIN" || (u.role ?? "ADMIN") !== "SUPER_ADMIN",
+    );
     return {
       result: {
-        pengguna: (rows || []).map((u) => ({
+        pengguna: terlihat.map((u) => ({
           id: u.id,
           nama: u.nama,
           email: u.email,
