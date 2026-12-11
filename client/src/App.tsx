@@ -8203,11 +8203,12 @@ export function App() {
        — Aset paling atas, lalu Stok, Kendaraan, Lainnya. Bottom
        navigation 5 item (Zan, 11 Des 2026): Dash, Aset, Kendaraan,
        Stok, Master — urutan eksplisit di URUTAN_BAWAH, TIDAK berubah.
-       "Tambah" dihapus dari nav bawah karena tombol Tambah Aset sudah
-       ada di dalam menu Aset; "Stok" membuka Stok Gudang. */
+       "Tambah" dihapus dari nav bawah DAN sidebar (Zan, 11 Des 2026):
+       tombol Tambah Aset sudah ada di dalam menu Aset (Daftar Aset dan
+       Dashboard); "Stok" membuka Stok Gudang. View "tambah" sendiri
+       tetap ada untuk alur tambah/edit aset. */
     { view: "dashboard", label: "Dashboard Aset", short: "Dash", icon: <LayoutDashboard size={18} />, grup: "Aset", bawah: true },
     { view: "aset", label: "Daftar Aset", short: "Aset", icon: <ClipboardList size={18} />, grup: "Aset", bawah: true },
-    { view: "tambah", label: "Tambah Aset", short: "Tambah", icon: <Plus size={18} />, grup: "Aset" },
     { view: "stok-barang", label: "Stok Gudang", short: "Stok", icon: <Package size={18} />, grup: "Stok", bawah: true },
     { view: "stok-transaksi", label: "Keluar Masuk Barang", short: "Keluar Masuk", icon: <ArrowLeftRight size={18} />, grup: "Stok" },
     { view: "stok-permintaan", label: "Permintaan Divisi", short: "Permintaan", icon: <ClipboardList size={18} />, grup: "Stok" },
