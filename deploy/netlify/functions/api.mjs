@@ -590,7 +590,6 @@ const pengadaanFields = {
   periodeKebutuhan: z.string().trim().min(1, "Periode kebutuhan wajib diisi").max(80),
   divisi: z.string().trim().min(1, "Divisi wajib diisi").max(80),
   pemohon: z.string().trim().min(1, "Nama pemohon wajib diisi").max(120),
-  ppnPersen: z.number().min(0).max(100).optional(),
   status: z.enum(["DIAJUKAN", "DIPERIKSA", "DISETUJUI", "DITOLAK"]).optional(),
   keterangan: z.string().trim().max(500).optional(),
   items: z.array(pengadaanItemFields).min(1, "Minimal satu item").max(100),
@@ -1223,14 +1222,12 @@ async function mapPengadaan(r, items) {
     keterangan: it.keterangan,
   }));
   const subtotal = daftar.reduce((s, it) => s + (it.qty || 0) * (it.hargaSatuan || 0), 0);
-  const ppn = Math.round((subtotal * Number(r.ppn_persen ?? 0)) / 100);
   return {
     id: r.id,
     tanggalPengajuan: r.tanggal_pengajuan,
     periodeKebutuhan: r.periode_kebutuhan,
     divisi: r.divisi,
     pemohon: r.pemohon,
-    ppnPersen: Number(r.ppn_persen ?? 0),
     status: r.status,
     keterangan: r.keterangan,
     fotoTtdUrl: await fotoSignedUrl(r.foto_ttd_key),
@@ -1238,8 +1235,9 @@ async function mapPengadaan(r, items) {
     alasanVerifikasi: r.alasan_verifikasi ?? null,
     items: daftar,
     subtotal,
-    ppn,
-    grandTotal: subtotal + ppn,
+    /* Total = subtotal saja — PPN dihapus (Zan, 11 Des 2026 09:22 WIB).
+       Kolom ppn_persen di database dibiarkan (tidak dibaca lagi). */
+    grandTotal: subtotal,
   };
 }
 
@@ -1249,7 +1247,6 @@ function pengadaanRow(args) {
     periode_kebutuhan: args.periodeKebutuhan,
     divisi: titleCaseID(args.divisi),
     pemohon: titleCaseID(args.pemohon),
-    ppn_persen: args.ppnPersen ?? 0,
     status: args.status || "DIAJUKAN",
     keterangan: args.keterangan || null,
   };
@@ -1823,9 +1820,15 @@ const actions = {
 
   async createPengadaan(ctx, args) {
     await requireSession(ctx.event);
+    /* Pengajuan baru SELALU berstatus DIAJUKAN — status apa pun dari
+       client diabaikan (Zan, 11 Des 2026 09:17 WIB). Tanpa ini client
+       bisa membuat pengajuan langsung DISETUJUI, celah yang sama polanya
+       dengan bug edit yang diperbaiki di updatePengadaan. Status hanya
+       berubah lewat updateStatusPengadaan (DIPERIKSA/DITOLAK manual)
+       atau validasi foto form (DISETUJUI). */
     const inserted = await db("pengadaan", {
       method: "POST",
-      body: pengadaanRow(args),
+      body: { ...pengadaanRow(args), status: "DIAJUKAN" },
       headers: { prefer: "return=representation" },
     });
     const id = inserted?.[0]?.id ?? 0;

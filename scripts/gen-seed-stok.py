@@ -48,7 +48,9 @@ KEPUTUSAN DATA (dicatat, bukan dibuang diam-diam):
    laporan; admin bisa mengoreksi salah satu sisi di Excel.
 9. Pengadaan dari Sheet 6 (2 formulir): form 01/12/2026 -> DIAJUKAN;
    form 05/11/2026 -> DISETUJUI (item-itemnya sudah terbeli di November
-   menurut Sheet 2). PPN 11% di kedua form (ppn_persen=11).
+   menurut Sheet 2). PPN 11% di kedua form Excel, TAPI PPN dihapus dari
+   pengadaan (Zan, 11 Des 2026 09:22 WIB): seed menulis ppn_persen=0
+   dan API tidak lagi membaca kolom itu; total = subtotal saja.
 11. Standardisasi (Zan, 11 Des 2026): nama master dinormalisasi Title Case
     + typo dibetulkan, dikategorikan ke jenis (ATK/AKB/OBT/ELK/KMN/AUL),
     kode lama ATK-001..ATK-212 DIHAPUS diganti PREFIX-001.. per jenis
@@ -467,9 +469,11 @@ def main():
     out.append("delete from public.pengadaan where keterangan like '%Seed Sistem ATK 2026%';")
     baris_pg = []
     for i, pg in enumerate(pengadaan, start=1):
+        # ppn_persen=0: PPN dihapus dari pengadaan (Zan, 11 Des 2026);
+        # kolom tidak dibaca lagi API, total = subtotal saja.
         baris_pg.append(
             f"  ({i}, {sql_str(pg['tanggal'])}, {sql_str(pg['periode'])}, {sql_str(title_case(pg['divisi']))}, "
-            f"{sql_str(title_case(pg['pemohon']))}, 11, {sql_str(pg['status'])}, '{MARKER}')")
+            f"{sql_str(title_case(pg['pemohon']))}, 0, {sql_str(pg['status'])}, '{MARKER}')")
     out.append("insert into public.pengadaan (id, tanggal_pengajuan, periode_kebutuhan, divisi, pemohon, ppn_persen, status, keterangan) overriding system value values")
     out.append(",\n".join(baris_pg) + ";")
     out.append("select setval('public.pengadaan_id_seq', (select max(id) from public.pengadaan));")

@@ -75,7 +75,7 @@ type StokBarang = { id: number; kodeBarang: string; jenisBarang: string | null; 
 type StokTransaksi = { id: number; tanggal: string; jenis: "MASUK" | "KELUAR"; barangId: number | null; namaBarang: string; noNota: string | null; jumlah: number; satuan: string | null; hargaSatuan: number | null; total: number | null; supplier: string | null; gudangId: number | null; divisi: string | null; dicatatOleh: string | null; permintaanId: number | null; keterangan: string | null };
 type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string | null; barangId: number | null; namaBarang: string; spesifikasi: string | null; jumlah: number | null; satuan: string | null; hargaSatuan: number | null; total: number | null; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" };
 type PengadaanItem = { id: number; barangId: number | null; namaBarang: string; merkSpesifikasi: string | null; satuan: string | null; qty: number; hargaSatuan: number | null; keterangan: string | null };
-type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; ppnPersen: number; status: "DIAJUKAN" | "DIPERIKSA" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; ppn: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
+type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; status: "DIAJUKAN" | "DIPERIKSA" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
 const DIVISI_STOK = ["UFS", "KINO GT", "KINO MT", "FFI", "Head Office", "Unilever"];
 const SATUAN_STOK = ["Pcs", "Box", "Rim", "Pak", "Botol", "Buku", "Lembar", "Sachet", "Strip", "Roll", "Lusin", "Pouch", "Set", "Dus", "Slong"];
 
@@ -1538,11 +1538,6 @@ function Login({ onLogin }: { onLogin: (nama: string, token: string) => void }) 
           >
             {pending ? "Memeriksa…" : "Masuk"}
           </button>
-
-          <p className="mt-4 text-center text-sm text-[var(--dim)]">
-            Belum punya akun? Hubungi admin GA untuk dibuatkan akun.
-          </p>
-
         </form>
       </div>
     </div>
@@ -1806,10 +1801,7 @@ function AssetForm({
   }
 
   return (
-    <form onSubmit={submit} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">
-      <h2 className="text-lg font-extrabold text-[var(--text)]">
-        {editing ? `Edit Aset ${editing.kode}` : "Tambah Aset Baru"}
-      </h2>
+    <form onSubmit={submit}>
       <p className="mt-0.5 text-sm text-[var(--dim)]">
         {editing
           ? "Kode aset tidak berubah saat data diubah."
@@ -2689,10 +2681,8 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
         )}
 
         {form && (
-          <form onSubmit={submit} className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
-            <h3 className="font-extrabold text-[var(--text)]">
-              {editingId != null ? `Edit Kendaraan ${form.nomorPolisi}` : "Tambah Kendaraan Baru"}
-            </h3>
+          <ModalForm judul={editingId != null ? `Edit Kendaraan ${form.nomorPolisi}` : "Tambah Kendaraan Baru"} onClose={() => { setForm(null); setEditingId(null); }} lebar="lg">
+          <form onSubmit={submit}>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Nomor Polisi *">
                 <input {...FIELDS.createKendaraan.nomorPolisi} aria-label="Nomor polisi" value={form.nomorPolisi} onChange={(e) => set("nomorPolisi")(e.target.value)} placeholder="B 1234 ABC" className={inputCls} />
@@ -2766,6 +2756,7 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
               </button>
             </div>
           </form>
+          </ModalForm>
         )}
 
         {tampil.length === 0 ? (
@@ -3835,10 +3826,8 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
       </div>
 
       {form && (
-        <form onSubmit={submit} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
-          <h3 className="font-extrabold text-[var(--text)]">
-            {editingId != null ? "Edit Item Service" : `Tambah Item Service · ${plat}`}
-          </h3>
+        <ModalForm judul={editingId != null ? "Edit Item Service" : `Tambah Item Service · ${plat}`} onClose={() => { setForm(null); setEditingId(null); }} lebar="lg">
+        <form onSubmit={submit}>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Nomor Polisi *">
               <input {...FIELDS.createServis.nomorPolisi} aria-label="Nomor polisi service" value={form.nomorPolisi} onChange={(e) => set("nomorPolisi")(e.target.value)} className={inputCls} />
@@ -3894,6 +3883,7 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
             </button>
           </div>
         </form>
+        </ModalForm>
       )}
 
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
@@ -4020,6 +4010,7 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
   const [extra, setExtra] = useState("");
   const [harga, setHarga] = useState("");
   const [editing, setEditing] = useState<Master | null>(null);
+  const [tambahTerbuka, setTambahTerbuka] = useState(false);
   const [error, setError] = useState("");
   const items = masters.filter((m) => m.category === tab);
   const jenisList = masters.filter((m) => m.category === "jenis");
@@ -4039,6 +4030,7 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
       invalidate();
       notify(`${CATEGORY_LABEL[tab]} "${name.trim()}" ditambahkan`);
       setName(""); setCode(""); setHarga("");
+      setTambahTerbuka(false);
     },
     onError: (e) => setError(e instanceof Error ? e.message : "Gagal menambah data master"),
   });
@@ -4056,6 +4048,7 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
       invalidate();
       notify("Data master diperbarui");
       setEditing(null); setName(""); setCode(""); setHarga("");
+      setTambahTerbuka(false);
     },
     onError: (e) => setError(e instanceof Error ? e.message : "Gagal mengubah data master"),
   });
@@ -4066,10 +4059,18 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
 
   function mulaiEdit(m: Master) {
     setEditing(m);
+    setTambahTerbuka(true);
     setName(m.name);
     setCode(m.code ?? "");
     setExtra(m.extra ?? "");
     setHarga(m.harga != null ? String(m.harga) : "");
+  }
+
+  /* Tutup modal form master (tambah/ubah) + bersihkan isian. */
+  function tutupFormMaster() {
+    setTambahTerbuka(false);
+    setEditing(null);
+    setName(""); setCode(""); setExtra(""); setHarga(""); setError("");
   }
 
   return (
@@ -4084,7 +4085,7 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
             key={c}
             role="tab"
             aria-selected={tab === c}
-            onClick={() => { setTab(c); setEditing(null); setName(""); setError(""); }}
+            onClick={() => { setTab(c); setTambahTerbuka(false); setEditing(null); setName(""); setError(""); }}
             className={`rounded-full px-3.5 py-2 text-sm font-bold ${
               tab === c ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)]"
             } ${btnAksi}`}
@@ -4096,7 +4097,7 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
           key="gudang"
           role="tab"
           aria-selected={tab === "gudang"}
-          onClick={() => { setTab("gudang"); setEditing(null); setName(""); setError(""); }}
+          onClick={() => { setTab("gudang"); setTambahTerbuka(false); setEditing(null); setName(""); setError(""); }}
           className={`rounded-full px-3.5 py-2 text-sm font-bold ${
             tab === "gudang" ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)]"
           } ${btnAksi}`}
@@ -4107,7 +4108,7 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
           key="barang-stok"
           role="tab"
           aria-selected={tab === "barang-stok"}
-          onClick={() => { setTab("barang-stok"); setEditing(null); setName(""); setError(""); }}
+          onClick={() => { setTab("barang-stok"); setTambahTerbuka(false); setEditing(null); setName(""); setError(""); }}
           className={`rounded-full px-3.5 py-2 text-sm font-bold ${
             tab === "barang-stok" ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)]"
           } ${btnAksi}`}
@@ -4122,8 +4123,15 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
         <div className="mt-4"><StokBarangView barang={barang} transaksi={transaksi} notify={notify} /></div>
       ) : (
       <>
+      <div className="mt-4">
+        <button type="button" onClick={() => { setEditing(null); setName(""); setCode(""); setExtra(""); setHarga(""); setError(""); setTambahTerbuka(true); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
+          <Plus size={16} /> Tambah {CATEGORY_LABEL[tab]}
+        </button>
+      </div>
+      {(tambahTerbuka || editing) && (
+      <ModalForm judul={editing ? `Edit ${CATEGORY_LABEL[tab]}` : `${CATEGORY_LABEL[tab]} baru`} onClose={tutupFormMaster} lebar="sm">
       <form
-        className="mt-4 grid gap-3 rounded-xl bg-[var(--surface2)] p-3 sm:grid-cols-[1fr_auto] sm:items-end"
+        className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           setError("");
@@ -4158,18 +4166,18 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
           <button type="submit" disabled={add.isPending || update.isPending} className={`rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60 ${btnAksi}`}>
             {editing ? "Simpan" : "Tambah"}
           </button>
-          {editing && (
-            <button type="button" onClick={() => { setEditing(null); setName(""); }} className={`rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] ${btnOutline}`}>
-              Batal
-            </button>
-          )}
+          <button type="button" onClick={tutupFormMaster} className={`rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm font-semibold text-[var(--text)] ${btnOutline}`}>
+            Batal
+          </button>
         </div>
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
       </form>
-      {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
+      </ModalForm>
+      )}
 
       <ul className="mt-4 divide-y divide-[var(--border)]">
         {items.length === 0 && (
-          <li className="py-6 text-center text-sm text-[var(--dim)]">Belum ada data {CATEGORY_LABEL[tab].toLowerCase()}. Tambahkan lewat form di atas.</li>
+          <li className="py-6 text-center text-sm text-[var(--dim)]">Belum ada data {CATEGORY_LABEL[tab].toLowerCase()}. Tambahkan lewat tombol Tambah di atas.</li>
         )}
         {items.map((m) => (
           <li key={m.id} className="flex items-center justify-between gap-3 py-2.5">
@@ -4981,6 +4989,50 @@ function ModalHapusStok({ judul, isi, pending, onYa, onBatal }: { judul: string;
   );
 }
 
+/* Modal form generik untuk SEMUA form tambah/ubah (Zan, 11 Des 2026):
+   satu gaya konsisten di seluruh aplikasi — judul + tombol X, tutup
+   lewat klik backdrop / tombol Escape / tombol X, konten bisa di-scroll
+   di dalam modal. HP: bottom sheet selebar layar; desktop: kartu di
+   tengah dengan lebar wajar. Tombol Simpan/Batal tetap di dalam form
+   (di bawah), jadi modal ini hanya membungkus — validasi dan semua
+   aturan form tidak berubah. */
+const LEBAR_MODAL: Record<"sm" | "md" | "lg" | "xl", string> = {
+  sm: "sm:max-w-md",
+  md: "sm:max-w-xl",
+  lg: "sm:max-w-2xl",
+  xl: "sm:max-w-4xl",
+};
+function ModalForm({ judul, onClose, lebar = "md", children }: { judul: string; onClose: () => void; lebar?: "sm" | "md" | "lg" | "xl"; children: ReactNode }) {
+  useEffect(() => {
+    const tutup = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", tutup);
+    return () => window.removeEventListener("keydown", tutup);
+  }, [onClose]);
+  /* Kunci scroll halaman di belakang modal supaya scroll hanya terjadi
+     di dalam modal (penting di HP). */
+  useEffect(() => {
+    const lama = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = lama; };
+  }, []);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center sm:p-4" role="dialog" aria-modal="true" aria-label={judul} onClick={onClose}>
+      <div
+        className={`flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-[var(--surface)] pb-safe shadow-2xl sm:rounded-3xl ${LEBAR_MODAL[lebar]}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
+          <h2 className="min-w-0 truncate text-lg font-extrabold text-[var(--text)]">{judul}</h2>
+          <button type="button" onClick={onClose} aria-label="Tutup" title="Tutup (Esc)" className={`shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] ${btnOutline}`}>
+            <X size={18} />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 /* Tombol aksi kecil di tabel (edit/hapus). */
 function BtnEdit({ onClick, label }: { onClick: () => void; label: string }) {
   return (
@@ -5242,8 +5294,8 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
         )}
 
         {form && (
-          <form onSubmit={submit} className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
-            <h3 className="font-extrabold text-[var(--text)]">{editingId != null ? `Edit Barang ${form.kodeBarang}` : "Tambah Barang Baru"}</h3>
+          <ModalForm judul={editingId != null ? `Edit Barang ${form.kodeBarang}` : "Tambah Barang Baru"} onClose={() => { setForm(null); setEditingId(null); setError(""); }} lebar="lg">
+          <form onSubmit={submit}>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Jenis Barang">
                 <select value={form.jenisBarang} disabled={editingId != null} onChange={(e) => { const j = e.target.value; setForm((f) => (f ? { ...f, jenisBarang: j, kodeBarang: j ? kodeBarangBerikutnya(barang, j) : "" } : f)); }} className={inputCls}>
@@ -5290,6 +5342,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
               <button type="button" onClick={() => { setForm(null); setEditingId(null); setError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
             </div>
           </form>
+          </ModalForm>
         )}
 
         {tampil.length === 0 ? (
@@ -5527,8 +5580,8 @@ function StokGudangView({ gudang, notify, atas = "Manajemen Stok" }: { gudang: S
         </div>
 
         {form && (
-          <form onSubmit={submit} className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
-            <h3 className="font-extrabold text-[var(--text)]">{editingId != null ? `Edit Gudang ${form.kode}` : "Tambah Gudang Baru"}</h3>
+          <ModalForm judul={editingId != null ? `Edit Gudang ${form.kode}` : "Tambah Gudang Baru"} onClose={() => { setForm(null); setEditingId(null); setError(""); }} lebar="md">
+          <form onSubmit={submit}>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Kode Gudang">
                 <input value={form.kode} onChange={(e) => set("kode")(e.target.value)} placeholder="GDA-ATK" className={inputCls} />
@@ -5554,6 +5607,7 @@ function StokGudangView({ gudang, notify, atas = "Manajemen Stok" }: { gudang: S
               <button type="button" onClick={() => { setForm(null); setEditingId(null); setError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
             </div>
           </form>
+          </ModalForm>
         )}
 
         {tampil.length === 0 ? (
@@ -5888,8 +5942,8 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
         )}
 
         {form && (
-          <form onSubmit={submit} className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
-            <h3 className="font-extrabold text-[var(--text)]">{editingId != null ? "Edit Transaksi" : "Catat Transaksi Baru"}</h3>
+          <ModalForm judul={editingId != null ? "Edit Transaksi" : "Catat Transaksi Baru"} onClose={() => { setForm(null); setEditingId(null); setError(""); }} lebar="lg">
+          <form onSubmit={submit}>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Tanggal">
                 <input type="date" value={form.tanggal} onChange={(e) => set("tanggal")(e.target.value)} className={inputCls} />
@@ -5957,6 +6011,7 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
               <button type="button" onClick={() => { setForm(null); setEditingId(null); setError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
             </div>
           </form>
+          </ModalForm>
         )}
 
         {tampil.length === 0 ? (
@@ -6435,8 +6490,8 @@ function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan
         )}
 
         {form && (
-          <form onSubmit={submit} className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
-            <h3 className="font-extrabold text-[var(--text)]">{editingId != null ? "Edit Permintaan" : "Catat Permintaan Baru"}</h3>
+          <ModalForm judul={editingId != null ? "Edit Permintaan" : "Catat Permintaan Baru"} onClose={() => { setForm(null); setEditingId(null); setError(""); }} lebar="lg">
+          <form onSubmit={submit}>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Tanggal Pengajuan">
                 <input type="date" value={form.tanggal} onChange={(e) => set("tanggal")(e.target.value)} className={inputCls} />
@@ -6487,6 +6542,7 @@ function PermintaanView({ permintaan, barang, notify }: { permintaan: Permintaan
               <button type="button" onClick={() => { setForm(null); setEditingId(null); setError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
             </div>
           </form>
+          </ModalForm>
         )}
 
         {tampil.length === 0 ? (
@@ -6838,7 +6894,7 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
                   <th className="py-2 pr-2">Divisi</th>
                   <th className="py-2 pr-2">Pemohon</th>
                   <th className="py-2 pr-2 text-right">Item</th>
-                  <th className="py-2 text-right">Grand Total</th>
+                  <th className="py-2 text-right">Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
@@ -6881,8 +6937,9 @@ function SummaryMingguanView({ permintaan, pengadaan }: { permintaan: Permintaan
    Pemohon) + daftar item. Status mengikuti form Excel: DIAJUKAN ->
    DIPERIKSA (GA) -> DISETUJUI (Manager/Finance), atau DITOLAK. Saat mau
    mengajukan, form bisa DICETAK (tombol "Cetak Form Pengajuan") meniru
-   layout sheet 6 "Form Belanja ATK": kop, tabel item + grand total, dan
-   blok tanda tangan 3 kolom. Form cetak dihasilkan dari data yang sudah
+   layout sheet 6 "Form Belanja ATK": kop, tabel item + total (PPN
+   dihapus Zan, 11 Des 2026 — total = subtotal saja), dan blok tanda
+   tangan 3 kolom. Form cetak dihasilkan dari data yang sudah
    diinput (bukan diketik ulang). */
 
 interface PengadaanItemForm {
@@ -6901,7 +6958,6 @@ interface PengadaanFormState {
   periodeKebutuhan: string;
   divisi: string;
   pemohon: string;
-  ppnPersen: string;
   keterangan: string;
   items: PengadaanItemForm[];
 }
@@ -6950,19 +7006,7 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={6} className="border border-neutral-900 px-2 py-1 text-right font-semibold">SUBTOTAL</td>
-              <td className="border border-neutral-900 px-2 py-1 text-right font-semibold">{rupiah(pengadaan.subtotal)}</td>
-              <td className="border border-neutral-900" />
-            </tr>
-            {pengadaan.ppnPersen > 0 && (
-              <tr>
-                <td colSpan={6} className="border border-neutral-900 px-2 py-1 text-right font-semibold">PPN {pengadaan.ppnPersen}% (Opsional)</td>
-                <td className="border border-neutral-900 px-2 py-1 text-right font-semibold">{rupiah(pengadaan.ppn)}</td>
-                <td className="border border-neutral-900" />
-              </tr>
-            )}
-            <tr>
-              <td colSpan={6} className="border border-neutral-900 px-2 py-1 text-right font-extrabold">GRAND TOTAL</td>
+              <td colSpan={6} className="border border-neutral-900 px-2 py-1 text-right font-extrabold">TOTAL</td>
               <td className="border border-neutral-900 px-2 py-1 text-right font-extrabold">{rupiah(pengadaan.grandTotal)}</td>
               <td className="border border-neutral-900" />
             </tr>
@@ -7140,7 +7184,6 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
         periodeKebutuhan: form.periodeKebutuhan.trim(),
         divisi: form.divisi.trim(),
         pemohon: form.pemohon.trim(),
-        ppnPersen: form.ppnPersen === "" ? 0 : Number(form.ppnPersen),
         keterangan: form.keterangan.trim() || undefined,
         items,
       };
@@ -7264,9 +7307,6 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
     });
   }
 
-  const subtotalForm = form?.items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.hargaSatuan) || 0), 0) ?? 0;
-  const ppnForm = Math.round((subtotalForm * (Number(form?.ppnPersen) || 0)) / 100);
-
   /* ----- Tampilan detail satu pengajuan ----- */
   if (detail) {
     return (
@@ -7320,20 +7360,8 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
                 ))}
               </tbody>
               <tfoot>
-                <tr className="border-t border-[var(--border)] font-semibold text-[var(--text)]">
-                  <td colSpan={6} className="py-2 pr-2 text-right">SUBTOTAL</td>
-                  <td className="py-2 pr-2 text-right">{rupiah(detail.subtotal)}</td>
-                  <td />
-                </tr>
-                {detail.ppnPersen > 0 && (
-                  <tr className="font-semibold text-[var(--text)]">
-                    <td colSpan={6} className="py-2 pr-2 text-right">PPN {detail.ppnPersen}% (Opsional)</td>
-                    <td className="py-2 pr-2 text-right">{rupiah(detail.ppn)}</td>
-                    <td />
-                  </tr>
-                )}
                 <tr className="border-t-2 border-[var(--border)] font-extrabold text-[var(--text)]">
-                  <td colSpan={6} className="py-2 pr-2 text-right">GRAND TOTAL</td>
+                  <td colSpan={6} className="py-2 pr-2 text-right">TOTAL</td>
                   <td className="py-2 pr-2 text-right">{rupiah(detail.grandTotal)}</td>
                   <td />
                 </tr>
@@ -7423,7 +7451,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
             {detail.status === "DIPERIKSA" && (
               <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ id: detail.id, status: "DITOLAK" })} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">Tolak</button>
             )}
-            <button type="button" onClick={() => { setEditingId(detail.id); setError(""); setForm({ tanggalPengajuan: detail.tanggalPengajuan, periodeKebutuhan: detail.periodeKebutuhan, divisi: detail.divisi, pemohon: detail.pemohon, ppnPersen: String(detail.ppnPersen), keterangan: detail.keterangan ?? "", items: detail.items.map((it) => ({ namaBarang: it.namaBarang, barangId: it.barangId ?? null, simpanKeMaster: false, jenisBarang: "", merkSpesifikasi: it.merkSpesifikasi ?? "", satuan: it.satuan ?? "", qty: String(it.qty), hargaSatuan: it.hargaSatuan == null ? "" : String(it.hargaSatuan), keterangan: it.keterangan ?? "" })) }); }} className={`rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
+            <button type="button" onClick={() => { setEditingId(detail.id); setError(""); setForm({ tanggalPengajuan: detail.tanggalPengajuan, periodeKebutuhan: detail.periodeKebutuhan, divisi: detail.divisi, pemohon: detail.pemohon, keterangan: detail.keterangan ?? "", items: detail.items.map((it) => ({ namaBarang: it.namaBarang, barangId: it.barangId ?? null, simpanKeMaster: false, jenisBarang: "", merkSpesifikasi: it.merkSpesifikasi ?? "", satuan: it.satuan ?? "", qty: String(it.qty), hargaSatuan: it.hargaSatuan == null ? "" : String(it.hargaSatuan), keterangan: it.keterangan ?? "" })) }); }} className={`rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
               Edit Pengajuan
             </button>
             <button type="button" onClick={() => setHapusTarget(detail)} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white">Hapus</button>
@@ -7431,8 +7459,8 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
         </div>
 
         {form && (
-          <form onSubmit={submit} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
-            <h3 className="font-extrabold text-[var(--text)]">Edit Pengajuan</h3>
+          <ModalForm judul="Edit Pengajuan" onClose={() => { setForm(null); setEditingId(null); setError(""); }} lebar="xl">
+          <form onSubmit={submit}>
             <FormPengadaanFields form={form} set={set} setItem={setItem} pilihBarangItem={pilihBarangItem} barang={barang} tambahItem={tambahItem} hapusItem={hapusItem} tambahDariPicker={tambahDariPicker} setItemField={setItemField} />
             {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
             <div className="mt-4 flex gap-2">
@@ -7442,6 +7470,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
               <button type="button" onClick={() => { setForm(null); setEditingId(null); setError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
             </div>
           </form>
+          </ModalForm>
         )}
 
         {hapusTarget && (
@@ -7470,7 +7499,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
             <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
-            <button onClick={() => { setEditingId(null); setError(""); setDetailId(null); setForm({ tanggalPengajuan: new Date().toISOString().slice(0, 10), periodeKebutuhan: "", divisi: "", pemohon: "", ppnPersen: "11", keterangan: "", items: [{ ...ITEM_PENGADAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
+            <button onClick={() => { setEditingId(null); setError(""); setDetailId(null); setForm({ tanggalPengajuan: new Date().toISOString().slice(0, 10), periodeKebutuhan: "", divisi: "", pemohon: "", keterangan: "", items: [{ ...ITEM_PENGADAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
               <Plus size={16} /> Buat Pengajuan
             </button>
           </>
@@ -7537,8 +7566,8 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
         )}
 
         {form && editingId == null && (
-          <form onSubmit={submit} className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
-            <h3 className="font-extrabold text-[var(--text)]">Buat Pengajuan Baru</h3>
+          <ModalForm judul="Buat Pengajuan Baru" onClose={() => { setForm(null); setError(""); }} lebar="xl">
+          <form onSubmit={submit}>
             <FormPengadaanFields form={form} set={set} setItem={setItem} pilihBarangItem={pilihBarangItem} barang={barang} tambahItem={tambahItem} hapusItem={hapusItem} tambahDariPicker={tambahDariPicker} setItemField={setItemField} />
             {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
             <div className="mt-4 flex gap-2">
@@ -7548,6 +7577,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
               <button type="button" onClick={() => { setForm(null); setError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
             </div>
           </form>
+          </ModalForm>
         )}
 
         {tampil.length === 0 ? (
@@ -7573,7 +7603,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
                       <PillStatus status={g.status} />
                     </div>
                   </div>
-                  <p className="mt-2 text-right text-sm font-bold text-[var(--text)]">Grand total: {rupiah(g.grandTotal)}</p>
+                  <p className="mt-2 text-right text-sm font-bold text-[var(--text)]">Total: {rupiah(g.grandTotal)}</p>
                   <div className="mt-3 flex flex-wrap justify-end gap-2">
                     <button type="button" onClick={() => setDetailId(g.id)} className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] ${btnOutline}`}>
                       <Eye size={14} /> Detail
@@ -7595,7 +7625,7 @@ function PengadaanView({ pengadaan, barang, notify }: { pengadaan: Pengadaan[]; 
                     <th className="py-2 pr-2">Pemohon</th>
                     <ThUrut label="Item" kunci="jmlItem" urut={urut} onUrut={setUrut} kanan />
                     <ThUrut label="Subtotal" kunci="subtotal" urut={urut} onUrut={setUrut} kanan />
-                    <ThUrut label="Grand Total" kunci="grandTotal" urut={urut} onUrut={setUrut} kanan />
+                    <ThUrut label="Total" kunci="grandTotal" urut={urut} onUrut={setUrut} kanan />
                     <ThUrut label="Status" kunci="status" urut={urut} onUrut={setUrut} />
                     <th className="py-2">Aksi</th>
                   </tr>
@@ -7675,7 +7705,6 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
     return true;
   });
   const subtotal = form.items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.hargaSatuan) || 0), 0);
-  const ppn = Math.round((subtotal * (Number(form.ppnPersen) || 0)) / 100);
   return (
     <>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -7695,9 +7724,6 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
         </Field>
         <Field label="Nama Pemohon">
           <input value={form.pemohon} onChange={(e) => set("pemohon")(e.target.value)} placeholder="Rifa Alya Yunizar" className={inputCls} />
-        </Field>
-        <Field label="PPN % (opsional, 0 bila non-PKP)">
-          <input type="number" inputMode="numeric" min={0} max={100} value={form.ppnPersen} onChange={(e) => set("ppnPersen")(e.target.value)} className={inputCls} />
         </Field>
         <Field label="Keterangan">
           <input value={form.keterangan} onChange={(e) => set("keterangan")(e.target.value)} className={inputCls} />
@@ -7810,9 +7836,7 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
           <Plus size={15} /> Tambah Barang Manual
         </button>
         <p className="text-sm text-[var(--dim)]">
-          Subtotal <strong className="text-[var(--text)]">{rupiah(subtotal)}</strong>
-          {Number(form.ppnPersen) > 0 && <> · PPN {form.ppnPersen}% <strong className="text-[var(--text)]">{rupiah(ppn)}</strong></>}
-          {" "}· Grand Total <strong className="text-[var(--text)]">{rupiah(subtotal + ppn)}</strong>
+          Total <strong className="text-[var(--text)]">{rupiah(subtotal)}</strong>
         </p>
       </div>
     </>
@@ -7916,6 +7940,10 @@ export function App() {
     if (!user) { document.title = `Masuk | ${BRAND}`; return; }
     if (detail) { document.title = `${detail.nama} | ${BRAND}`; return; }
     if (editing) { document.title = `Edit Aset | ${BRAND}`; return; }
+    /* Judul tab per view (Zan, 11 Des 2026): keenam view Stok sempat
+       tidak ada di map ini sehingga judul tab jadi "undefined | PT
+       Pintu Tiga Raharja". Fallback ?? menjaga view baru di masa
+       depan tidak pernah menampilkan "undefined" lagi. */
     const judul: Record<View, string> = {
       dashboard: "Dashboard Aset",
       aset: "Aset",
@@ -7925,8 +7953,14 @@ export function App() {
       "kartu-service": "Kartu Service",
       tambah: "Tambah Aset",
       master: "Master Data",
+      "stok-barang": "Stok Gudang",
+      "stok-transaksi": "Keluar Masuk Barang",
+      "stok-permintaan": "Permintaan Divisi",
+      "stok-summary-bulanan": "Summary Bulanan",
+      "stok-summary-mingguan": "Summary Mingguan",
+      "stok-pengadaan": "Pengadaan Barang",
     };
-    document.title = `${judul[view]} | ${BRAND}`;
+    document.title = `${judul[view] ?? "Sistem Manajemen GA"} | ${BRAND}`;
   }, [scanId, user, detail, editing, view]);
 
   const hapusAset = useMutation({
@@ -8164,21 +8198,22 @@ export function App() {
      (dihapus atas permintaan Zan, 9 Des 2026; halaman publik /scan/<id>
      tetap bisa dibuka dari QR label). */
   const nav: Array<{ view: View; label: string; short: string; icon: ReactNode; grup: string; bawah?: boolean }> = [
-    /* Grup Stok di ATAS Aset (Zan, 10 Des 2026): urutan array menentukan
-       urutan grup di sidebar — Stok paling atas, lalu Aset, Kendaraan,
-       Lainnya. Bottom navigation 5 item (Zan, 11 Des 2026): Dash, Aset,
-       Kendaraan, Stok, Master — urutan eksplisit di URUTAN_BAWAH. "Tambah"
-       dihapus dari nav bawah karena tombol Tambah Aset sudah ada di dalam
-       menu Aset; "Stok" membuka Stok Gudang. */
+    /* Grup Aset di ATAS Stok (Zan, 11 Des 2026; sebelumnya Stok di atas
+       Aset, 10 Des 2026): urutan array menentukan urutan grup di sidebar
+       — Aset paling atas, lalu Stok, Kendaraan, Lainnya. Bottom
+       navigation 5 item (Zan, 11 Des 2026): Dash, Aset, Kendaraan,
+       Stok, Master — urutan eksplisit di URUTAN_BAWAH, TIDAK berubah.
+       "Tambah" dihapus dari nav bawah karena tombol Tambah Aset sudah
+       ada di dalam menu Aset; "Stok" membuka Stok Gudang. */
+    { view: "dashboard", label: "Dashboard Aset", short: "Dash", icon: <LayoutDashboard size={18} />, grup: "Aset", bawah: true },
+    { view: "aset", label: "Daftar Aset", short: "Aset", icon: <ClipboardList size={18} />, grup: "Aset", bawah: true },
+    { view: "tambah", label: "Tambah Aset", short: "Tambah", icon: <Plus size={18} />, grup: "Aset" },
     { view: "stok-barang", label: "Stok Gudang", short: "Stok", icon: <Package size={18} />, grup: "Stok", bawah: true },
     { view: "stok-transaksi", label: "Keluar Masuk Barang", short: "Keluar Masuk", icon: <ArrowLeftRight size={18} />, grup: "Stok" },
     { view: "stok-permintaan", label: "Permintaan Divisi", short: "Permintaan", icon: <ClipboardList size={18} />, grup: "Stok" },
     { view: "stok-summary-bulanan", label: "Summary Bulanan", short: "Summary Bln", icon: <CalendarDays size={18} />, grup: "Stok" },
     { view: "stok-summary-mingguan", label: "Summary Mingguan", short: "Summary Mgg", icon: <CalendarRange size={18} />, grup: "Stok" },
     { view: "stok-pengadaan", label: "Pengadaan Barang", short: "Pengadaan", icon: <ShoppingCart size={18} />, grup: "Stok" },
-    { view: "dashboard", label: "Dashboard Aset", short: "Dash", icon: <LayoutDashboard size={18} />, grup: "Aset", bawah: true },
-    { view: "aset", label: "Daftar Aset", short: "Aset", icon: <ClipboardList size={18} />, grup: "Aset", bawah: true },
-    { view: "tambah", label: "Tambah Aset", short: "Tambah", icon: <Plus size={18} />, grup: "Aset" },
     { view: "dashboard-kendaraan", label: "Dashboard Kendaraan", short: "Dash Kend.", icon: <LayoutDashboard size={18} />, grup: "Kendaraan" },
     { view: "kendaraan", label: "Data Kendaraan", short: "Kendaraan", icon: <Car size={18} />, grup: "Kendaraan", bawah: true },
     { view: "monitoring-service", label: "Monitoring Service", short: "Servis", icon: <Wrench size={18} />, grup: "Kendaraan" },
@@ -8187,7 +8222,7 @@ export function App() {
 
   /* Urutan bottom navigation mobile (Zan, 11 Des 2026): Dash, Aset,
      Kendaraan, Stok, Master. Dipisah dari urutan array nav (yang mengatur
-     sidebar) supaya Stok tetap paling atas di sidebar tapi ke-4 di nav bawah. */
+     sidebar: Aset di atas Stok) supaya nav bawah tetap ke-4 untuk Stok. */
   const URUTAN_BAWAH: View[] = ["dashboard", "aset", "kendaraan", "stok-barang", "master"];
 
   function keluar() {
@@ -8313,7 +8348,9 @@ export function App() {
             />
           )}
 
-          {data.data && view === "aset" && (
+          {/* Daftar aset tetap dirender di belakang modal tambah/ubah
+              (view "tambah") supaya ada konteks saat mengisi form. */}
+          {data.data && (view === "aset" || view === "tambah") && (
             <>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {[
@@ -8872,6 +8909,7 @@ export function App() {
           )}
 
           {data.data && view === "tambah" && (
+            <ModalForm judul={editing ? `Edit Aset ${editing.kode}` : "Tambah Aset Baru"} onClose={() => { setEditing(null); setView("aset"); }} lebar="xl">
             <AssetForm
               key={editing ? `edit-${editing.id}` : "baru"}
               masters={masters}
@@ -8879,6 +8917,7 @@ export function App() {
               onDone={(msg) => { setNotice(msg); setEditing(null); setView("aset"); }}
               onCancel={() => { setEditing(null); setView("aset"); }}
             />
+            </ModalForm>
           )}
           {data.data && view === "dashboard-kendaraan" && (
             <DashboardKendaraanView kendaraan={data.data.kendaraan} onGo={go} notify={setNotice} />

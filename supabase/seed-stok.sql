@@ -897,8 +897,8 @@ insert into public.stok_transaksi (tanggal, jenis, barang_id, nama_barang, no_no
 delete from public.pengadaan_item where pengadaan_id in (select id from public.pengadaan where keterangan like '%Seed Sistem ATK 2026%');
 delete from public.pengadaan where keterangan like '%Seed Sistem ATK 2026%';
 insert into public.pengadaan (id, tanggal_pengajuan, periode_kebutuhan, divisi, pemohon, ppn_persen, status, keterangan) overriding system value values
-  (1, '2026-12-01', 'Desember', 'HRGA', 'Rifa Alya Yunizar', 11, 'DIAJUKAN', 'Seed Sistem ATK 2026'),
-  (2, '2026-11-05', 'Desember', 'HRGA', 'Rifa Alya Yunizar', 11, 'DISETUJUI', 'Seed Sistem ATK 2026');
+  (1, '2026-12-01', 'Desember', 'HRGA', 'Rifa Alya Yunizar', 0, 'DIAJUKAN', 'Seed Sistem ATK 2026'),
+  (2, '2026-11-05', 'Desember', 'HRGA', 'Rifa Alya Yunizar', 0, 'DISETUJUI', 'Seed Sistem ATK 2026');
 select setval('public.pengadaan_id_seq', (select max(id) from public.pengadaan));
 insert into public.pengadaan_item (pengadaan_id, barang_id, nama_barang, merk_spesifikasi, satuan, qty, harga_satuan, keterangan) values
   (1, NULL, 'Keyboard Set Mouse', 'Logitech', 'Set', 1, 170000, NULL),

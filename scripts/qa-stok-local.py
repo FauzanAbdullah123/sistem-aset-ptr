@@ -4,11 +4,14 @@
 Jalur yang diuji (Zan, 11 Des 2026):
 - FASE A (jalur live): migrasi 0001+0002 + seed FFI/kendaraan/servis, lalu
   0003 + SEED STOK LAMA (dari commit 30e9924, sebelum standardisasi) +
-  0004 + 0005 + 0006.
-  -> membuktikan migrasi 0005/0006 mengubah data lama dengan benar.
-- FASE B (jalur fresh): seed-stok.sql baru -> hasil harus KONVERGEN
-  dengan fase A (kode/jenis/nama sama, total sama).
-- FASE C (idempotensi): 0005 + 0006 + seed baru sekali lagi -> sama lagi.
+  0004 + 0005 + 0006 + 0007.
+  -> membuktikan migrasi 0005/0006/0007 mengubah data lama dengan benar.
+- FASE B (jalur fresh): seed-stok.sql baru + 0007 -> hasil harus KONVERGEN
+  dengan fase A (kode/jenis/nama sama, total sama). Seed baru masih
+  membawa nama snapshot LAMA (generator seed tidak menormalisasi riwayat),
+  jadi 0007 dijalankan lagi setelah seed dimuat — sama seperti 0005/0006
+  yang juga dijalankan ulang di fase B/C.
+- FASE C (idempotensi): 0005 + 0006 + 0007 + seed baru sekali lagi -> sama lagi.
 
 Memverifikasi:
 - jumlah baris per tabel vs target Excel,
@@ -18,11 +21,13 @@ Memverifikasi:
 - status terhitung (sisa < stok_minimum) vs Status Excel,
 - 181 barang: semua punya jenis, kode unik, urut 001..N per prefix tanpa
   lompat, prefix cocok dengan jenis, nama unik case-insensitive,
-- pengadaan_item.barang_id: jumlah tertaut (fase A: 0, fase B/C: 3),
+- pengadaan_item.barang_id: jumlah tertaut (fase A: 0, fase B/C: 12),
 - permintaan/transaksi dengan barang_id NULL: dilaporkan jumlahnya +
   berapa yang namanya cocok dengan master (TIDAK ditebak tautannya),
 - konvergensi Title Case: title_case(nilai) == nilai untuk semua field
-  yang dicakup (sisa harus 0 di luar pengecualian).
+  yang dicakup (sisa harus 0 di luar pengecualian) — termasuk snapshot
+  nama_barang riwayat (Zan, 11 Des 2026 09:17 WIB: riwayat JUGA
+  di-Title Case via migrasi 0007).
 
 Pakai: python3 scripts/qa-stok-local.py
 Butuh env (pgserver/psycopg ada di user site-packages):
@@ -62,9 +67,10 @@ PER_MINGGU = {45: 3999826, 46: 4858196, 47: 5362873, 48: 6884990}
 JENIS_HARAP = {"ATK": 114, "AKB": 23, "OBT": 13, "ELK": 10, "KMN": 11, "AUL": 10}
 
 # Field yang dicakup normalisasi Title Case (tabel, kolom). Snapshot
-# riwayat (nama_barang di permintaan/transaksi/pengadaan_item), kode,
-# plat, nomor rangka/mesin/BPKB/KIR, status alur, dan catatan aset
-# SENGAJA tidak masuk daftar ini.
+# riwayat (nama_barang di permintaan/transaksi/pengadaan_item) IKUT
+# dicakup sejak migrasi 0007 (Zan, 11 Des 2026 09:17 WIB). Kode, plat,
+# nomor rangka/mesin/BPKB/KIR, status alur, dan catatan aset SENGAJA
+# tidak masuk daftar ini.
 FIELD_TITLE_CASE = [
     ("master_items", "name"),
     ("assets", "jenis"), ("assets", "nama"), ("assets", "spesifikasi"),
@@ -78,8 +84,11 @@ FIELD_TITLE_CASE = [
     ("servis_kendaraan", "pic"), ("servis_kendaraan", "remark"),
     ("stok_barang", "nama_barang"), ("stok_barang", "satuan"),
     ("permintaan_barang", "divisi"), ("permintaan_barang", "pemohon"),
+    ("permintaan_barang", "nama_barang"),
     ("stok_transaksi", "divisi"), ("stok_transaksi", "dicatat_oleh"),
+    ("stok_transaksi", "nama_barang"),
     ("pengadaan", "divisi"), ("pengadaan", "pemohon"),
+    ("pengadaan_item", "nama_barang"),
 ]
 
 
@@ -264,22 +273,26 @@ def main():
                 jalankan(cur, REPO / "supabase" / "seed-ffi-horeca-kopo.sql")
                 jalankan(cur, REPO / "supabase" / "seed-kendaraan-pengiriman.sql")
                 jalankan(cur, REPO / "supabase" / "seed-monitoring-service.sql")
-                print("== FASE A (jalur live): 0003 + seed LAMA + 0004 + 0005 + 0006 ==")
+                print("== FASE A (jalur live): 0003 + seed LAMA + 0004 + 0005 + 0006 + 0007 ==")
                 jalankan(cur, mig / "202612100003_stok.sql")
                 jalankan(cur, seed_lama)
                 jalankan(cur, mig / "202612100004_foto_ttd_pengadaan.sql")
                 jalankan(cur, mig / "202612100005_kode_barang_jenis.sql")
                 jalankan(cur, mig / "202612100006_title_case.sql")
+                jalankan(cur, mig / "202612100007_title_case_riwayat.sql")
                 g, _, _ = verifikasi(cur, "FASE A", harap_tertaut_pengadaan=0)
                 total_gagal += g
-                print("\n== FASE B (konvergensi): seed-stok.sql BARU ==")
+                print("\n== FASE B (konvergensi): seed-stok.sql BARU + 0007 ==")
                 jalankan(cur, REPO / "supabase" / "seed-stok.sql")
+                jalankan(cur, mig / "202612100007_title_case_riwayat.sql")
                 g, _, _ = verifikasi(cur, "FASE B", harap_tertaut_pengadaan=12)
                 total_gagal += g
-                print("\n== FASE C (idempotensi): 0005 + 0006 + seed baru lagi ==")
+                print("\n== FASE C (idempotensi): 0005 + 0006 + 0007 + seed baru lagi ==")
                 jalankan(cur, mig / "202612100005_kode_barang_jenis.sql")
                 jalankan(cur, mig / "202612100006_title_case.sql")
+                jalankan(cur, mig / "202612100007_title_case_riwayat.sql")
                 jalankan(cur, REPO / "supabase" / "seed-stok.sql")
+                jalankan(cur, mig / "202612100007_title_case_riwayat.sql")
                 g, s, st = verifikasi(cur, "FASE C", harap_tertaut_pengadaan=12)
                 total_gagal += g
         print(f"\nRINGKASAN: total gagal={total_gagal} | beda sisa Excel fase C={s} | beda status Excel fase C={st}")
