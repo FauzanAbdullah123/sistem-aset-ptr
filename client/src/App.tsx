@@ -8631,7 +8631,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
         <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--dim)]">Formulir Pengajuan &amp; Belanja ATK</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--dim)]">Formulir Pengadaan Barang</p>
               <h2 className="mt-1 text-xl font-extrabold text-[var(--text)]">{detail.divisi} — {detail.periodeKebutuhan}</h2>
               <p className="mt-1 text-sm text-[var(--dim)]">Diajukan {tanggalID(detail.tanggalPengajuan)} oleh {detail.pemohon}</p>
             </div>
@@ -8799,7 +8799,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
       <HeaderStok
         atas="Manajemen Stok"
         judul={`Pengadaan Barang — ${pengadaan.length} pengajuan`}
-        deskripsi="Pengajuan belanja ATK dengan alur persetujuan 2 langkah: Diajukan (Staff) → Disetujui (Manager/Finance). Persetujuan terjadi saat foto form yang sudah ditandatangani Finance diunggah di detail dan lolos validasi otomatis. Form pengajuan bisa dicetak A4 dari halaman detail."
+        deskripsi="Pengadaan barang dengan alur persetujuan 2 langkah: Diajukan (Staff) → Disetujui (Manager/Finance). Persetujuan terjadi saat foto form yang sudah ditandatangani Finance diunggah di detail dan lolos validasi otomatis. Form pengadaan bisa dicetak A4 dari halaman detail."
         aksi={
           <>
             <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
