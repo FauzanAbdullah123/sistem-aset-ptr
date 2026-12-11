@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fileToBase64 } from "@hatch/space-sdk/client";
 import QRCode from "qrcode";
 import ExcelJS from "exceljs";
 import {
@@ -1603,23 +1602,106 @@ const btnTeks =
 
 /* ---------------- Form Aset ---------------- */
 
-interface FormState {
-  grup: string;
-  jenis: string;
-  nama: string;
-  spesifikasi: string;
+/* Form aset multi-item (Zan, 11 Des 2026 13:54–13:58 WIB): bagian ATAS
+   sekali isi bersama untuk semua item (Group, Divisi, Lokasi, Ruangan,
+   Tanggal Masuk, Tahun Perolehan), bagian BAWAH daftar item yang bisa
+   ditambah/dihapus (Jenis, Nama Aset, Spesifikasi, Pengguna, Harga Beli,
+   Harga Pasar, Keterangan, Status, Qty, Catatan, Foto). Edit aset tetap
+   satu item (tanpa tambah/hapus item, tanpa Qty) dengan perilaku simpan
+   yang sama seperti sebelumnya. */
+interface AsetHeaderState {
   divisi: string;
   lokasi: string;
   ruangan: string;
+  tanggalMasuk: string;
+  tahunPerolehan: string;
+}
+
+interface AsetItemState {
+  kunci: number;
+  jenis: string;
+  nama: string;
+  spesifikasi: string;
   pengguna: string;
   hargaBeli: string;
   hargaPasar: string;
-  tanggalMasuk: string;
-  tahunPerolehan: string;
   keterangan: string;
   status: string;
   catatan: string;
   jumlah: string;
+  foto: { dataBase64: string; mimeType: string } | null;
+  fotoPreview: string | null;
+  /* Terisi setelah item ini berhasil tersimpan pada simpan multi-item:
+     item bertanda ini TIDAK dikirim ulang saat mencoba lagi, supaya
+     kegagalan sebagian tidak menduplikasi yang sudah masuk. */
+  tersimpanKodes: string[] | null;
+  errorSimpan: string;
+}
+
+function itemAsetBaru(kunci: number): AsetItemState {
+  return {
+    kunci,
+    jenis: "",
+    nama: "",
+    spesifikasi: "",
+    pengguna: "",
+    hargaBeli: "",
+    hargaPasar: "",
+    keterangan: "Baik",
+    status: "DI LOKASI",
+    catatan: "",
+    jumlah: "1",
+    foto: null,
+    fotoPreview: null,
+    tersimpanKodes: null,
+    errorSimpan: "",
+  };
+}
+
+/* Pilih nama aset dari standar master: Jenis + Harga Beli terisi otomatis
+   dari master (extra = jenis, harga = harga standar). Spesifikasi + Harga
+   Pasar tidak punya standar di master, tetap isi manual per item. */
+function terapkanStandarMaster(item: AsetItemState, master: Master | undefined, nama: string): AsetItemState {
+  return {
+    ...item,
+    nama,
+    jenis: master?.extra ?? item.jenis,
+    hargaBeli: master?.harga != null ? String(master.harga) : item.hargaBeli,
+  };
+}
+
+interface HasilSimpanAsetItem { kunci: number; nama: string; kodes: string[] }
+interface GagalSimpanAsetItem { kunci: number; nama: string; pesan: string }
+
+/* Simpan multi-item: kirim BERURUTAN satu request createAsset per item
+   (bukan satu request raksasa) supaya foto base64 per item tidak menembus
+   batas body Vercel 4.5 MB dan kegagalan sebagian bisa dilaporkan per
+   item. Item yang sudah tersimpan (tersimpanKodes terisi) dilewati —
+   mencoba lagi hanya mengirim item yang gagal, tanpa duplikasi. */
+async function simpanAsetMulti(
+  items: AsetItemState[],
+  kirim: (item: AsetItemState) => Promise<string[]>,
+  onProgress: (items: AsetItemState[]) => void,
+): Promise<{ berhasil: HasilSimpanAsetItem[]; gagal: GagalSimpanAsetItem[] }> {
+  const berhasil: HasilSimpanAsetItem[] = [];
+  const gagal: GagalSimpanAsetItem[] = [];
+  for (const item of items) {
+    if (item.tersimpanKodes) {
+      berhasil.push({ kunci: item.kunci, nama: item.nama, kodes: item.tersimpanKodes });
+      continue;
+    }
+    try {
+      const kodes = await kirim(item);
+      item.tersimpanKodes = kodes;
+      item.errorSimpan = "";
+      berhasil.push({ kunci: item.kunci, nama: item.nama, kodes });
+    } catch (e) {
+      item.errorSimpan = e instanceof Error ? e.message : "Gagal menyimpan aset";
+      gagal.push({ kunci: item.kunci, nama: item.nama, pesan: item.errorSimpan });
+    }
+    onProgress([...items]);
+  }
+  return { berhasil, gagal };
 }
 
 function AssetForm({
@@ -1635,141 +1717,205 @@ function AssetForm({
 }) {
   const queryClient = useQueryClient();
   const byCat = (c: Category) => masters.filter((m) => m.category === c);
-  const [form, setForm] = useState<FormState>(() =>
+  const kunciBerikut = useRef(1);
+  const [header, setHeader] = useState<AsetHeaderState>(() =>
     editing
       ? {
-          grup: GRUP_DEFAULT,
-          jenis: editing.jenis,
-          nama: editing.nama,
-          spesifikasi: editing.spesifikasi ?? "",
           divisi: editing.divisi,
           lokasi: editing.lokasi ?? "",
           ruangan: editing.ruangan ?? "",
-          pengguna: editing.pengguna ?? "",
-          hargaBeli: String(editing.hargaBeli),
-          hargaPasar: editing.hargaPasar != null ? String(editing.hargaPasar) : "",
           tanggalMasuk: editing.tanggalMasuk,
           tahunPerolehan: editing.tahunPerolehan != null ? String(editing.tahunPerolehan) : "",
-          keterangan: editing.keterangan,
-          status: editing.status,
-          catatan: editing.catatan ?? "",
-          jumlah: "1",
         }
       : {
-          grup: GRUP_DEFAULT,
-          jenis: "",
-          nama: "",
-          spesifikasi: "",
           divisi: "",
           lokasi: "",
           ruangan: "",
-          pengguna: "",
-          hargaBeli: "",
-          hargaPasar: "",
           tanggalMasuk: new Date().toISOString().slice(0, 10),
           tahunPerolehan: "",
-          keterangan: "Baik",
-          status: "DI LOKASI",
-          catatan: "",
-          jumlah: "1",
         },
   );
-  const [foto, setFoto] = useState<{ dataBase64: string; mimeType: string } | null>(null);
-  const [fotoPreview, setFotoPreview] = useState<string | null>(editing?.fotoUrl ?? null);
+  const [items, setItems] = useState<AsetItemState[]>(() =>
+    editing
+      ? [{
+          ...itemAsetBaru(0),
+          jenis: editing.jenis,
+          nama: editing.nama,
+          spesifikasi: editing.spesifikasi ?? "",
+          pengguna: editing.pengguna ?? "",
+          hargaBeli: String(editing.hargaBeli),
+          hargaPasar: editing.hargaPasar != null ? String(editing.hargaPasar) : "",
+          keterangan: editing.keterangan,
+          status: editing.status,
+          catatan: editing.catatan ?? "",
+          fotoPreview: editing.fotoUrl ?? null,
+        }]
+      : [itemAsetBaru(0)],
+  );
   const [hapusFoto, setHapusFoto] = useState(false);
   const [confirmHapusFoto, setConfirmHapusFoto] = useState(false);
   const [error, setError] = useState("");
-  const [quickAdd, setQuickAdd] = useState<Category | null>(null);
+  const [menyimpan, setMenyimpan] = useState(false);
+  /* Quick-add master: itemKunci null = kolom bagian atas (divisi/lokasi/
+     ruangan); terisi = kolom item itu (jenis/nama aset/pengguna). */
+  const [quickAdd, setQuickAdd] = useState<{ category: Category; itemKunci: number | null } | null>(null);
   const [quickName, setQuickName] = useState("");
 
-  const set = (k: keyof FormState) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const setHeaderField = (k: keyof AsetHeaderState) => (v: string) =>
+    setHeader((h) => ({ ...h, [k]: v }));
+  const ubahItem = (kunci: number, patch: Partial<AsetItemState>) =>
+    setItems((list) => list.map((it) => (it.kunci === kunci ? { ...it, ...patch } : it)));
+  const setItemField = (kunci: number, k: keyof AsetItemState) => (v: string) =>
+    ubahItem(kunci, { [k]: v } as Partial<AsetItemState>);
 
-  const namaOptions = byCat("nama_aset").filter(
-    (m) => !form.jenis || !m.extra || m.extra === form.jenis,
-  );
-
-  function pilihNama(nama: string) {
+  function pilihNamaItem(kunci: number, nama: string) {
     const master = byCat("nama_aset").find((m) => m.name === nama);
-    setForm((f) => ({
-      ...f,
-      nama,
-      jenis: master?.extra ?? f.jenis,
-      hargaBeli: master?.harga != null ? String(master.harga) : f.hargaBeli,
-    }));
+    setItems((list) =>
+      list.map((it) => (it.kunci === kunci ? terapkanStandarMaster(it, master, nama) : it)),
+    );
   }
 
   const addMaster = useMutation({
     mutationFn: (args: { category: Category; name: string }) => api.addMaster({ token: sesiToken(), ...args }),
     onSuccess: (_res, args) => {
       queryClient.invalidateQueries({ queryKey: ["data"] });
-      if (args.category === "jenis") set("jenis")(args.name);
-      if (args.category === "nama_aset") set("nama")(args.name);
-      if (args.category === "divisi") set("divisi")(args.name);
-      if (args.category === "lokasi") set("lokasi")(args.name);
-      if (args.category === "ruangan") set("ruangan")(args.name);
-      if (args.category === "pengguna") set("pengguna")(args.name);
+      const target = quickAdd;
+      if (target && target.itemKunci != null) {
+        if (args.category === "jenis") ubahItem(target.itemKunci, { jenis: args.name });
+        if (args.category === "nama_aset") ubahItem(target.itemKunci, { nama: args.name });
+        if (args.category === "pengguna") ubahItem(target.itemKunci, { pengguna: args.name });
+      } else {
+        if (args.category === "divisi") setHeaderField("divisi")(args.name);
+        if (args.category === "lokasi") setHeaderField("lokasi")(args.name);
+        if (args.category === "ruangan") setHeaderField("ruangan")(args.name);
+      }
       setQuickAdd(null);
       setQuickName("");
     },
     onError: (e) => setError(e instanceof Error ? e.message : "Gagal menambah data master"),
   });
 
-  const save = useMutation({
-    mutationFn: async () => {
-      const base = {
-        grup: GRUP_DEFAULT,
-        jenis: form.jenis,
-        nama: form.nama,
-        spesifikasi: form.spesifikasi.trim() || undefined,
-        divisi: form.divisi,
-        lokasi: form.lokasi || undefined,
-        ruangan: form.ruangan || undefined,
-        pengguna: form.pengguna || undefined,
-        hargaBeli: Number(form.hargaBeli || 0),
-        hargaPasar: form.hargaPasar === "" ? null : Number(form.hargaPasar),
-        tanggalMasuk: form.tanggalMasuk,
-        tahunPerolehan: form.tahunPerolehan === "" ? null : Number(form.tahunPerolehan),
-        keterangan: form.keterangan,
-        status: form.status,
-        catatan: form.catatan || undefined,
-        foto: foto ?? undefined,
-      };
+  function payloadItem(item: AsetItemState) {
+    return {
+      grup: GRUP_DEFAULT,
+      jenis: item.jenis,
+      nama: item.nama,
+      spesifikasi: item.spesifikasi.trim() || undefined,
+      divisi: header.divisi,
+      lokasi: header.lokasi || undefined,
+      ruangan: header.ruangan || undefined,
+      pengguna: item.pengguna || undefined,
+      hargaBeli: Number(item.hargaBeli || 0),
+      hargaPasar: item.hargaPasar === "" ? null : Number(item.hargaPasar),
+      tanggalMasuk: header.tanggalMasuk,
+      tahunPerolehan: header.tahunPerolehan === "" ? null : Number(header.tahunPerolehan),
+      keterangan: item.keterangan,
+      status: item.status,
+      catatan: item.catatan || undefined,
+      foto: item.foto ?? undefined,
+    };
+  }
+
+  async function simpan() {
+    setMenyimpan(true);
+    try {
       if (editing) {
-        await api.updateAsset({ token: sesiToken(), id: editing.id, ...base, ...(hapusFoto ? { hapusFoto: true } : {}) });
-        return [editing.kode];
+        await api.updateAsset({
+          token: sesiToken(),
+          id: editing.id,
+          ...payloadItem(items[0]),
+          ...(hapusFoto ? { hapusFoto: true } : {}),
+        });
+        queryClient.invalidateQueries({ queryKey: ["data"] });
+        onDone(`Aset ${editing.kode} berhasil diubah`);
+        return;
       }
-      const res = await api.createAsset({ token: sesiToken(), ...base, jumlah: Number(form.jumlah || 1) });
-      return res.kodes;
-    },
-    onSuccess: (kodes) => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
-      onDone(
-        editing
-          ? `Aset ${editing.kode} berhasil diubah`
-          : `${kodes.length} aset berhasil dibuat: ${kodes.join(", ")}`,
+      const { berhasil, gagal } = await simpanAsetMulti(
+        items,
+        async (item) => {
+          const res = await api.createAsset({
+            token: sesiToken(),
+            ...payloadItem(item),
+            jumlah: Number(item.jumlah || 1),
+          });
+          return res.kodes;
+        },
+        (list) => setItems(list),
       );
-    },
-    onError: (e) => setError(e instanceof Error ? e.message : "Gagal menyimpan aset"),
-  });
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+      const semuaKodes = berhasil.flatMap((b) => b.kodes);
+      if (gagal.length === 0) {
+        onDone(`${semuaKodes.length} aset berhasil dibuat: ${semuaKodes.join(", ")}`);
+        return;
+      }
+      /* Kegagalan sebagian: jangan tutup form. Item yang sudah tersimpan
+         ditandai di kartunya dan tidak dikirim ulang; yang gagal tetap
+         bisa diperbaiki lalu dicoba lagi. */
+      const rincianGagal = gagal
+        .map((g) => {
+          const idx = items.findIndex((it) => it.kunci === g.kunci);
+          return `Item ${idx + 1} (${g.nama || "tanpa nama"}): ${g.pesan}`;
+        })
+        .join("; ");
+      setError(
+        `${semuaKodes.length} aset sudah tersimpan (${semuaKodes.join(", ") || "belum ada"}), ` +
+          `${gagal.length} item gagal — ${rincianGagal}. ` +
+          `Perbaiki item yang gagal lalu simpan lagi; item yang sudah tersimpan tidak akan dibuat ulang.`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal menyimpan aset");
+    } finally {
+      setMenyimpan(false);
+    }
+  }
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
-    if (!form.jenis) return setError("Jenis wajib dipilih");
-    if (!form.nama) return setError("Nama aset wajib dipilih");
-    if (!form.divisi) return setError("Divisi wajib dipilih");
-    if (!form.tanggalMasuk) return setError("Tanggal masuk wajib diisi");
-    save.mutate();
+    if (!header.divisi) return setError("Divisi wajib dipilih");
+    if (!header.tanggalMasuk) return setError("Tanggal masuk wajib diisi");
+    if (header.tahunPerolehan !== "") {
+      const tahun = Number(header.tahunPerolehan);
+      if (!Number.isInteger(tahun) || tahun < 1950 || tahun > 2100) {
+        return setError("Tahun perolehan harus antara 1950–2100, atau kosongkan");
+      }
+    }
+    for (const [idx, item] of items.entries()) {
+      if (item.tersimpanKodes) continue;
+      const label = `Item ${idx + 1}${item.nama ? ` (${item.nama})` : ""}`;
+      if (!item.jenis) return setError(`${label}: Jenis wajib dipilih`);
+      if (!item.nama) return setError(`${label}: Nama aset wajib dipilih`);
+      if (!editing) {
+        const qty = Number(item.jumlah);
+        if (!Number.isInteger(qty) || qty < 1 || qty > 100) {
+          return setError(`${label}: Qty harus bilangan bulat 1–100`);
+        }
+      }
+      if (item.hargaBeli !== "" && !(Number(item.hargaBeli) >= 0)) {
+        return setError(`${label}: Harga beli tidak valid`);
+      }
+      if (item.hargaPasar !== "" && !(Number(item.hargaPasar) >= 0)) {
+        return setError(`${label}: Harga pasar tidak valid`);
+      }
+    }
+    void simpan();
   }
 
-  async function pilihFoto(file: File | undefined) {
+  async function pilihFotoItem(kunci: number, file: File | undefined) {
     if (!file) return;
     // Foto baru menang atas perintah hapus foto sebelumnya.
     setHapusFoto(false);
     setConfirmHapusFoto(false);
-    setFotoPreview(URL.createObjectURL(file));
-    const res = await fileToBase64(file);
-    setFoto({ dataBase64: res.dataBase64, mimeType: res.mimeType });
+    ubahItem(kunci, { fotoPreview: URL.createObjectURL(file) });
+    try {
+      /* Dikompres (sisi terpanjang 1600 px, JPEG) supaya satu request per
+         item tetap jauh di bawah batas body Vercel 4.5 MB. */
+      const foto = await kompresFoto(file);
+      ubahItem(kunci, { foto });
+    } catch (e) {
+      ubahItem(kunci, { foto: null, fotoPreview: editing?.fotoUrl ?? null });
+      setError(e instanceof Error ? e.message : "Foto tidak bisa dibaca, coba foto lain");
+    }
   }
 
   function masterSelect(
@@ -1778,12 +1924,14 @@ function AssetForm({
     onChange: (v: string) => void,
     placeholder: string,
     options?: Master[],
+    itemKunci: number | null = null,
+    labelItem?: string,
   ) {
     const opts = options ?? byCat(category);
     return (
       <div className="flex gap-1.5">
         <select
-          aria-label={CATEGORY_LABEL[category]}
+          aria-label={labelItem ?? CATEGORY_LABEL[category]}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className={inputCls}
@@ -1798,10 +1946,10 @@ function AssetForm({
         </select>
         <button
           type="button"
-          aria-label={`Tambah ${CATEGORY_LABEL[category]} baru`}
+          aria-label={`Tambah ${CATEGORY_LABEL[category]} baru${labelItem ? ` (${labelItem})` : ""}`}
           title={`Tambah ${CATEGORY_LABEL[category]} baru`}
           onClick={() => {
-            setQuickAdd(category);
+            setQuickAdd({ category, itemKunci });
             setQuickName("");
           }}
           className={`shrink-0 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-2.5 text-[var(--accent)] ${btnOutline}`}
@@ -1812,24 +1960,31 @@ function AssetForm({
     );
   }
 
+  const adaTersimpan = items.some((it) => it.tersimpanKodes);
+  const totalUnit = items.reduce((s, it) => s + (Number(it.jumlah) || 0), 0);
+  const totalHargaBeli = items.reduce(
+    (s, it) => s + (Number(it.hargaBeli) || 0) * (Number(it.jumlah) || 0),
+    0,
+  );
+
   return (
     <form onSubmit={submit}>
       <p className="mt-0.5 text-sm text-[var(--dim)]">
         {editing
           ? "Kode aset tidak berubah saat data diubah."
-          : "Kode aset dibuat otomatis setelah disimpan, lengkap dengan QR aset-nya."}
+          : "Isi data bersama sekali di atas, lalu tambahkan item sebanyak yang dibutuhkan. Kode aset dibuat otomatis setelah disimpan, lengkap dengan QR aset-nya."}
       </p>
 
       {quickAdd && (
         <div className="mt-4 flex flex-wrap items-end gap-2 rounded-xl border border-dashed border-[var(--accent)] bg-[var(--surface2)] p-3">
           <div className="min-w-48 flex-1">
-            <Field label={`${CATEGORY_LABEL[quickAdd]} baru`}>
+            <Field label={`${CATEGORY_LABEL[quickAdd.category]} baru`}>
               <input
                 {...FIELDS.addMaster.name}
-                aria-label={`Nama ${CATEGORY_LABEL[quickAdd]} baru`}
+                aria-label={`Nama ${CATEGORY_LABEL[quickAdd.category]} baru`}
                 value={quickName}
                 onChange={(e) => setQuickName(e.target.value)}
-                placeholder={`Tulis ${CATEGORY_LABEL[quickAdd].toLowerCase()} baru…`}
+                placeholder={`Tulis ${CATEGORY_LABEL[quickAdd.category].toLowerCase()} baru…`}
                 className={inputCls}
                 autoFocus
               />
@@ -1838,7 +1993,7 @@ function AssetForm({
           <button
             type="button"
             disabled={!quickName.trim() || addMaster.isPending}
-            onClick={() => addMaster.mutate({ category: quickAdd, name: quickName.trim() })}
+            onClick={() => addMaster.mutate({ category: quickAdd.category, name: quickName.trim() })}
             className={`rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50 ${btnAksi}`}
           >
             Simpan ke Master
@@ -1853,84 +2008,172 @@ function AssetForm({
         </div>
       )}
 
-      {/* Kolom tunggal HP memakai minmax(0,1fr): lebar intrinsik input
-          (khususnya date picker iOS) tidak boleh mendorong grid meluber
-          ke kanan. */}
-      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Bagian ATAS: sekali isi, bersama untuk semua item (Zan, 11 Des
+          2026). Kolom tunggal HP memakai minmax(0,1fr) supaya lebar
+          intrinsik input (khususnya date picker iOS) tidak mendorong
+          grid meluber ke kanan. */}
+      <h3 className="mt-5 text-sm font-extrabold uppercase tracking-wide text-[var(--text)]">
+        Data Bersama
+      </h3>
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Group">
           {/* Grup tetap "General Affair" (Zan, 9 Des 2026) — tampil saja,
               tidak bisa diubah; server juga memaksanya. */}
           <input aria-label="Group" value={GRUP_DEFAULT} readOnly className={`${inputCls} opacity-70`} />
         </Field>
-        <Field label="Jenis *">{masterSelect("jenis", form.jenis, set("jenis"), "— Pilih jenis —")}</Field>
-        <Field label="Nama Aset *">
-          {masterSelect("nama_aset", form.nama, pilihNama, "— Pilih nama aset —", namaOptions)}
-        </Field>
-        <Field label="Spesifikasi">
-          <input {...FIELDS.createAsset.spesifikasi} aria-label="Spesifikasi" value={form.spesifikasi} onChange={(e) => set("spesifikasi")(e.target.value)} placeholder="Merk / type / no. seri, boleh kosong" className={inputCls} />
-        </Field>
-        <Field label="Divisi *">{masterSelect("divisi", form.divisi, set("divisi"), "— Pilih divisi —")}</Field>
-        <Field label="Lokasi">{masterSelect("lokasi", form.lokasi, set("lokasi"), "— Kosongkan bila tidak ada —")}</Field>
-        <Field label="Ruangan">{masterSelect("ruangan", form.ruangan, set("ruangan"), "— Kosongkan bila tidak ada —")}</Field>
-        <Field label="Pengguna">{masterSelect("pengguna", form.pengguna, set("pengguna"), "— Kosongkan bila tidak ada —")}</Field>
-        <Field label="Harga Beli (Rp)">
-          <input {...FIELDS.createAsset.hargaBeli} aria-label="Harga Beli" type="number" inputMode="numeric" value={form.hargaBeli} onChange={(e) => set("hargaBeli")(e.target.value)} placeholder="0" className={inputCls} />
-        </Field>
-        <Field label="Harga Pasar (Rp, boleh kosong)">
-          <input {...FIELDS.createAsset.hargaPasar} aria-label="Harga Pasar" type="number" inputMode="numeric" value={form.hargaPasar} onChange={(e) => set("hargaPasar")(e.target.value)} placeholder="Kosongkan bila belum tahu" className={inputCls} />
-        </Field>
+        <Field label="Divisi *">{masterSelect("divisi", header.divisi, setHeaderField("divisi"), "— Pilih divisi —")}</Field>
+        <Field label="Lokasi">{masterSelect("lokasi", header.lokasi, setHeaderField("lokasi"), "— Kosongkan bila tidak ada —")}</Field>
+        <Field label="Ruangan">{masterSelect("ruangan", header.ruangan, setHeaderField("ruangan"), "— Kosongkan bila tidak ada —")}</Field>
         <Field label="Tanggal Masuk *">
-          <input aria-label="Tanggal Masuk" type="date" value={form.tanggalMasuk} onChange={(e) => set("tanggalMasuk")(e.target.value)} className={inputCls} />
+          <input aria-label="Tanggal Masuk" type="date" value={header.tanggalMasuk} onChange={(e) => setHeaderField("tanggalMasuk")(e.target.value)} className={inputCls} />
         </Field>
         <Field label="Tahun Perolehan">
-          <input {...FIELDS.createAsset.tahunPerolehan} aria-label="Tahun perolehan" type="number" inputMode="numeric" value={form.tahunPerolehan} onChange={(e) => set("tahunPerolehan")(e.target.value)} placeholder="Kosongkan = ikut tanggal masuk" className={inputCls} />
-        </Field>
-        <Field label="Keterangan (Kondisi)">
-          <select aria-label="Keterangan kondisi" value={form.keterangan} onChange={(e) => set("keterangan")(e.target.value)} className={inputCls}>
-            {KONDISI.map((k) => <option key={k} value={k}>{k}</option>)}
-          </select>
-        </Field>
-        <Field label="Status">
-          <select aria-label="Status" value={form.status} onChange={(e) => set("status")(e.target.value)} className={inputCls}>
-            {STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </Field>
-        {!editing && (
-          <Field label="Qty (Jumlah Unit)">
-            <input {...FIELDS.createAsset.jumlah} aria-label="Qty jumlah unit" type="number" inputMode="numeric" value={form.jumlah} onChange={(e) => set("jumlah")(e.target.value)} className={inputCls} />
-            <span className="mt-1 block text-xs text-[var(--dim)]">
-              Qty lebih dari 1 dibuat jadi unit terpisah, masing-masing nomor asetnya beda.
-            </span>
-          </Field>
-        )}
-        <Field label="Catatan">
-          <input {...FIELDS.createAsset.catatan} aria-label="Catatan" value={form.catatan} onChange={(e) => set("catatan")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
-        </Field>
-        <Field label="Foto Barang">
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5 text-sm font-semibold text-[var(--dim)]">
-            <Camera size={18} className="text-[var(--accent)]" />
-            {fotoPreview ? "Ganti foto" : "Pilih foto (boleh kosong)"}
-            <input
-              aria-label="Foto barang"
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => pilihFoto(e.target.files?.[0])}
-            />
-          </label>
+          <input {...FIELDS.createAsset.tahunPerolehan} aria-label="Tahun perolehan" type="number" inputMode="numeric" value={header.tahunPerolehan} onChange={(e) => setHeaderField("tahunPerolehan")(e.target.value)} placeholder="Kosongkan = ikut tanggal masuk" className={inputCls} />
         </Field>
       </div>
 
-      {fotoPreview && (
-        <img src={fotoPreview} alt="Pratinjau foto aset" className="mt-4 h-40 w-40 rounded-xl border border-[var(--border)] object-cover" />
+      {/* Bagian BAWAH: daftar item, bisa ditambah/dihapus (buat baru).
+          Nama sama di beberapa baris DIBOLEHKAN (spesifikasi/pengguna/
+          qty bisa beda). */}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-extrabold uppercase tracking-wide text-[var(--text)]">
+          {editing ? "Item Aset" : `Daftar Item (${items.length})`}
+        </h3>
+        {!editing && (
+          <button
+            type="button"
+            onClick={() => setItems((list) => [...list, itemAsetBaru(kunciBerikut.current++)])}
+            className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-2 text-sm font-bold text-[var(--accent)] ${btnOutline}`}
+          >
+            <Plus size={16} /> Tambah Item
+          </button>
+        )}
+      </div>
+
+      <div className="mt-3 space-y-4">
+        {items.map((item, idx) => {
+          const namaOptions = byCat("nama_aset").filter(
+            (m) => !item.jenis || !m.extra || m.extra === item.jenis,
+          );
+          const terkunci = item.tersimpanKodes != null;
+          return (
+            <fieldset
+              key={item.kunci}
+              disabled={terkunci || menyimpan}
+              className="rounded-2xl border border-[var(--border)] bg-[var(--surface2)] p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-extrabold text-[var(--text)]">
+                  Item {idx + 1}
+                  {item.nama ? <span className="font-semibold text-[var(--dim)]"> — {item.nama}</span> : null}
+                </p>
+                {terkunci ? (
+                  <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-bold text-green-800 dark:bg-green-950 dark:text-green-300">
+                    Sudah tersimpan: {item.tersimpanKodes?.join(", ")}
+                  </span>
+                ) : (
+                  !editing && items.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label={`Hapus item ${idx + 1}`}
+                      title={`Hapus item ${idx + 1}`}
+                      onClick={() => setItems((list) => list.filter((it) => it.kunci !== item.kunci))}
+                      className={`flex items-center gap-1.5 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-bold text-red-600 dark:border-red-900 dark:text-red-400 ${btnOutline}`}
+                    >
+                      <Trash2 size={14} /> Hapus Item
+                    </button>
+                  )
+                )}
+              </div>
+
+              <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <Field label="Jenis *">
+                  {masterSelect("jenis", item.jenis, setItemField(item.kunci, "jenis"), "— Pilih jenis —", undefined, item.kunci, `Jenis item ${idx + 1}`)}
+                </Field>
+                <Field label="Nama Aset *">
+                  {masterSelect("nama_aset", item.nama, (v) => pilihNamaItem(item.kunci, v), "— Pilih nama aset —", namaOptions, item.kunci, `Nama Aset item ${idx + 1}`)}
+                </Field>
+                <Field label="Spesifikasi">
+                  <input {...FIELDS.createAsset.spesifikasi} aria-label={`Spesifikasi item ${idx + 1}`} value={item.spesifikasi} onChange={(e) => setItemField(item.kunci, "spesifikasi")(e.target.value)} placeholder="Merk / type / no. seri, boleh kosong" className={inputCls} />
+                </Field>
+                <Field label="Pengguna">
+                  {masterSelect("pengguna", item.pengguna, setItemField(item.kunci, "pengguna"), "— Kosongkan bila tidak ada —", undefined, item.kunci, `Pengguna item ${idx + 1}`)}
+                </Field>
+                <Field label="Harga Beli (Rp)">
+                  <input {...FIELDS.createAsset.hargaBeli} aria-label={`Harga Beli item ${idx + 1}`} type="number" inputMode="numeric" value={item.hargaBeli} onChange={(e) => setItemField(item.kunci, "hargaBeli")(e.target.value)} placeholder="0" className={inputCls} />
+                </Field>
+                <Field label="Harga Pasar (Rp, boleh kosong)">
+                  <input {...FIELDS.createAsset.hargaPasar} aria-label={`Harga Pasar item ${idx + 1}`} type="number" inputMode="numeric" value={item.hargaPasar} onChange={(e) => setItemField(item.kunci, "hargaPasar")(e.target.value)} placeholder="Kosongkan bila belum tahu" className={inputCls} />
+                </Field>
+                <Field label="Keterangan (Kondisi)">
+                  <select aria-label={`Keterangan kondisi item ${idx + 1}`} value={item.keterangan} onChange={(e) => setItemField(item.kunci, "keterangan")(e.target.value)} className={inputCls}>
+                    {KONDISI.map((k) => <option key={k} value={k}>{k}</option>)}
+                  </select>
+                </Field>
+                <Field label="Status">
+                  <select aria-label={`Status item ${idx + 1}`} value={item.status} onChange={(e) => setItemField(item.kunci, "status")(e.target.value)} className={inputCls}>
+                    {STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </Field>
+                {!editing && (
+                  <Field label="Qty (Jumlah Unit)">
+                    <input {...FIELDS.createAsset.jumlah} aria-label={`Qty jumlah unit item ${idx + 1}`} type="number" inputMode="numeric" value={item.jumlah} onChange={(e) => setItemField(item.kunci, "jumlah")(e.target.value)} className={inputCls} />
+                    <span className="mt-1 block text-xs text-[var(--dim)]">
+                      Qty lebih dari 1 dibuat jadi unit terpisah, masing-masing nomor asetnya beda.
+                    </span>
+                  </Field>
+                )}
+                <Field label="Catatan">
+                  <input {...FIELDS.createAsset.catatan} aria-label={`Catatan item ${idx + 1}`} value={item.catatan} onChange={(e) => setItemField(item.kunci, "catatan")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
+                </Field>
+                <Field label="Foto Barang">
+                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm font-semibold text-[var(--dim)]">
+                    <Camera size={18} className="text-[var(--accent)]" />
+                    {item.fotoPreview ? "Ganti foto" : "Pilih foto (boleh kosong)"}
+                    <input
+                      aria-label={`Foto barang item ${idx + 1}`}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => void pilihFotoItem(item.kunci, e.target.files?.[0])}
+                    />
+                  </label>
+                </Field>
+              </div>
+
+              {item.fotoPreview && (
+                <img src={item.fotoPreview} alt={`Pratinjau foto aset item ${idx + 1}`} className="mt-4 h-32 w-32 rounded-xl border border-[var(--border)] object-cover" />
+              )}
+              {item.hargaBeli !== "" && Number(item.hargaBeli) > 0 && (
+                <p className="mt-3 text-sm text-[var(--dim)]">
+                  Harga beli: <strong className="text-[var(--text)]">{rupiah(Number(item.hargaBeli))}</strong>
+                  {item.hargaPasar !== "" && <> · Harga pasar: <strong className="text-[var(--text)]">{rupiah(Number(item.hargaPasar))}</strong></>}
+                </p>
+              )}
+              {item.errorSimpan && !terkunci && (
+                <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
+                  Item {idx + 1} gagal disimpan: {item.errorSimpan}
+                </p>
+              )}
+            </fieldset>
+          );
+        })}
+      </div>
+
+      {!editing && items.length > 1 && (
+        <p className="mt-4 text-sm text-[var(--dim)]">
+          Total: <strong className="text-[var(--text)]">{items.length} item · {totalUnit} unit</strong>
+          {totalHargaBeli > 0 && <> · nilai harga beli <strong className="text-[var(--text)]">{rupiah(totalHargaBeli)}</strong></>}
+        </p>
       )}
-      {editing?.fotoUrl && fotoPreview && !foto && !hapusFoto && !confirmHapusFoto && (
-        <button type="button" onClick={() => setConfirmHapusFoto(true)} className={`mt-2 flex items-center gap-2 rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-600 dark:border-red-800 ${btnOutline}`}>
+
+      {editing?.fotoUrl && items[0]?.fotoPreview && !items[0]?.foto && !hapusFoto && !confirmHapusFoto && (
+        <button type="button" onClick={() => setConfirmHapusFoto(true)} className={`mt-4 flex items-center gap-2 rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-600 dark:border-red-800 ${btnOutline}`}>
           <Trash2 size={15} /> Hapus foto
         </button>
       )}
       {confirmHapusFoto && (
-        <div className="mt-2 rounded-xl bg-red-50 p-3 dark:bg-red-950">
+        <div className="mt-4 rounded-xl bg-red-50 p-3 dark:bg-red-950">
           <p className="text-sm font-semibold text-red-800 dark:text-red-200">
             Hapus foto aset ini? Foto akan dihapus saat perubahan disimpan.
           </p>
@@ -1938,7 +2181,7 @@ function AssetForm({
             <button
               type="button"
               onClick={() => {
-                setFotoPreview(null);
+                ubahItem(items[0].kunci, { fotoPreview: null });
                 setHapusFoto(true);
                 setConfirmHapusFoto(false);
               }}
@@ -1955,28 +2198,32 @@ function AssetForm({
       {hapusFoto && (
         <p className="mt-2 text-sm font-medium text-red-600 dark:text-red-400">Foto akan dihapus saat perubahan disimpan.</p>
       )}
-      {form.hargaBeli !== "" && Number(form.hargaBeli) > 0 && (
-        <p className="mt-3 text-sm text-[var(--dim)]">
-          Harga beli: <strong className="text-[var(--text)]">{rupiah(Number(form.hargaBeli))}</strong>
-          {form.hargaPasar !== "" && <> · Harga pasar: <strong className="text-[var(--text)]">{rupiah(Number(form.hargaPasar))}</strong></>}
-        </p>
-      )}
       {error && (
         <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
           {error}
         </p>
       )}
-      <div className="mt-6 flex flex-wrap gap-2">
-        <button type="submit" disabled={save.isPending} className={`rounded-lg bg-[var(--accent)] px-6 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
-          {save.isPending ? "Menyimpan…" : editing ? "Simpan Perubahan" : "Simpan Aset"}
+      {/* Tombol tetap terlihat saat daftar item panjang di-scroll. */}
+      <div className="sticky bottom-0 mt-6 flex flex-wrap gap-2 bg-[var(--surface)] py-3">
+        <button type="submit" disabled={menyimpan} className={`rounded-lg bg-[var(--accent)] px-6 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
+          {menyimpan
+            ? "Menyimpan…"
+            : editing
+              ? "Simpan Perubahan"
+              : adaTersimpan
+                ? "Simpan Lagi Item yang Gagal"
+                : items.length > 1
+                  ? `Simpan ${items.length} Item`
+                  : "Simpan Aset"}
         </button>
-        <button type="button" onClick={onCancel} className={`rounded-lg border border-[var(--border)] px-6 py-3 font-semibold text-[var(--text)] ${btnOutline}`}>
+        <button type="button" onClick={onCancel} disabled={menyimpan} className={`rounded-lg border border-[var(--border)] px-6 py-3 font-semibold text-[var(--text)] disabled:opacity-60 ${btnOutline}`}>
           Batal
         </button>
       </div>
     </form>
   );
 }
+
 
 /* ---------------- Detail Aset ---------------- */
 
@@ -6457,11 +6704,14 @@ const ITEM_PERMINTAAN_KOSONG: PermintaanItemForm = { barangId: null, namaBarang:
    cari + filter jenis, ketuk baris untuk menambahkannya sebagai item.
    Nama yang tidak ada di katalog bisa ditambah manual lewat tombol ＋
    di samping kotak cari (Zan, 11 Des 2026). */
-function FormPermintaanPicker({ form, barang, tambahDariPicker, tambahManual }: {
+function FormPermintaanPicker({ form, barang, tambahDariPicker, tambahManual, tampilHarga }: {
   form: PermintaanFormState;
   barang: StokBarang[];
   tambahDariPicker: (b: StokBarang) => void;
   tambahManual: (nama: string) => void;
+  /* Wakil divisi tidak boleh melihat harga (Zan, 11 Des 2026) — harga
+     katalog juga sudah dikosongkan server di payload wakil. */
+  tampilHarga: boolean;
 }) {
   const [cariPicker, setCariPicker] = useState("");
   const [filterJenisPicker, setFilterJenisPicker] = useState("");
@@ -6509,7 +6759,7 @@ function FormPermintaanPicker({ form, barang, tambahDariPicker, tambahManual }: 
                   <button type="button" disabled={sudah} onClick={() => tambahDariPicker(b)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left disabled:opacity-50">
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-bold text-[var(--text)]">{b.namaBarang}</span>
-                      <span className="block text-xs text-[var(--dim)]">{b.kodeBarang} · {b.satuan ?? "—"} · {b.hargaSatuan == null ? "Harga belum diisi" : rupiah(b.hargaSatuan)}</span>
+                      <span className="block text-xs text-[var(--dim)]">{b.kodeBarang} · {b.satuan ?? "—"}{tampilHarga ? ` · ${b.hargaSatuan == null ? "Harga belum diisi" : rupiah(b.hargaSatuan)}` : ""}</span>
                     </span>
                     <span className="shrink-0 text-xs font-bold text-[var(--accent)]">{sudah ? "Sudah dipilih ✓" : "＋ Tambah"}</span>
                   </button>
@@ -6693,7 +6943,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
         .filter((it) => it.namaBarang.trim() !== "")
         .map((it) => {
           const jumlah = it.jumlah === "" ? null : Number(it.jumlah);
-          const harga = it.hargaSatuan === "" ? null : Number(it.hargaSatuan);
+          const harga = isWakil || it.hargaSatuan === "" ? null : Number(it.hargaSatuan);
           return {
             barangId: it.barangId ?? null,
             namaBarang: it.namaBarang.trim(),
@@ -6724,7 +6974,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       const sebelumnya = queryClient.getQueryData<Data>(["data"]);
       const hitungBaris = (it: PermintaanItemForm) => {
         const jumlah = it.jumlah === "" ? null : Number(it.jumlah);
-        const harga = it.hargaSatuan === "" ? null : Number(it.hargaSatuan);
+        const harga = isWakil || it.hargaSatuan === "" ? null : Number(it.hargaSatuan);
         return {
           tanggal: form.tanggal, divisi: form.divisi, pemohon: form.pemohon.trim() || null,
           barangId: it.barangId ?? null, namaBarang: it.namaBarang.trim(),
@@ -6892,9 +7142,11 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
         deskripsi={isWakil ? "Permintaan barang divisi Anda. Permintaan yang Anda buat langsung tercatat dan diteruskan ke HRGA — divisi terkunci ke divisi akun Anda." : "Permintaan barang dari tiap divisi. Permintaan yang DISETUJUI langsung mengurangi stok (baris KELUAR dibuat otomatis di Keluar Masuk Barang)."}
         aksi={
           <>
-            <button onClick={() => void ekspor()} disabled={dasar.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
-              <FileSpreadsheet size={16} /> Ekspor Excel
-            </button>
+            {!isWakil && (
+              <button onClick={() => void ekspor()} disabled={dasar.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+                <FileSpreadsheet size={16} /> Ekspor Excel
+              </button>
+            )}
             <button onClick={() => { setEditingId(null); setError(""); setForm({ tanggal: new Date().toISOString().slice(0, 10), divisi: isWakil ? (pengguna?.divisi ?? "") : "", pemohon: pengguna?.nama ?? "", status: "DIAJUKAN", items: [{ ...ITEM_PERMINTAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
               <Plus size={16} /> Catat Permintaan
             </button>
@@ -6902,9 +7154,9 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`grid grid-cols-2 gap-3 ${isWakil ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}>
         <KartuRingkasan icon={<ClipboardList size={20} />} label="Total Permintaan" value={String(dasar.length)} />
-        <KartuRingkasan icon={<Wallet size={20} />} label="Total Disetujui" value={rupiah(totalDisetujui)} />
+        {!isWakil && <KartuRingkasan icon={<Wallet size={20} />} label="Total Disetujui" value={rupiah(totalDisetujui)} />}
         <KartuRingkasan icon={<CheckCircle2 size={20} />} label="Menunggu (Diajukan)" value={String(jmlDiajukan)} />
         <KartuRingkasan icon={<X size={20} />} label="Ditolak" value={String(jmlDitolak)} />
       </div>
@@ -7158,7 +7410,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                 saat buat baru: ketuk baris untuk menambahkannya sebagai
                 item permintaan. Pola yang sama dengan form pengadaan. */}
             {editingId == null && (
-              <FormPermintaanPicker form={form} barang={barang} tambahDariPicker={tambahDariPicker} tambahManual={tambahManualDariPicker} />
+              <FormPermintaanPicker form={form} barang={barang} tambahDariPicker={tambahDariPicker} tambahManual={tambahManualDariPicker} tampilHarga={!isWakil} />
             )}
 
             <h4 className="mt-5 font-extrabold text-[var(--text)]">Daftar Item</h4>
@@ -7193,9 +7445,11 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                       <Field label="Satuan">
                         <input value={it.satuan} onChange={(e) => setItem(i, "satuan", e.target.value)} list="satuan-stok" className={inputCls} />
                       </Field>
-                      <Field label="Harga Satuan (Rp)">
-                        <input type="number" inputMode="numeric" min={0} value={it.hargaSatuan} onChange={(e) => setItem(i, "hargaSatuan", e.target.value)} placeholder="Kosong = tanpa harga" className={inputCls} />
-                      </Field>
+                      {!isWakil && (
+                        <Field label="Harga Satuan (Rp)">
+                          <input type="number" inputMode="numeric" min={0} value={it.hargaSatuan} onChange={(e) => setItem(i, "hargaSatuan", e.target.value)} placeholder="Kosong = tanpa harga" className={inputCls} />
+                        </Field>
+                      )}
                     </div>
                     {it.barangId == null && (
                       <label className="mt-2 flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
@@ -7215,14 +7469,16 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                         </Field>
                       </div>
                     )}
-                    <p className="mt-2 text-right text-sm font-bold text-[var(--text)]">Total: {it.hargaSatuan === "" ? "—" : rupiah(totalBaris)}</p>
+                    {!isWakil && <p className="mt-2 text-right text-sm font-bold text-[var(--text)]">Total: {it.hargaSatuan === "" ? "—" : rupiah(totalBaris)}</p>}
                   </div>
                 );
               })}
             </div>
-            <p className="mt-3 text-right text-sm text-[var(--dim)]">
-              Total <strong className="text-[var(--text)]">{rupiah(totalForm)}</strong>
-            </p>
+            {!isWakil && (
+              <p className="mt-3 text-right text-sm text-[var(--dim)]">
+                Total <strong className="text-[var(--text)]">{rupiah(totalForm)}</strong>
+              </p>
+            )}
             <p className="mt-2 text-xs text-[var(--dim)]">Permintaan baru selalu berstatus Diajukan. Setelah disetujui HRGA, baris KELUAR dibuat otomatis di Keluar Masuk Barang dan sisa stok berkurang.</p>
             {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
             <div className="mt-4 flex gap-2">
@@ -7258,7 +7514,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                         <span className="mt-1 block text-xs font-semibold text-[var(--text)]">Diajukan {g.diajukan} · Disetujui {g.disetujui} · Ditolak {g.ditolak} · Dalam Pengadaan {g.dalamPengadaan}</span>
                       </span>
                       <span className="shrink-0 text-right">
-                        <span className="block font-bold text-[var(--text)]">{rupiah(g.totalNilai)}</span>
+                        {!isWakil && <span className="block font-bold text-[var(--text)]">{rupiah(g.totalNilai)}</span>}
                         <ChevronDown size={18} aria-hidden className={`ml-auto mt-1 text-[var(--dim)] transition-transform ${terbuka ? "rotate-180" : ""}`} />
                       </span>
                     </button>
@@ -7283,8 +7539,8 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                               </div>
                             </div>
                             <div className="mt-2 flex items-baseline justify-between gap-2 text-sm">
-                              <span className="text-[var(--dim)]">{p.jumlah == null ? "Jumlah belum diisi" : `${p.jumlah} ${p.satuan ?? ""}`}{p.hargaSatuan != null ? ` × ${rupiah(p.hargaSatuan)}` : ""}</span>
-                              <span className="font-bold text-[var(--text)]">{p.total == null ? "—" : rupiah(p.total)}</span>
+                              <span className="text-[var(--dim)]">{p.jumlah == null ? "Jumlah belum diisi" : `${p.jumlah} ${p.satuan ?? ""}`}{!isWakil && p.hargaSatuan != null ? ` × ${rupiah(p.hargaSatuan)}` : ""}</span>
+                              {!isWakil && <span className="font-bold text-[var(--text)]">{p.total == null ? "—" : rupiah(p.total)}</span>}
                             </div>
                             <div className="mt-3 flex flex-wrap justify-end gap-2">
                               {!isWakil && p.status === "DIAJUKAN" && (
@@ -7320,7 +7576,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                     <th className="py-2 pr-2 text-right">Disetujui</th>
                     <th className="py-2 pr-2 text-right">Ditolak</th>
                     <th className="py-2 pr-2 text-right">Dalam Pengadaan</th>
-                    <th className="py-2 pr-2 text-right">Total Nilai</th>
+                    {!isWakil && <th className="py-2 pr-2 text-right">Total Nilai</th>}
                     <th className="w-10 py-2" aria-label="Buka grup"><span className="sr-only">Buka grup</span></th>
                   </tr>
                 </thead>
@@ -7343,14 +7599,14 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.disetujui}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.ditolak}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.dalamPengadaan}</td>
-                          <td className="whitespace-nowrap py-2.5 pr-2 text-right font-bold text-[var(--text)]">{rupiah(g.totalNilai)}</td>
+                          {!isWakil && <td className="whitespace-nowrap py-2.5 pr-2 text-right font-bold text-[var(--text)]">{rupiah(g.totalNilai)}</td>}
                           <td className="py-2.5 text-right">
                             <ChevronDown size={18} aria-hidden className={`inline-block text-[var(--dim)] transition-transform ${terbuka ? "rotate-180" : ""}`} />
                           </td>
                         </tr>
                         {terbuka && (
                           <tr className="bg-[var(--surface2)]">
-                            <td colSpan={10} className="px-3 py-3">
+                            <td colSpan={isWakil ? 9 : 10} className="px-3 py-3">
                               {!isWakil && g.diajukan > 0 && (
                                 <div className="mb-2 flex flex-wrap gap-2">
                                   <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({g.diajukan})</button>
@@ -7365,8 +7621,8 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                                     <th className="py-1 pr-2">Pemohon</th>
                                     <th className="py-1 pr-2 text-right">Jumlah</th>
                                     <th className="py-1 pr-2">Satuan</th>
-                                    <th className="py-1 pr-2 text-right">Harga Satuan</th>
-                                    <th className="py-1 pr-2 text-right">Total</th>
+                                    {!isWakil && <th className="py-1 pr-2 text-right">Harga Satuan</th>}
+                                    {!isWakil && <th className="py-1 pr-2 text-right">Total</th>}
                                     <th className="py-1 pr-2">Status</th>
                                     <th className="py-1 text-right">Aksi</th>
                                   </tr>
@@ -7379,8 +7635,8 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                                       <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{p.diajukanOleh ?? p.pemohon ?? "—"}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{p.jumlah == null ? "—" : p.jumlah}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{p.satuan ?? "—"}</td>
-                                      <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{p.hargaSatuan == null ? "—" : rupiah(p.hargaSatuan)}</td>
-                                      <td className="whitespace-nowrap py-2 pr-2 text-right font-semibold text-[var(--text)]">{p.total == null ? "—" : rupiah(p.total)}</td>
+                                      {!isWakil && <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{p.hargaSatuan == null ? "—" : rupiah(p.hargaSatuan)}</td>}
+                                      {!isWakil && <td className="whitespace-nowrap py-2 pr-2 text-right font-semibold text-[var(--text)]">{p.total == null ? "—" : rupiah(p.total)}</td>}
                                       <td className="whitespace-nowrap py-2 pr-2"><PillStatus status={p.status} />{p.pengadaanId != null && <span className="mt-0.5 block text-[11px] font-semibold text-[var(--dim)]">Pengadaan #{p.pengadaanId}</span>}</td>
                                       <td className="whitespace-nowrap py-2">
                                         <div className="flex items-center justify-end gap-1.5">
@@ -7825,10 +8081,11 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
   );
 }
 
-/* Foto form dari kamera HP bisa 3–8 MB: kecilkan dulu ke sisi terpanjang
-   1600 px (JPEG 0.85) sebelum diunggah — cukup terbaca untuk form, jauh
-   lebih murah/cepat saat dikirim ke vision model untuk validasi. */
-async function kompresFotoForm(file: File): Promise<{ dataBase64: string; mimeType: string }> {
+/* Foto dari kamera HP bisa 3–8 MB: kecilkan dulu ke sisi terpanjang
+   1600 px (JPEG 0.85) sebelum diunggah — cukup terbaca untuk form TTD
+   maupun foto aset, dan satu request tetap jauh di bawah batas body
+   Vercel 4.5 MB. */
+async function kompresFoto(file: File): Promise<{ dataBase64: string; mimeType: string }> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -8164,7 +8421,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
     setErrorFoto("");
     setUnggahFoto(true);
     try {
-      const foto = await kompresFotoForm(file);
+      const foto = await kompresFoto(file);
       uploadFotoTtd.mutate({ id: detail.id, foto });
     } catch (e) {
       setUnggahFoto(false);

@@ -29,6 +29,10 @@
    seninMinggu, akhirMinggu, mingguISO, rentangMinggu, labelMinggu,
    permintaanDalamMinggu) & gabungPratinjauPermintaan dari
    client/src/App.tsx.
+   - Wakil tanpa harga (Zan, 11 Des 2026 14:00 WIB): payload getData
+     wakil tanpa harga stok/permintaan; harga katalog buatan wakil
+     diisi server dari master, manual 0, simpan-ke-master wakil 0;
+     gabung pengadaan tetap benar totalnya (seksi 15).
    Jalankan: node scripts/qa-permintaan-digital.mjs
    Keluar non-zero bila ada cek yang gagal. */
 import { createHash, pbkdf2Sync } from "node:crypto";
@@ -946,6 +950,147 @@ console.log("== 14. Cek statis: form multi-item, tabel grup, ringkasan semua min
   cek("migrasi 0004: query verifikasi di akhir file", migrasi4.includes("-- ---------- Verifikasi"));
   cek("migrasi 0004: baris lama dibiarkan NULL (tidak ada UPDATE data)", !/^\s*update\s+public\.permintaan_barang/m.test(migrasi4));
 }
+
+/* ================= 15. Wakil tidak boleh melihat harga =================
+   Zan, 11 Des 2026 14:00 WIB: harga hilang di semua tampilan wakil DAN
+   di payload getData wakil (strip di server). Harga item katalog buatan
+   wakil diisi server dari master; manual tersimpan 0; simpan-ke-master
+   wakil harga master 0. Admin tetap melihat harga; gabung pengadaan
+   tetap memakai harga tersimpan. */
+console.log("== 15. Wakil tanpa harga: payload getData + harga diisi server ==");
+{
+  for (const [platform, panggil, handler] of [
+    ["Netlify", panggilNetlify, modNetlify.handler],
+    ["Vercel", panggilVercel, modVercel.default],
+  ]) {
+    reset();
+    const rw = await panggil(handler, "getData", { token: "x" }, "token-wakil");
+    const hasilW = rw.body.result || {};
+    cek(`${platform} wakil getData 200`, rw.status === 200, JSON.stringify(rw.body).slice(0, 200));
+    cek(`${platform} payload wakil: harga katalog stok semua null`,
+      (hasilW.stokBarang || []).length > 0 && hasilW.stokBarang.every((b) => b.hargaSatuan === null),
+      JSON.stringify((hasilW.stokBarang || []).map((b) => b.hargaSatuan)));
+    cek(`${platform} payload wakil: harga + total permintaan semua null`,
+      (hasilW.permintaan || []).length > 0 && hasilW.permintaan.every((p) => p.hargaSatuan === null && p.total === null),
+      JSON.stringify((hasilW.permintaan || []).map((p) => [p.hargaSatuan, p.total])));
+    cek(`${platform} payload wakil: tidak ada nilai harga katalog (184000/50000) di JSON`,
+      !JSON.stringify(hasilW).includes("184000") && !JSON.stringify(hasilW.stokBarang).includes("50000"));
+    cek(`${platform} payload wakil: field stok tak perlu picker dipangkas (stokAwal/minimum 0, keterangan null)`,
+      hasilW.stokBarang.every((b) => b.stokAwal === 0 && b.stokMinimum === 0 && b.keterangan === null));
+    cek(`${platform} payload wakil: masters/aset/kendaraan/servis/gudang/transaksi/pengadaan kosong`,
+      ["masters", "assets", "kendaraan", "servis", "gudang", "stokTransaksi", "pengadaan"].every((k) => (hasilW[k] || []).length === 0));
+    cek(`${platform} payload wakil: stats harga nol`,
+      hasilW.stats?.totalHargaBeli === 0 && hasilW.stats?.totalHargaPasar === 0 && hasilW.stats?.totalHargaJual === 0);
+    const ra = await panggil(handler, "getData", { token: "x" }, "token-admin");
+    const hasilA = ra.body.result || {};
+    cek(`${platform} payload admin: harga katalog tetap ada`,
+      hasilA.stokBarang?.find((b) => b.id === 68)?.hargaSatuan === 184000);
+    cek(`${platform} payload admin: harga + total permintaan tetap ada`,
+      hasilA.permintaan?.find((p) => p.id === 10)?.hargaSatuan === 50000 && hasilA.permintaan?.find((p) => p.id === 10)?.total === 250000);
+  }
+
+  /* Buat permintaan sebagai wakil: harga client (bohong) diabaikan. */
+  reset();
+  const buat = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", {
+    token: "x", tanggal: "2026-12-11", divisi: "FFI", pemohon: "Orang Lain",
+    items: [
+      { barangId: 70, namaBarang: "Kertas A4", jumlah: 2, satuan: "Rim", hargaSatuan: 999999, total: 999999 },
+      { namaBarang: "Barang Manual Wakil", jumlah: 3, satuan: "Pcs", hargaSatuan: 777000, total: 777000 },
+      { namaBarang: "Spidol Wakil", jumlah: 1, satuan: "Pcs", hargaSatuan: 555000, total: 555000, simpanKeMaster: true, jenisBarang: "ATK" },
+      { namaBarang: "Kertas A4", jumlah: 1, satuan: "Rim", hargaSatuan: 111, total: 111, simpanKeMaster: true, jenisBarang: "ATK" },
+    ],
+  }, "token-wakil");
+  cek("wakil multi dengan harga client bohong -> 200", buat.status === 200, JSON.stringify(buat.body));
+  const rowsBuat = DB.permintaan_barang.filter((p) => (buat.body.result?.ids || []).includes(p.id));
+  const katalog = rowsBuat.find((p) => p.barang_id === 70 && p.jumlah === 2);
+  cek("wakil item katalog: harga diisi server dari master (50000, total 100000)",
+    katalog?.harga_satuan === 50000 && katalog?.total === 100000, JSON.stringify(katalog));
+  const manual = rowsBuat.find((p) => p.nama_barang === "Barang Manual Wakil");
+  cek("wakil item manual: tersimpan harga 0 total 0",
+    manual?.harga_satuan === 0 && manual?.total === 0 && manual?.barang_id == null, JSON.stringify(manual));
+  const masterWakil = DB.stok_barang.find((b) => b.nama_barang === "Spidol Wakil");
+  cek("wakil simpan-ke-master: master baru harga 0",
+    !!masterWakil && masterWakil.harga_satuan === 0, JSON.stringify(masterWakil));
+  const barisMasterWakil = rowsBuat.find((p) => p.nama_barang === "Spidol Wakil");
+  cek("wakil simpan-ke-master: permintaan harga 0",
+    barisMasterWakil?.harga_satuan === 0 && barisMasterWakil?.total === 0, JSON.stringify(barisMasterWakil));
+  const namaSama = rowsBuat.find((p) => p.nama_barang === "Kertas A4" && p.jumlah === 1);
+  cek("wakil simpan-ke-master nama sudah ada: tertaut master lama + harga master tersimpan",
+    namaSama?.barang_id === 70 && namaSama?.harga_satuan === 50000 && namaSama?.total === 50000, JSON.stringify(namaSama));
+
+  /* createPermintaan tunggal wakil: aturan harga yang sama. */
+  reset();
+  const tunggalManual = await panggilNetlify(modNetlify.handler, "createPermintaan", {
+    token: "x", tanggal: "2026-12-11", divisi: "FFI", pemohon: "Orang Lain",
+    namaBarang: "Manual Tunggal", jumlah: 4, satuan: "Pcs", hargaSatuan: 123000, total: 492000, status: "DISETUJUI",
+  }, "token-wakil");
+  const rowTunggal = DB.permintaan_barang.find((p) => p.id === tunggalManual.body.result?.id);
+  cek("wakil createPermintaan manual: harga 0 total 0, divisi/pemohon dipaksa",
+    tunggalManual.status === 200 && rowTunggal?.harga_satuan === 0 && rowTunggal?.total === 0 && rowTunggal?.divisi === "UFS",
+    JSON.stringify(rowTunggal));
+  const tunggalKatalog = await panggilNetlify(modNetlify.handler, "createPermintaan", {
+    token: "x", tanggal: "2026-12-11", divisi: "FFI", pemohon: "Orang Lain", barangId: 71,
+    namaBarang: "Pulpen", jumlah: 5, satuan: "Pcs", hargaSatuan: 999, total: 999, status: "DIAJUKAN",
+  }, "token-wakil");
+  const rowKatalog = DB.permintaan_barang.find((p) => p.id === tunggalKatalog.body.result?.id);
+  cek("wakil createPermintaan katalog: harga master 3000 total 15000",
+    tunggalKatalog.status === 200 && rowKatalog?.harga_satuan === 3000 && rowKatalog?.total === 15000,
+    JSON.stringify(rowKatalog));
+
+  /* Admin membuat permintaan: harga client tetap dipakai seperti biasa. */
+  reset();
+  const buatAdmin = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", {
+    token: "x", tanggal: "2026-12-11", divisi: "FFI", pemohon: "Rifa Alya Yunizar",
+    items: [{ namaBarang: "Manual Admin", jumlah: 2, satuan: "Pcs", hargaSatuan: 12000, total: 24000 }],
+  }, "token-admin");
+  const rowAdmin = DB.permintaan_barang.find((p) => (buatAdmin.body.result?.ids || []).includes(p.id));
+  cek("admin item manual: harga client tetap tersimpan (12000/24000)",
+    buatAdmin.status === 200 && rowAdmin?.harga_satuan === 12000 && rowAdmin?.total === 24000, JSON.stringify(rowAdmin));
+
+  /* Gabung pengadaan atas permintaan buatan wakil: total tetap benar
+     dari harga tersimpan (katalog 50000 + manual 0). */
+  reset();
+  const buat2 = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", {
+    token: "x", tanggal: "2026-12-11", divisi: "UFS", pemohon: "Wakil UFS",
+    items: [
+      { barangId: 70, namaBarang: "Kertas A4", jumlah: 2, satuan: "Rim", hargaSatuan: null, total: null },
+      { namaBarang: "Manual Gabung", jumlah: 3, satuan: "Pcs", hargaSatuan: null, total: null },
+    ],
+  }, "token-wakil");
+  const idsGabung = buat2.body.result?.ids || [];
+  const gabung = await panggilNetlify(modNetlify.handler, "gabungPermintaanKePengadaan", {
+    token: "x", permintaanIds: idsGabung, tanggalPengajuan: "2026-12-11",
+    periodeKebutuhan: "Minggu 50 (7 Des–13 Des 2026)", divisi: "Semua Divisi", pemohon: "Admin GA",
+  }, "token-admin");
+  cek("gabung permintaan wakil -> 200", gabung.status === 200, JSON.stringify(gabung.body));
+  const itemGabung = (tulis.find((t) => t.tabel === "pengadaan_item" && t.method === "POST")?.body) || [];
+  const kertasGabung = itemGabung.find((i) => i.nama_barang === "Kertas A4");
+  const manualGabung = itemGabung.find((i) => i.nama_barang === "Manual Gabung");
+  cek("gabung: Kertas A4 qty 2 harga master 50000",
+    kertasGabung?.qty === 2 && kertasGabung?.harga_satuan === 50000, JSON.stringify(kertasGabung));
+  cek("gabung: manual qty 3 harga 0 (HRGA melengkapi)",
+    manualGabung?.qty === 3 && (manualGabung?.harga_satuan ?? 0) === 0, JSON.stringify(manualGabung));
+  const totalGabung = itemGabung.reduce((s, i) => s + (i.qty || 0) * (i.harga_satuan || 0), 0);
+  cek("gabung: total nilai benar Rp100.000", totalGabung === 100000, String(totalGabung));
+
+  /* Cek statis UI: harga disembunyikan untuk wakil di PermintaanView. */
+  const appWakil = readFileSync(join(ROOT, "client", "src", "App.tsx"), "utf-8");
+  const permViewWakil = appWakil.slice(appWakil.indexOf("function PermintaanView"), appWakil.indexOf("/* ---------------- Summary Bulanan"));
+  cek("UI picker: tampilHarga={!isWakil}", appWakil.includes("tampilHarga={!isWakil}"));
+  cek("UI form: field Harga Satuan hanya untuk bukan wakil", permViewWakil.includes('{!isWakil && (\n                        <Field label="Harga Satuan (Rp)">'));
+  cek("UI kartu Total Disetujui hanya untuk bukan wakil", permViewWakil.includes('{!isWakil && <KartuRingkasan icon={<Wallet size={20} />} label="Total Disetujui"'));
+  cek("UI ekspor Excel hanya untuk bukan wakil", permViewWakil.includes("{!isWakil && (") && permViewWakil.includes("Ekspor Excel"));
+  cek("UI tabel grup: Total Nilai + Harga Satuan/Total expand hanya bukan wakil",
+    permViewWakil.includes('{!isWakil && <th className="py-2 pr-2 text-right">Total Nilai</th>}') &&
+    permViewWakil.includes('{!isWakil && <th className="py-1 pr-2 text-right">Harga Satuan</th>}'));
+  cek("UI kiriman wakil: harga tidak dikirim dari client", permViewWakil.includes("const harga = isWakil || it.hargaSatuan"));
+  const vercelWakil = readFileSync(join(ROOT, "deploy", "api", "index.js"), "utf-8");
+  const netlifyWakil = readFileSync(join(ROOT, "deploy", "netlify", "functions", "api.mjs"), "utf-8");
+  for (const pola of ["hargaPermintaanWakil", "mapStokBarang(r, isWakil)", "mapPermintaan(r, namaById, isWakil)"]) {
+    cek(`pola "${pola}" ada di KEDUA file API`, vercelWakil.includes(pola) && netlifyWakil.includes(pola));
+  }
+}
+
 
 console.log(`\nRINGKASAN: ${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

@@ -1247,17 +1247,21 @@ function stokGudangRow(args) {
   };
 }
 
-function mapStokBarang(r) {
+/* Wakil divisi TIDAK BOLEH melihat harga (Zan, 11 Des 2026 14:00 WIB):
+   untuk wakil, harga katalog dikosongkan di server (bukan cuma
+   disembunyikan di UI) dan field stok yang tidak dibutuhkan picker
+   ikut dipangkas. Data tersimpan tidak diubah. */
+function mapStokBarang(r, untukWakil = false) {
   return {
     id: r.id,
     kodeBarang: r.kode_barang,
     jenisBarang: r.jenis_barang ?? null,
     namaBarang: r.nama_barang,
     satuan: r.satuan,
-    hargaSatuan: r.harga_satuan == null ? null : Number(r.harga_satuan),
-    stokAwal: Number(r.stok_awal ?? 0),
-    stokMinimum: Number(r.stok_minimum ?? 0),
-    keterangan: r.keterangan,
+    hargaSatuan: untukWakil || r.harga_satuan == null ? null : Number(r.harga_satuan),
+    stokAwal: untukWakil ? 0 : Number(r.stok_awal ?? 0),
+    stokMinimum: untukWakil ? 0 : Number(r.stok_minimum ?? 0),
+    keterangan: untukWakil ? null : r.keterangan,
   };
 }
 
@@ -1314,7 +1318,7 @@ function stokTransaksiRow(args) {
   };
 }
 
-function mapPermintaan(r, namaById) {
+function mapPermintaan(r, namaById, untukWakil = false) {
   return {
     id: r.id,
     tanggal: r.tanggal,
@@ -1335,8 +1339,11 @@ function mapPermintaan(r, namaById) {
     spesifikasi: r.spesifikasi,
     jumlah: r.jumlah == null ? null : Number(r.jumlah),
     satuan: r.satuan,
-    hargaSatuan: r.harga_satuan == null ? null : Number(r.harga_satuan),
-    total: r.total == null ? null : Number(r.total),
+    /* Wakil tidak menerima harga permintaan sama sekali (Zan, 11 Des
+       2026) — dikosongkan di server; HRGA tetap melihat harga
+       tersimpan, Gabung ke Pengadaan tetap memakainya. */
+    hargaSatuan: untukWakil || r.harga_satuan == null ? null : Number(r.harga_satuan),
+    total: untukWakil || r.total == null ? null : Number(r.total),
     status: r.status,
   };
 }
@@ -1355,6 +1362,18 @@ function permintaanRow(args) {
     total: args.total ?? null,
     status: args.status || "DIAJUKAN",
   };
+}
+
+/* Harga permintaan buatan WAKIL divisi (Zan, 11 Des 2026): wakil tidak
+   melihat/mengisi harga, jadi harga TIDAK diambil dari client. Item
+   katalog (barangId terisi) harganya diisi server dari master stok
+   supaya HRGA + Gabung ke Pengadaan tetap memakai harga yang benar;
+   item manual tersimpan harga 0 (HRGA melengkapi lewat edit). */
+async function hargaPermintaanWakil(barangId, jumlah) {
+  if (barangId == null) return { harga_satuan: 0, total: 0 };
+  const rows = await db(`stok_barang?id=eq.${barangId}&select=harga_satuan&limit=1`);
+  const harga = rows?.[0]?.harga_satuan == null ? 0 : Number(rows[0].harga_satuan);
+  return { harga_satuan: harga, total: jumlah == null ? 0 : Math.round(jumlah * harga) };
 }
 
 /* ID pengajuan (grup) baru untuk satu pengajuan multi-item: UUID acak
@@ -1688,9 +1707,9 @@ const actions = {
         kendaraan: isWakil ? [] : (kendaraanRows || []).map(mapKendaraan),
         servis: isWakil ? [] : (servisRows || []).map(mapServis),
         gudang: isWakil ? [] : (gudangRows || []).map(mapStokGudang),
-        stokBarang: (barangRows || []).map(mapStokBarang),
+        stokBarang: (barangRows || []).map((r) => mapStokBarang(r, isWakil)),
         stokTransaksi: isWakil ? [] : (transaksiRows || []).map(mapStokTransaksi),
-        permintaan: permintaanTampil.map((r) => mapPermintaan(r, namaById)),
+        permintaan: permintaanTampil.map((r) => mapPermintaan(r, namaById, isWakil)),
         pengadaan: isWakil ? [] : await Promise.all((pengadaanRows || []).map((p) => mapPengadaan(p, itemRowsByPengadaan.get(p.id) || []))),
         stats: isWakil
           ? { totalUnit: 0, totalHargaBeli: 0, totalHargaPasar: 0, jumlahDivisi: 0, kondisiBaik: 0, kondisiRusak: 0, berfoto: 0, terjual: 0, totalHargaJual: 0, rusakSiapJual: 0, jumlahKendaraan: 0 }
@@ -2047,6 +2066,9 @@ const actions = {
     if (me.role === "WAKIL_DIVISI") {
       baris.divisi = me.divisi;
       baris.pemohon = me.nama;
+      /* Harga dari client diabaikan: katalog diisi server dari master,
+         manual tersimpan 0 (wakil tidak melihat harga). */
+      Object.assign(baris, await hargaPermintaanWakil(baris.barang_id, baris.jumlah));
     }
     baris.user_id = me.id;
     let inserted;
@@ -2088,7 +2110,15 @@ const actions = {
     const grupId = grupIdBaru();
     const baris = [];
     for (const it of args.items) {
-      const barangId = it.simpanKeMaster ? await masterIdUntukItem(it) : (it.barangId ?? null);
+      const isWakil = me.role === "WAKIL_DIVISI";
+      /* Wakil + simpan ke master: harga master tersimpan 0 (wakil tidak
+         mengisi harga; HRGA bisa mengubahnya di Data Master). Bila nama
+         ternyata sudah ada di master, harga permintaan mengikuti harga
+         master yang sudah tersimpan (diisi server di bawah). */
+      const barangId = it.simpanKeMaster
+        ? await masterIdUntukItem(isWakil ? { ...it, hargaSatuan: 0 } : it)
+        : (it.barangId ?? null);
+      const hargaWakil = isWakil ? await hargaPermintaanWakil(barangId, it.jumlah ?? null) : null;
       baris.push({
         tanggal: args.tanggal,
         divisi,
@@ -2098,8 +2128,8 @@ const actions = {
         spesifikasi: it.spesifikasi || null,
         jumlah: it.jumlah ?? null,
         satuan: it.satuan || null,
-        harga_satuan: it.hargaSatuan ?? null,
-        total: it.total ?? null,
+        harga_satuan: hargaWakil ? hargaWakil.harga_satuan : (it.hargaSatuan ?? null),
+        total: hargaWakil ? hargaWakil.total : (it.total ?? null),
         status,
         user_id: me.id,
         grup_id: grupId,
