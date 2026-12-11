@@ -401,7 +401,7 @@ async function penggunaDariSesi(event) {
   const rows = await db(`users?email=eq.${q(sesi.email)}&select=*&limit=1`);
   const u = rows?.[0];
   if (!u) throw new UserError("Sesi berakhir, silakan masuk lagi", 401);
-  if (u.aktif === false) throw new UserError("Akun ini sudah dinonaktifkan, hubungi admin GA", 401);
+  if (u.aktif === false) throw new UserError("Akun ini sudah dinonaktifkan, hubungi HRGA", 401);
   return {
     id: u.id,
     nama: u.nama,
@@ -417,12 +417,12 @@ async function penggunaDariSesi(event) {
    aksi admin mendapat 403. */
 async function requireAdmin(event) {
   const me = await penggunaDariSesi(event);
-  if (me.role === "WAKIL_DIVISI") throw new UserError("Akses ini hanya untuk Admin GA", 403);
+  if (me.role === "WAKIL_DIVISI") throw new UserError("Akses ini hanya untuk HRGA", 403);
   return me;
 }
 
 /* Hanya Super Admin (Zan, 11 Des 2026): mengelola akun ADMIN /
-   SUPER_ADMIN — Admin GA hanya boleh mengelola Wakil Divisi. */
+   SUPER_ADMIN — HRGA hanya boleh mengelola Wakil Divisi. */
 async function requireSuperAdmin(event) {
   const me = await penggunaDariSesi(event);
   if (me.role !== "SUPER_ADMIN") throw new UserError("Akses ini hanya untuk Super Admin", 403);
@@ -567,7 +567,7 @@ const servisFields = {
 };
 
 /* ---------------- Manajemen Stok: validasi input (zod) ----------------
-   Divisi modul Stok (dari file Excel admin GA): UFS, KINO GT, KINO MT,
+   Divisi modul Stok (dari file Excel HRGA): UFS, KINO GT, KINO MT,
    FFI, Head Office, Unilever — BUKAN divisi kendaraan (mis. "Kino GT
    HPC"). Pengadaan memakai divisi bebas (form Excel memakai HRGA). */
 
@@ -780,7 +780,7 @@ const schemas = {
     harga: z.number().int().min(0).max(999999999999).nullable().optional(),
   }),
   deleteMaster: z.object({ token: tokenField, id: z.number().int().positive() }),
-  /* Kelola Pengguna (Admin GA saja — penegakan peran di aksi). */
+  /* Kelola Pengguna (HRGA saja — penegakan peran di aksi). */
   listPengguna: z.object({ token: tokenField }),
   createPengguna: z.object({
     token: tokenField,
@@ -808,7 +808,7 @@ const schemas = {
     aktif: z.boolean(),
   }),
   deletePengguna: z.object({ token: tokenField, id: z.number().int().positive() }),
-  /* Gabung permintaan ke pengadaan (Admin GA saja). */
+  /* Gabung permintaan ke pengadaan (HRGA saja). */
   gabungPermintaanKePengadaan: z.object({
     token: tokenField,
     permintaanIds: z.array(z.number().int().positive()).min(1, "Pilih minimal satu permintaan").max(200),
@@ -1508,7 +1508,7 @@ const actions = {
        dengan 403 bila env ALLOW_REGISTRATION=false (diubah parent di
        Vercel + redeploy). Akun yang sudah ada tetap bisa login. */
     if (!ALLOW_REGISTRATION) {
-      throw new UserError("Pendaftaran akun ditutup. Hubungi admin GA untuk dibuatkan akun.", 403);
+      throw new UserError("Pendaftaran akun ditutup. Hubungi HRGA untuk dibuatkan akun.", 403);
     }
     await cekRateLimit(args.email, ctx.ipHash);
     const existing = await db(`users?email=eq.${q(args.email)}&select=id&limit=1`);
@@ -1551,10 +1551,10 @@ const actions = {
       await catatPercobaan(email, ctx.ipHash, false);
       return { result: { ok: false, nama: "", pesan: "Email atau password salah", token: "" } };
     }
-    /* Akun yang dinonaktifkan admin GA tidak bisa masuk (Kelola Pengguna). */
+    /* Akun yang dinonaktifkan HRGA tidak bisa masuk (Kelola Pengguna). */
     if (user.aktif === false) {
       await catatPercobaan(email, ctx.ipHash, false);
-      return { result: { ok: false, nama: "", pesan: "Akun ini sudah dinonaktifkan, hubungi admin GA", token: "" } };
+      return { result: { ok: false, nama: "", pesan: "Akun ini sudah dinonaktifkan, hubungi HRGA", token: "" } };
     }
     await catatPercobaan(email, ctx.ipHash, true);
     const cookie = await buatSesi(email, user.nama);
@@ -2197,7 +2197,7 @@ const actions = {
     return { result: { ok: true } };
   },
 
-  /* ---------------- Kelola Pengguna (Admin GA saja) ---------------- */
+  /* ---------------- Kelola Pengguna (HRGA saja) ---------------- */
 
   async listPengguna(ctx) {
     await requireAdmin(ctx.event);
@@ -2222,7 +2222,7 @@ const actions = {
   async createPengguna(ctx, args) {
     const me = await requireAdmin(ctx.event);
     /* Akun ADMIN / SUPER_ADMIN hanya boleh dibuat Super Admin;
-       Admin GA hanya boleh membuat Wakil Divisi. */
+       HRGA hanya boleh membuat Wakil Divisi. */
     if (args.role !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
       throw new UserError("Hanya Super Admin yang bisa membuat akun Admin/Super Admin", 403);
     }
@@ -2263,7 +2263,7 @@ const actions = {
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
     const peranTarget = target.role ?? "ADMIN";
     /* Akun ADMIN / SUPER_ADMIN hanya boleh diubah Super Admin;
-       Admin GA hanya boleh mengubah Wakil Divisi. */
+       HRGA hanya boleh mengubah Wakil Divisi. */
     if ((peranTarget !== "WAKIL_DIVISI" || args.role !== "WAKIL_DIVISI") && me.role !== "SUPER_ADMIN") {
       throw new UserError("Hanya Super Admin yang bisa mengubah akun Admin/Super Admin", 403);
     }
@@ -2345,7 +2345,7 @@ const actions = {
     return { result: { ok: true } };
   },
 
-  /* ---------------- Gabung Permintaan ke Pengadaan (Admin GA saja) -----
+  /* ---------------- Gabung Permintaan ke Pengadaan (HRGA saja) -----
      Satu pengadaan baru dari permintaan bulan yang dipilih: barang yang
      sama qty-nya dijumlah (gabungItemPermintaan), harga/satuan dari
      master. Permintaan yang ikut jadi DALAM PENGADAAN + tertaut

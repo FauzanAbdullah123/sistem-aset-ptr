@@ -68,7 +68,7 @@ type Category = Master["category"];
 type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monitoring-service" | "kartu-service" | "tambah" | "master" | "stok-barang" | "stok-transaksi" | "stok-permintaan" | "stok-summary-bulanan" | "stok-summary-mingguan" | "stok-pengadaan" | "kelola-pengguna";
 
 /* ---------------- Manajemen Stok: tipe data ----------------
-   Divisi modul Stok (file Excel admin GA): UFS, KINO GT, KINO MT, FFI,
+   Divisi modul Stok (file Excel HRGA): UFS, KINO GT, KINO MT, FFI,
    Head Office, Unilever. Bentuk tipe ini mengikuti apa yang dikembalikan
    getData (mapStok* di server); data baru diisi dari sana. */
 type StokGudang = { id: number; kode: string; nama: string; lokasi: string | null; penanggungJawab: string | null; keterangan: string | null };
@@ -79,7 +79,7 @@ type PengadaanItem = { id: number; barangId: number | null; namaBarang: string; 
 type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; status: "DIAJUKAN" | "DIPERIKSA" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
 /* Pengguna Sistem Manajemen GA (Kelola Pengguna, Zan 11 Des 2026):
    SUPER_ADMIN = Super Admin (Zan — akses penuh + kelola akun ADMIN /
-   SUPER_ADMIN); ADMIN = Admin GA (akses penuh, kelola pengguna hanya
+   SUPER_ADMIN); ADMIN = HRGA (akses penuh, kelola pengguna hanya
    untuk Wakil Divisi); WAKIL_DIVISI = wakil satu divisi (hanya
    Permintaan Divisi milik divisinya). */
 type Pengguna = { id: number; nama: string; email: string; role: "SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI"; divisi: string | null; aktif: boolean; dibuat: string };
@@ -5608,7 +5608,7 @@ function StokGudangView({ gudang, notify, atas = "Manajemen Stok" }: { gudang: S
                 <input value={form.lokasi} onChange={(e) => set("lokasi")(e.target.value)} placeholder="Kantor Pusat" className={inputCls} />
               </Field>
               <Field label="Penanggung Jawab">
-                <input value={form.penanggungJawab} onChange={(e) => set("penanggungJawab")(e.target.value)} placeholder="Nama admin GA" className={inputCls} />
+                <input value={form.penanggungJawab} onChange={(e) => set("penanggungJawab")(e.target.value)} placeholder="Nama HRGA" className={inputCls} />
               </Field>
               <Field label="Keterangan">
                 <input value={form.keterangan} onChange={(e) => set("keterangan")(e.target.value)} className={inputCls} />
@@ -6250,7 +6250,7 @@ function gabungPratinjauPermintaan(baris: Permintaan[], barang: StokBarang[]): A
 /* Label peran untuk ditampilkan (Super Admin, Zan 11 Des 2026). */
 function labelPeran(role: string, divisi: string | null): string {
   if (role === "SUPER_ADMIN") return "Super Admin";
-  if (role === "ADMIN") return "Admin GA";
+  if (role === "ADMIN") return "HRGA";
   return `Wakil Divisi · ${divisi ?? "—"}`;
 }
 
@@ -6555,7 +6555,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       <HeaderStok
         atas="Manajemen Stok"
         judul={`Permintaan Divisi — ${permintaan.length} permintaan`}
-        deskripsi={isWakil ? "Permintaan barang divisi Anda. Permintaan yang Anda buat langsung tercatat dan diteruskan ke Admin GA — divisi terkunci ke divisi akun Anda." : "Permintaan barang dari tiap divisi. Permintaan yang DISETUJUI langsung mengurangi stok (baris KELUAR dibuat otomatis di Keluar Masuk Barang)."}
+        deskripsi={isWakil ? "Permintaan barang divisi Anda. Permintaan yang Anda buat langsung tercatat dan diteruskan ke HRGA — divisi terkunci ke divisi akun Anda." : "Permintaan barang dari tiap divisi. Permintaan yang DISETUJUI langsung mengurangi stok (baris KELUAR dibuat otomatis di Keluar Masuk Barang)."}
         aksi={
           <>
             <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
@@ -6577,7 +6577,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
 
       {/* Rekap Bulan Berjalan (admin saja, Zan 11 Des 2026): per divisi
           pada bulan yang dipilih — divisi yang belum mengajukan bulan
-          itu ditandai "Belum ada permintaan" supaya admin GA langsung
+          itu ditandai "Belum ada permintaan" supaya HRGA langsung
           tahu. Wakil divisi tidak melihat rekap ini. */}
       {!isWakil && (
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5" aria-label="Rekap permintaan bulan berjalan">
@@ -6591,7 +6591,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
               <input type="month" aria-label="Pilih bulan rekap" value={bulanRekap} onChange={(e) => setBulanRekap(e.target.value)} className={inputCls} />
             </label>
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">Permintaan tiap divisi pada bulan yang dipilih. Divisi yang belum mengajukan bulan itu ditandai supaya admin GA langsung tahu.</p>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">Permintaan tiap divisi pada bulan yang dipilih. Divisi yang belum mengajukan bulan itu ditandai supaya HRGA langsung tahu.</p>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-[13px]">
               <thead>
@@ -7299,8 +7299,8 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
           <div>
             <p className="text-center">Diperiksa oleh,</p>
             <div className="h-16" />
-            <p className="border-t border-neutral-900 pt-1 text-center font-semibold">( Nama Admin / GA )</p>
-            <p className="text-center">General Affairs</p>
+            <p className="border-t border-neutral-900 pt-1 text-center font-semibold">( Nama HRGA )</p>
+            <p className="text-center">HRGA</p>
           </div>
           <div>
             <p className="text-center">Disetujui oleh,</p>
@@ -8362,8 +8362,8 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
   );
 }
 
-/* ---------------- Kelola Pengguna (Admin GA saja, Zan 11 Des 2026) -----
-   Admin GA membuat akun wakil divisi di sini (registrasi publik tetap
+/* ---------------- Kelola Pengguna (HRGA saja, Zan 11 Des 2026) -----
+   HRGA membuat akun wakil divisi di sini (registrasi publik tetap
    tertutup): nama, email, password, peran, divisi. Aturan yang ditegakkan
    server (dan dicerminkan di tombol): tidak bisa menghapus/menonaktifkan
    diri sendiri, tidak bisa menghapus/menonaktifkan/menurunkan peran
@@ -8388,7 +8388,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
   /* Super Admin terakhir yang masih aktif: tombol hapus/nonaktif/
      turun-peran dimatikan (server juga menolak bila dipaksa). */
   const superAdminTerakhir = (u: Pengguna) => u.role === "SUPER_ADMIN" && u.aktif && jumlahSuperAdminAktif <= 1;
-  /* Admin GA hanya boleh mengelola akun Wakil Divisi; akun ADMIN /
+  /* HRGA hanya boleh mengelola akun Wakil Divisi; akun ADMIN /
      SUPER_ADMIN hanya bisa dikelola Super Admin. */
   const bolehKelolaAkun = (u: Pengguna) => sayaSuper || u.role === "WAKIL_DIVISI";
 
@@ -8523,7 +8523,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
       <HeaderStok
         atas="Data Master"
         judul={`Kelola Pengguna — ${penggunaList.length} akun`}
-        deskripsi="Super Admin mengelola semua akun; Admin GA hanya bisa mengelola akun Wakil Divisi. Wakil divisi hanya bisa membuat permintaan untuk divisinya sendiri. Akun yang dinonaktifkan tidak bisa login."
+        deskripsi="Super Admin mengelola semua akun; HRGA hanya bisa mengelola akun Wakil Divisi. Wakil divisi hanya bisa membuat permintaan untuk divisinya sendiri. Akun yang dinonaktifkan tidak bisa login."
         aksi={
           <button onClick={() => { setError(""); setForm({ nama: "", email: "", password: "", role: "WAKIL_DIVISI", divisi: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
             <Plus size={16} /> Tambah Pengguna
@@ -8629,7 +8629,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
               <Field label="Peran">
                 <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as "SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI", divisi: e.target.value === "WAKIL_DIVISI" ? form.divisi : "" })} className={inputCls}>
                   <option value="WAKIL_DIVISI">Wakil Divisi</option>
-                  {sayaSuper && <option value="ADMIN">Admin GA</option>}
+                  {sayaSuper && <option value="ADMIN">HRGA</option>}
                   {sayaSuper && <option value="SUPER_ADMIN">Super Admin</option>}
                 </select>
               </Field>
@@ -8669,7 +8669,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
               <Field label="Peran">
                 <select value={editRole} disabled={adalahSaya(editing) || !bolehKelolaAkun(editing)} onChange={(e) => setEditRole(e.target.value as "SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI")} className={inputCls}>
                   <option value="WAKIL_DIVISI">Wakil Divisi</option>
-                  {sayaSuper && <option value="ADMIN">Admin GA</option>}
+                  {sayaSuper && <option value="ADMIN">HRGA</option>}
                   {sayaSuper && <option value="SUPER_ADMIN">Super Admin</option>}
                 </select>
                 {adalahSaya(editing) && <p className="mt-1 text-xs text-[var(--dim)]">Peran akun sendiri tidak bisa diubah di sini.</p>}
@@ -8787,7 +8787,7 @@ export function App() {
 
   const data = useQuery({ queryKey: ["data"], queryFn: () => api.getData({ token: sesiToken() }), enabled: !!user });
 
-  /* Peran pengguna dari server (getData.pengguna): ADMIN = Admin GA,
+  /* Peran pengguna dari server (getData.pengguna): ADMIN = HRGA,
      WAKIL_DIVISI = wakil satu divisi. Wakil hanya melihat Permintaan
      Divisi (viewAktif dipaksa ke sana di bawah + di render). */
   const pengguna = data.data?.pengguna ?? null;
@@ -9194,7 +9194,7 @@ export function App() {
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold">Halo, {user}</p>
-              <p className="text-xs text-slate-300">{isWakil ? `Wakil Divisi · ${pengguna?.divisi ?? ""}` : pengguna?.role === "SUPER_ADMIN" ? "Super Admin" : "Admin GA"}</p>
+              <p className="text-xs text-slate-300">{isWakil ? `Wakil Divisi · ${pengguna?.divisi ?? ""}` : pengguna?.role === "SUPER_ADMIN" ? "Super Admin" : "HRGA"}</p>
             </div>
           </div>
           <button
@@ -9938,7 +9938,7 @@ export function App() {
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">Halo, {user}</p>
-                  <p className="text-xs text-slate-300">{isWakil ? `Wakil Divisi · ${pengguna?.divisi ?? ""}` : pengguna?.role === "SUPER_ADMIN" ? "Super Admin" : "Admin GA"}</p>
+                  <p className="text-xs text-slate-300">{isWakil ? `Wakil Divisi · ${pengguna?.divisi ?? ""}` : pengguna?.role === "SUPER_ADMIN" ? "Super Admin" : "HRGA"}</p>
                 </div>
               </div>
               <button
