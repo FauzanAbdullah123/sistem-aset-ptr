@@ -6,8 +6,11 @@
      tidak ikut, gabung kedua ditolak, cocok-nama bila barang_id NULL.
    - Rekap bulan berjalan: hitung per divisi benar, divisi tanpa
      permintaan terdeteksi (baris 0).
-   - Kelola Pengguna: tidak bisa hapus/nonaktifkan diri sendiri atau
-     admin terakhir, password lemah ditolak, akun nonaktif tidak bisa login.
+   - Kelola Pengguna: tidak bisa hapus/nonaktifkan diri sendiri,
+     password lemah ditolak, akun nonaktif tidak bisa login.
+     Hierarki peran (Zan, 11 Des 2026, lihat qa-super-admin.mjs):
+     ADMIN hanya mengelola WAKIL_DIVISI — buat/ubah/hapus/nonaktifkan
+     akun ADMIN/SUPER_ADMIN hanya boleh dilakukan SUPER_ADMIN.
    - Status DALAM PENGADAAN + tautan pengadaan_id; baris KELUAR permintaan
      yang sudah disetujui tetap ada setelah digabung.
    Menjalankan handler Netlify DAN Vercel ASLI dengan fetch di-stub
@@ -422,7 +425,7 @@ console.log("== 6. gabungPermintaanKePengadaan: qty dijumlah, DITOLAK/DALAM dito
 }
 
 /* ================= 7. Kelola Pengguna ================= */
-console.log("== 7. Kelola Pengguna: peran, password, admin terakhir, nonaktif ==");
+console.log("== 7. Kelola Pengguna: peran, password, nonaktif (hierarki: admin hanya kelola wakil) ==");
 {
   reset();
   const rList = await panggilNetlify(modNetlify.handler, "listPengguna", { token: "x" }, "token-wakil");
@@ -446,23 +449,31 @@ console.log("== 7. Kelola Pengguna: peran, password, admin terakhir, nonaktif ==
 
   const ubahDiri = await panggilNetlify(modNetlify.handler, "updatePengguna", { token: "x", id: 1, nama: "Admin GA", role: "WAKIL_DIVISI", divisi: "UFS" }, "token-admin");
   cek("ubah peran diri sendiri -> 400", ubahDiri.status === 400, JSON.stringify(ubahDiri.body));
-  /* Buat admin kedua + ketiga dulu: setelah id 1 diturunkan, token-admin
-     bukan admin lagi, jadi uji "admin terakhir" butuh aktor admin lain. */
+  /* Buat admin kedua + ketiga + satu Super Admin dulu: setelah id 1
+     diturunkan, token-admin bukan admin lagi, jadi uji butuh aktor lain.
+     Hierarki (Zan, 11 Des 2026): hanya Super Admin yang boleh
+     menurunkan/menghapus akun ADMIN; admin yang mencoba ditolak 403. */
   DB.users.push({ id: 5, nama: "Admin Dua", email: "admin2@contoh.com", password_hash: "x", salt: "x", role: "ADMIN", divisi: null, aktif: true, created_at: "2026-12-03T00:00:00Z" });
   DB.sessions[sha256("token-admin2")] = { email: "admin2@contoh.com", nama: "Admin Dua", expires_at: new Date(Date.now() + 3600_000).toISOString() };
   DB.users.push({ id: 6, nama: "Admin Tiga", email: "admin3@contoh.com", password_hash: "x", salt: "x", role: "ADMIN", divisi: null, aktif: true, created_at: "2026-12-03T00:00:00Z" });
   DB.sessions[sha256("token-admin3")] = { email: "admin3@contoh.com", nama: "Admin Tiga", expires_at: new Date(Date.now() + 3600_000).toISOString() };
-  const turunTerakhir = await panggilNetlify(modNetlify.handler, "updatePengguna", { token: "x", id: 1, nama: "Admin GA", role: "WAKIL_DIVISI", divisi: "UFS" }, "token-admin2");
-  cek("turunkan peran admin bila masih ada admin lain -> 200", turunTerakhir.status === 200, JSON.stringify(turunTerakhir.body));
+  DB.users.push({ id: 7, nama: "Super Admin", email: "super@contoh.com", password_hash: "x", salt: "x", role: "SUPER_ADMIN", divisi: null, aktif: true, created_at: "2026-12-03T00:00:00Z" });
+  DB.sessions[sha256("token-super")] = { email: "super@contoh.com", nama: "Super Admin", expires_at: new Date(Date.now() + 3600_000).toISOString() };
+  const turunSebagaiAdmin = await panggilNetlify(modNetlify.handler, "updatePengguna", { token: "x", id: 1, nama: "Admin GA", role: "WAKIL_DIVISI", divisi: "UFS" }, "token-admin2");
+  cek("admin turunkan peran admin lain -> 403", turunSebagaiAdmin.status === 403, JSON.stringify(turunSebagaiAdmin.body));
+  const turunTerakhir = await panggilNetlify(modNetlify.handler, "updatePengguna", { token: "x", id: 1, nama: "Admin GA", role: "WAKIL_DIVISI", divisi: "UFS" }, "token-super");
+  cek("super turunkan peran admin bila masih ada admin lain -> 200", turunTerakhir.status === 200, JSON.stringify(turunTerakhir.body));
   /* Sekarang id 1 wakil; admin tersisa id 5 dan id 6. Hapus id 5 pakai
-     token-admin3 (bukan diri sendiri) -> 200; lalu id 6 jadi satu-satunya
-     admin, jadi hapus dirinya sendiri -> 400. Catatan: penjaga "admin
-     terakhir" memang tidak bisa dipicu lewat API — bila hanya ada 1 admin
-     aktif, aktornya pasti admin itu sendiri dan sudah tertahan duluan
-     oleh larangan hapus diri sendiri; penjaga itu pertahanan lapis dua
-     di kode, bukan jalur yang bisa diuji lewat API. */
-  const hapusAdminBiasa = await panggilNetlify(modNetlify.handler, "deletePengguna", { token: "x", id: 5 }, "token-admin3");
-  cek("hapus admin bila masih ada admin lain -> 200", hapusAdminBiasa.status === 200, JSON.stringify(hapusAdminBiasa.body));
+     token-super -> 200; admin yang mencoba hapus admin lain -> 403.
+     Catatan: penjaga "Super Admin terakhir" kini ada di
+     qa-super-admin.mjs (tidak bisa dipicu lewat API bila hanya ada
+     1 super aktif — aktornya pasti super itu sendiri dan sudah
+     tertahan duluan oleh larangan hapus diri sendiri; penjaga itu
+     pertahanan lapis dua di kode). */
+  const hapusSebagaiAdmin = await panggilNetlify(modNetlify.handler, "deletePengguna", { token: "x", id: 6 }, "token-admin2");
+  cek("admin hapus admin lain -> 403", hapusSebagaiAdmin.status === 403, JSON.stringify(hapusSebagaiAdmin.body));
+  const hapusAdminBiasa = await panggilNetlify(modNetlify.handler, "deletePengguna", { token: "x", id: 5 }, "token-super");
+  cek("super hapus admin bila masih ada admin lain -> 200", hapusAdminBiasa.status === 200, JSON.stringify(hapusAdminBiasa.body));
   const hapusDiri = await panggilNetlify(modNetlify.handler, "deletePengguna", { token: "x", id: 6 }, "token-admin3");
   cek("hapus diri sendiri -> 400", hapusDiri.status === 400, JSON.stringify(hapusDiri.body));
   const hapusWakil = await panggilNetlify(modNetlify.handler, "deletePengguna", { token: "x", id: 2 }, "token-admin3");

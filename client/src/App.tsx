@@ -74,13 +74,15 @@ type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monito
 type StokGudang = { id: number; kode: string; nama: string; lokasi: string | null; penanggungJawab: string | null; keterangan: string | null };
 type StokBarang = { id: number; kodeBarang: string; jenisBarang: string | null; namaBarang: string; satuan: string | null; hargaSatuan: number | null; stokAwal: number; stokMinimum: number; keterangan: string | null };
 type StokTransaksi = { id: number; tanggal: string; jenis: "MASUK" | "KELUAR"; barangId: number | null; namaBarang: string; noNota: string | null; jumlah: number; satuan: string | null; hargaSatuan: number | null; total: number | null; supplier: string | null; gudangId: number | null; divisi: string | null; dicatatOleh: string | null; permintaanId: number | null; keterangan: string | null };
-type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string | null; diajukanOleh: string | null; userId: number | null; pengadaanId: number | null; barangId: number | null; namaBarang: string; spesifikasi: string | null; jumlah: number | null; satuan: string | null; hargaSatuan: number | null; total: number | null; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DALAM PENGADAAN" };
+type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string | null; diajukanOleh: string | null; userId: number | null; pengadaanId: number | null; statusSebelumGabung: "DIAJUKAN" | "DISETUJUI" | null; barangId: number | null; namaBarang: string; spesifikasi: string | null; jumlah: number | null; satuan: string | null; hargaSatuan: number | null; total: number | null; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DALAM PENGADAAN" };
 type PengadaanItem = { id: number; barangId: number | null; namaBarang: string; merkSpesifikasi: string | null; satuan: string | null; qty: number; hargaSatuan: number | null; keterangan: string | null };
 type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; status: "DIAJUKAN" | "DIPERIKSA" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
 /* Pengguna Sistem Manajemen GA (Kelola Pengguna, Zan 11 Des 2026):
-   ADMIN = Admin GA (akses penuh); WAKIL_DIVISI = wakil satu divisi
-   (hanya Permintaan Divisi milik divisinya). */
-type Pengguna = { id: number; nama: string; email: string; role: "ADMIN" | "WAKIL_DIVISI"; divisi: string | null; aktif: boolean; dibuat: string };
+   SUPER_ADMIN = Super Admin (Zan — akses penuh + kelola akun ADMIN /
+   SUPER_ADMIN); ADMIN = Admin GA (akses penuh, kelola pengguna hanya
+   untuk Wakil Divisi); WAKIL_DIVISI = wakil satu divisi (hanya
+   Permintaan Divisi milik divisinya). */
+type Pengguna = { id: number; nama: string; email: string; role: "SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI"; divisi: string | null; aktif: boolean; dibuat: string };
 /* Divisi modul Stok — Title Case (sama persis dengan DIVISI_STOK di API
    dan check constraint migrasi 202612110001). JANGAN tulis KINO GT /
    KINO MT capslock: data permintaan di DB sudah Title Case ("Kino GT")
@@ -6245,6 +6247,65 @@ function gabungPratinjauPermintaan(baris: Permintaan[], barang: StokBarang[]): A
   return [...grup.values()].filter((g) => g.qty > 0);
 }
 
+/* Label peran untuk ditampilkan (Super Admin, Zan 11 Des 2026). */
+function labelPeran(role: string, divisi: string | null): string {
+  if (role === "SUPER_ADMIN") return "Super Admin";
+  if (role === "ADMIN") return "Admin GA";
+  return `Wakil Divisi · ${divisi ?? "—"}`;
+}
+
+/* ---- Update optimis cache (Zan, 11 Des 2026): daftar harus langsung
+   berubah begitu simpan/hapus berhasil, tanpa menunggu refetch server
+   (yang terasa seperti "baru berubah setelah reload"). Fungsi-fungsi
+   murni ini menerima cache lama + aksi, mengembalikan cache baru;
+   onSettled tetap invalidate supaya server yang akhirnya memutuskan.
+   ID sementara negatif (tidak pernah bentrok dengan ID asli dari DB). */
+function optimisPermintaan(data: Data, aksi: { jenis: "tambah"; baris: Permintaan } | { jenis: "ubah"; id: number; patch: Partial<Permintaan> } | { jenis: "hapus"; id: number }): Data {
+  if (aksi.jenis === "tambah") return { ...data, permintaan: [aksi.baris, ...data.permintaan] };
+  if (aksi.jenis === "hapus") return { ...data, permintaan: data.permintaan.filter((p) => p.id !== aksi.id) };
+  return { ...data, permintaan: data.permintaan.map((p) => (p.id === aksi.id ? { ...p, ...aksi.patch } : p)) };
+}
+
+function optimisPengadaan(data: Data, aksi: { jenis: "tambah"; baris: Pengadaan } | { jenis: "ubah"; id: number; patch: Partial<Pengadaan> } | { jenis: "hapus"; id: number } | { jenis: "gabung"; baris: Pengadaan; permintaanIds: number[] } | { jenis: "gantiId"; lama: number; baru: number }): Data {
+  if (aksi.jenis === "tambah" || aksi.jenis === "gabung") {
+    const permintaan = aksi.jenis === "gabung"
+      ? data.permintaan.map((p) =>
+          aksi.permintaanIds.includes(p.id)
+            ? { ...p, status: "DALAM PENGADAAN" as const, pengadaanId: aksi.baris.id, statusSebelumGabung: p.status === "DIAJUKAN" || p.status === "DISETUJUI" ? p.status : "DIAJUKAN" }
+            : p,
+        )
+      : data.permintaan;
+    return { ...data, pengadaan: [aksi.baris, ...data.pengadaan], permintaan };
+  }
+  if (aksi.jenis === "hapus") {
+    /* Hapus pengadaan gabungan: permintaan yang tertaut kembali ke
+       status sebelum digabung (sama seperti server). */
+    return {
+      ...data,
+      pengadaan: data.pengadaan.filter((g) => g.id !== aksi.id),
+      permintaan: data.permintaan.map((p) =>
+        p.pengadaanId === aksi.id && p.status === "DALAM PENGADAAN"
+          ? { ...p, status: p.statusSebelumGabung ?? "DIAJUKAN", pengadaanId: null, statusSebelumGabung: null }
+          : p,
+      ),
+    };
+  }
+  if (aksi.jenis === "gantiId") {
+    return {
+      ...data,
+      pengadaan: data.pengadaan.map((g) => (g.id === aksi.lama ? { ...g, id: aksi.baru } : g)),
+      permintaan: data.permintaan.map((p) => (p.pengadaanId === aksi.lama ? { ...p, pengadaanId: aksi.baru } : p)),
+    };
+  }
+  return { ...data, pengadaan: data.pengadaan.map((g) => (g.id === aksi.id ? { ...g, ...aksi.patch } : g)) };
+}
+
+function optimisPengguna(daftar: Pengguna[], aksi: { jenis: "tambah"; baris: Pengguna } | { jenis: "ubah"; id: number; patch: Partial<Pengguna> } | { jenis: "hapus"; id: number }): Pengguna[] {
+  if (aksi.jenis === "tambah") return [aksi.baris, ...daftar];
+  if (aksi.jenis === "hapus") return daftar.filter((u) => u.id !== aksi.id);
+  return daftar.map((u) => (u.id === aksi.id ? { ...u, ...aksi.patch } : u));
+}
+
 interface PermintaanFormState {
   tanggal: string;
   divisi: string;
@@ -6369,14 +6430,36 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       if (editingId != null) await api.updatePermintaan({ token: sesiToken(), id: editingId, ...base });
       else await api.createPermintaan({ token: sesiToken(), ...base });
     },
+    /* Optimis: daftar langsung berubah; rollback bila server menolak. */
+    onMutate: () => {
+      if (!form) return { sebelumnya: undefined as Data | undefined };
+      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
+      const jumlah = form.jumlah === "" ? null : Number(form.jumlah);
+      const harga = form.hargaSatuan === "" ? null : Number(form.hargaSatuan);
+      const b = barang.find((x) => x.namaBarang.toLowerCase() === form.namaBarang.trim().toLowerCase());
+      const total = jumlah == null || harga == null ? (jumlah == null ? 0 : null) : Math.round(jumlah * harga);
+      const patch = { tanggal: form.tanggal, divisi: form.divisi, pemohon: form.pemohon.trim() || null, barangId: b?.id ?? null, namaBarang: form.namaBarang.trim(), spesifikasi: form.spesifikasi.trim() || null, jumlah, satuan: form.satuan.trim() || null, hargaSatuan: harga, total, status: form.status };
+      if (editingId != null) {
+        queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPermintaan(lama, { jenis: "ubah", id: editingId, patch }) : lama));
+      } else {
+        const baris: Permintaan = { id: -Date.now(), ...patch, diajukanOleh: pengguna?.nama ?? null, userId: pengguna?.id ?? null, pengadaanId: null, statusSebelumGabung: null };
+        queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPermintaan(lama, { jenis: "tambah", baris }) : lama));
+      }
+      return { sebelumnya };
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
       notify(editingId != null ? "Permintaan berhasil diubah" : "Permintaan berhasil dicatat");
       setForm(null);
       setEditingId(null);
       setError("");
     },
-    onError: (e) => setError(e instanceof Error ? e.message : "Gagal menyimpan permintaan"),
+    onError: (e, _v, ctx) => {
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      setError(e instanceof Error ? e.message : "Gagal menyimpan permintaan");
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+    },
   });
 
   const ubahStatus = useMutation({
@@ -6389,21 +6472,41 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
         total: p.total, status,
       });
     },
+    onMutate: (v: { p: Permintaan; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" }) => {
+      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
+      queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPermintaan(lama, { jenis: "ubah", id: v.p.id, patch: { status: v.status } }) : lama));
+      return { sebelumnya };
+    },
     onSuccess: (_d, v) => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
       notify(v.status === "DISETUJUI" ? `Permintaan ${v.p.namaBarang} disetujui — stok berkurang otomatis` : v.status === "DITOLAK" ? `Permintaan ${v.p.namaBarang} ditolak` : `Permintaan ${v.p.namaBarang} dikembalikan ke Diajukan`);
     },
-    onError: (e) => notify(e instanceof Error ? e.message : "Gagal mengubah status"),
+    onError: (e, _v, ctx) => {
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      notify(e instanceof Error ? e.message : "Gagal mengubah status");
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+    },
   });
 
   const hapus = useMutation({
     mutationFn: (id: number) => api.deletePermintaan({ token: sesiToken(), id }),
+    onMutate: (id: number) => {
+      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
+      queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPermintaan(lama, { jenis: "hapus", id }) : lama));
+      return { sebelumnya };
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
       notify("Permintaan dihapus");
       setHapusTarget(null);
     },
-    onError: (e) => notify(e instanceof Error ? e.message : "Gagal menghapus permintaan"),
+    onError: (e, _v, ctx) => {
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      notify(e instanceof Error ? e.message : "Gagal menghapus permintaan");
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+    },
   });
 
   function submit(e: FormEvent) {
@@ -7318,14 +7421,44 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
       });
       return res as { id: number; jumlahPermintaan: number; jumlahItem: number };
     },
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
+    onMutate: () => {
+      const idSementara = -Date.now();
+      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
+      const subtotal = gabungPratinjau.reduce((s, it) => s + it.qty * (it.hargaSatuan ?? 0), 0);
+      const baris: Pengadaan = {
+        id: idSementara,
+        tanggalPengajuan: new Date().toISOString().slice(0, 10),
+        periodeKebutuhan: gabungPeriode.trim(),
+        divisi: gabungDivisi.trim(),
+        pemohon: gabungPemohon.trim(),
+        status: "DIAJUKAN",
+        keterangan: `Gabungan ${gabungTerpilih.size} permintaan divisi`,
+        items: gabungPratinjau.map((it, i) => ({ id: idSementara - i - 1, barangId: it.barangId ?? null, namaBarang: it.namaBarang, merkSpesifikasi: null, satuan: it.satuan ?? null, qty: it.qty, hargaSatuan: it.hargaSatuan ?? null, keterangan: null })),
+        subtotal,
+        grandTotal: subtotal,
+        fotoTtdUrl: null,
+        verifikasiFoto: null,
+        alasanVerifikasi: null,
+      };
+      queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "gabung", baris, permintaanIds: [...gabungTerpilih] }) : lama));
+      return { sebelumnya, idSementara };
+    },
+    onSuccess: (res, _v, ctx) => {
+      if (ctx?.idSementara != null) {
+        queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "gantiId", lama: ctx.idSementara, baru: res.id }) : lama));
+      }
       notify(`Pengadaan gabungan dibuat dari ${res.jumlahPermintaan} permintaan (${res.jumlahItem} item) — silakan tinjau & tambah item bila perlu`);
       setGabungTerbuka(false);
       setGabungError("");
       setDetailId(res.id);
     },
-    onError: (e) => setGabungError(e instanceof Error ? e.message : "Gagal menggabungkan permintaan"),
+    onError: (e, _v, ctx) => {
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      setGabungError(e instanceof Error ? e.message : "Gagal menggabungkan permintaan");
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+    },
   });
 
   /* Cetak: setelah form cetak ter-render, buka dialog print browser.
@@ -7433,14 +7566,34 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
       if (editingId != null) await api.updatePengadaan({ token: sesiToken(), id: editingId, ...base });
       else await api.createPengadaan({ token: sesiToken(), ...base });
     },
+    onMutate: () => {
+      if (!form) return { sebelumnya: undefined as Data | undefined };
+      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
+      const items: PengadaanItem[] = form.items
+        .filter((it) => it.namaBarang.trim() !== "")
+        .map((it, i) => ({ id: -Date.now() - i, barangId: it.barangId ?? null, namaBarang: it.namaBarang.trim(), merkSpesifikasi: it.merkSpesifikasi.trim() || null, satuan: it.satuan.trim() || null, qty: Number(it.qty) || 0, hargaSatuan: it.hargaSatuan === "" ? null : Number(it.hargaSatuan), keterangan: it.keterangan.trim() || null }));
+      const subtotal = items.reduce((s, it) => s + it.qty * (it.hargaSatuan ?? 0), 0);
+      if (editingId != null) {
+        queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "ubah", id: editingId, patch: { tanggalPengajuan: form.tanggalPengajuan, periodeKebutuhan: form.periodeKebutuhan.trim(), divisi: form.divisi.trim(), pemohon: form.pemohon.trim(), keterangan: form.keterangan.trim() || null, items, subtotal, grandTotal: subtotal } }) : lama));
+      } else {
+        const baris: Pengadaan = { id: -Date.now(), tanggalPengajuan: form.tanggalPengajuan, periodeKebutuhan: form.periodeKebutuhan.trim(), divisi: form.divisi.trim(), pemohon: form.pemohon.trim(), status: "DIAJUKAN", keterangan: form.keterangan.trim() || null, items, subtotal, grandTotal: subtotal, fotoTtdUrl: null, verifikasiFoto: null, alasanVerifikasi: null };
+        queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "tambah", baris }) : lama));
+      }
+      return { sebelumnya };
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
       notify(editingId != null ? "Pengadaan berhasil diubah" : "Pengadaan berhasil diajukan");
       setForm(null);
       setEditingId(null);
       setError("");
     },
-    onError: (e) => setError(e instanceof Error ? e.message : "Gagal menyimpan pengadaan"),
+    onError: (e, _v, ctx) => {
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      setError(e instanceof Error ? e.message : "Gagal menyimpan pengadaan");
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+    },
   });
 
   /* DISETUJUI tidak bisa diubah manual: hanya foto form bertanda tangan
@@ -7448,11 +7601,21 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
   const ubahStatus = useMutation({
     mutationFn: ({ id, status }: { id: number; status: "DIAJUKAN" | "DIPERIKSA" | "DITOLAK" }) =>
       api.updateStatusPengadaan({ token: sesiToken(), id, status }),
+    onMutate: (v: { id: number; status: "DIAJUKAN" | "DIPERIKSA" | "DITOLAK" }) => {
+      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
+      queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "ubah", id: v.id, patch: { status: v.status } }) : lama));
+      return { sebelumnya };
+    },
     onSuccess: (_d, v) => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
       notify(v.status === "DIPERIKSA" ? "Pengadaan ditandai sudah diperiksa GA" : "Pengadaan ditolak");
     },
-    onError: (e) => notify(e instanceof Error ? e.message : "Gagal mengubah status"),
+    onError: (e, _v, ctx) => {
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      notify(e instanceof Error ? e.message : "Gagal mengubah status");
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+    },
   });
 
   const uploadFotoTtd = useMutation({
@@ -7493,13 +7656,23 @@ function PengadaanView({ pengadaan, barang, permintaan, namaAdmin, notify }: { p
 
   const hapus = useMutation({
     mutationFn: (id: number) => api.deletePengadaan({ token: sesiToken(), id }),
+    onMutate: (id: number) => {
+      const sebelumnya = queryClient.getQueryData<Data>(["data"]);
+      queryClient.setQueryData<Data>(["data"], (lama) => (lama ? optimisPengadaan(lama, { jenis: "hapus", id }) : lama));
+      return { sebelumnya };
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["data"] });
       notify("Pengadaan dihapus");
       setHapusTarget(null);
       setDetailId(null);
     },
-    onError: (e) => notify(e instanceof Error ? e.message : "Gagal menghapus pengadaan"),
+    onError: (e, _v, ctx) => {
+      if (ctx?.sebelumnya) queryClient.setQueryData(["data"], ctx.sebelumnya);
+      notify(e instanceof Error ? e.message : "Gagal menghapus pengadaan");
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["data"] });
+    },
   });
 
   function submit(e: FormEvent) {
@@ -8197,10 +8370,10 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
    admin terakhir. Akun nonaktif tidak bisa login. */
 function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: number; nama: string; email: string; role: string; divisi: string | null } | null; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<{ nama: string; email: string; password: string; role: "ADMIN" | "WAKIL_DIVISI"; divisi: string } | null>(null);
+  const [form, setForm] = useState<{ nama: string; email: string; password: string; role: "SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI"; divisi: string } | null>(null);
   const [editing, setEditing] = useState<Pengguna | null>(null);
   const [editNama, setEditNama] = useState("");
-  const [editRole, setEditRole] = useState<"ADMIN" | "WAKIL_DIVISI">("WAKIL_DIVISI");
+  const [editRole, setEditRole] = useState<"SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI">("WAKIL_DIVISI");
   const [editDivisi, setEditDivisi] = useState("");
   const [resetTarget, setResetTarget] = useState<Pengguna | null>(null);
   const [passwordBaru, setPasswordBaru] = useState("");
@@ -8209,11 +8382,15 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
 
   const daftar = useQuery({ queryKey: ["pengguna"], queryFn: () => api.listPengguna({ token: sesiToken() }) });
   const penggunaList: Pengguna[] = (daftar.data as unknown as { pengguna: Pengguna[] } | undefined)?.pengguna ?? [];
-  const jumlahAdminAktif = penggunaList.filter((u) => u.role === "ADMIN" && u.aktif).length;
+  const sayaSuper = penggunaSaya?.role === "SUPER_ADMIN";
+  const jumlahSuperAdminAktif = penggunaList.filter((u) => u.role === "SUPER_ADMIN" && u.aktif).length;
   const adalahSaya = (u: Pengguna) => penggunaSaya != null && u.id === penggunaSaya.id;
-  /* Admin terakhir yang masih aktif: tombol hapus/nonaktif/turun-peran
-     dimatikan (server juga menolak bila dipaksa). */
-  const adminTerakhir = (u: Pengguna) => u.role === "ADMIN" && u.aktif && jumlahAdminAktif <= 1;
+  /* Super Admin terakhir yang masih aktif: tombol hapus/nonaktif/
+     turun-peran dimatikan (server juga menolak bila dipaksa). */
+  const superAdminTerakhir = (u: Pengguna) => u.role === "SUPER_ADMIN" && u.aktif && jumlahSuperAdminAktif <= 1;
+  /* Admin GA hanya boleh mengelola akun Wakil Divisi; akun ADMIN /
+     SUPER_ADMIN hanya bisa dikelola Super Admin. */
+  const bolehKelolaAkun = (u: Pengguna) => sayaSuper || u.role === "WAKIL_DIVISI";
 
   const muatUlang = () => queryClient.invalidateQueries({ queryKey: ["pengguna"] });
 
@@ -8232,13 +8409,23 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
         divisi: form.role === "WAKIL_DIVISI" ? form.divisi : null,
       });
     },
+    onMutate: () => {
+      if (!form) return { sebelumnya: undefined as { pengguna: Pengguna[] } | undefined };
+      const sebelumnya = queryClient.getQueryData<{ pengguna: Pengguna[] }>(["pengguna"]);
+      const baris: Pengguna = { id: -Date.now(), nama: form.nama.trim(), email: form.email.trim(), role: form.role, divisi: form.role === "WAKIL_DIVISI" ? form.divisi : null, aktif: true, dibuat: new Date().toISOString() };
+      queryClient.setQueryData<{ pengguna: Pengguna[] }>(["pengguna"], (lama) => (lama ? { ...lama, pengguna: optimisPengguna(lama.pengguna, { jenis: "tambah", baris }) } : lama));
+      return { sebelumnya };
+    },
     onSuccess: () => {
-      muatUlang();
       notify(`Akun ${form?.nama ?? ""} berhasil dibuat — bagikan email & passwordnya ke yang bersangkutan`);
       setForm(null);
       setError("");
     },
-    onError: (e) => setError(e instanceof Error ? e.message : "Gagal membuat akun"),
+    onError: (e, _v, ctx) => {
+      if (ctx?.sebelumnya) queryClient.setQueryData(["pengguna"], ctx.sebelumnya);
+      setError(e instanceof Error ? e.message : "Gagal membuat akun");
+    },
+    onSettled: () => muatUlang(),
   });
 
   const simpanEdit = useMutation({
@@ -8254,13 +8441,22 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
         divisi: editRole === "WAKIL_DIVISI" ? editDivisi : null,
       });
     },
+    onMutate: () => {
+      if (!editing) return { sebelumnya: undefined as { pengguna: Pengguna[] } | undefined };
+      const sebelumnya = queryClient.getQueryData<{ pengguna: Pengguna[] }>(["pengguna"]);
+      queryClient.setQueryData<{ pengguna: Pengguna[] }>(["pengguna"], (lama) => (lama ? { ...lama, pengguna: optimisPengguna(lama.pengguna, { jenis: "ubah", id: editing.id, patch: { nama: editNama.trim(), role: editRole, divisi: editRole === "WAKIL_DIVISI" ? editDivisi : null } }) } : lama));
+      return { sebelumnya };
+    },
     onSuccess: () => {
-      muatUlang();
       notify("Pengguna berhasil diubah");
       setEditing(null);
       setError("");
     },
-    onError: (e) => setError(e instanceof Error ? e.message : "Gagal mengubah pengguna"),
+    onError: (e, _v, ctx) => {
+      if (ctx?.sebelumnya) queryClient.setQueryData(["pengguna"], ctx.sebelumnya);
+      setError(e instanceof Error ? e.message : "Gagal mengubah pengguna");
+    },
+    onSettled: () => muatUlang(),
   });
 
   const resetPassword = useMutation({
@@ -8281,21 +8477,37 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
   const setAktif = useMutation({
     mutationFn: ({ u, aktif }: { u: Pengguna; aktif: boolean }) =>
       api.setAktifPengguna({ token: sesiToken(), id: u.id, aktif }),
+    onMutate: (v: { u: Pengguna; aktif: boolean }) => {
+      const sebelumnya = queryClient.getQueryData<{ pengguna: Pengguna[] }>(["pengguna"]);
+      queryClient.setQueryData<{ pengguna: Pengguna[] }>(["pengguna"], (lama) => (lama ? { ...lama, pengguna: optimisPengguna(lama.pengguna, { jenis: "ubah", id: v.u.id, patch: { aktif: v.aktif } }) } : lama));
+      return { sebelumnya };
+    },
     onSuccess: (_d, v) => {
-      muatUlang();
       notify(v.aktif ? `Akun ${v.u.nama} diaktifkan kembali` : `Akun ${v.u.nama} dinonaktifkan — tidak bisa login lagi`);
     },
-    onError: (e) => notify(e instanceof Error ? e.message : "Gagal mengubah status akun"),
+    onError: (e, _v, ctx) => {
+      if (ctx?.sebelumnya) queryClient.setQueryData(["pengguna"], ctx.sebelumnya);
+      notify(e instanceof Error ? e.message : "Gagal mengubah status akun");
+    },
+    onSettled: () => muatUlang(),
   });
 
   const hapus = useMutation({
     mutationFn: (id: number) => api.deletePengguna({ token: sesiToken(), id }),
+    onMutate: (id: number) => {
+      const sebelumnya = queryClient.getQueryData<{ pengguna: Pengguna[] }>(["pengguna"]);
+      queryClient.setQueryData<{ pengguna: Pengguna[] }>(["pengguna"], (lama) => (lama ? { ...lama, pengguna: optimisPengguna(lama.pengguna, { jenis: "hapus", id }) } : lama));
+      return { sebelumnya };
+    },
     onSuccess: () => {
-      muatUlang();
       notify("Pengguna dihapus");
       setHapusTarget(null);
     },
-    onError: (e) => notify(e instanceof Error ? e.message : "Gagal menghapus pengguna"),
+    onError: (e, _v, ctx) => {
+      if (ctx?.sebelumnya) queryClient.setQueryData(["pengguna"], ctx.sebelumnya);
+      notify(e instanceof Error ? e.message : "Gagal menghapus pengguna");
+    },
+    onSettled: () => muatUlang(),
   });
 
   function bukaEdit(u: Pengguna) {
@@ -8311,7 +8523,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
       <HeaderStok
         atas="Data Master"
         judul={`Kelola Pengguna — ${penggunaList.length} akun`}
-        deskripsi="Admin GA membuat akun wakil divisi di sini. Wakil divisi hanya bisa membuat permintaan untuk divisinya sendiri; akun Admin GA punya akses penuh. Akun yang dinonaktifkan tidak bisa login."
+        deskripsi="Super Admin mengelola semua akun; Admin GA hanya bisa mengelola akun Wakil Divisi. Wakil divisi hanya bisa membuat permintaan untuk divisinya sendiri. Akun yang dinonaktifkan tidak bisa login."
         aksi={
           <button onClick={() => { setError(""); setForm({ nama: "", email: "", password: "", role: "WAKIL_DIVISI", divisi: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
             <Plus size={16} /> Tambah Pengguna
@@ -8342,14 +8554,14 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                     </div>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${u.aktif ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>{u.aktif ? "Aktif" : "Nonaktif"}</span>
                   </div>
-                  <p className="mt-2 text-sm text-[var(--text)]">{u.role === "ADMIN" ? "Admin GA" : `Wakil Divisi · ${u.divisi ?? "—"}`}</p>
+                  <p className="mt-2 text-sm text-[var(--text)]">{labelPeran(u.role, u.divisi)}</p>
                   <div className="mt-3 flex flex-wrap justify-end gap-2">
-                    <button type="button" onClick={() => bukaEdit(u)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] ${btnOutline}`}>Edit</button>
-                    <button type="button" onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] ${btnOutline}`}>Reset Password</button>
-                    <button type="button" disabled={adalahSaya(u) || adminTerakhir(u) || setAktif.isPending} onClick={() => setAktif.mutate({ u, aktif: !u.aktif })} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40">
+                    <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Edit pengguna" : "Hanya Super Admin yang bisa mengubah akun Admin/Super Admin"} onClick={() => bukaEdit(u)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Edit</button>
+                    <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Reset password" : "Hanya Super Admin yang bisa mereset password akun Admin/Super Admin"} onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Reset Password</button>
+                    <button type="button" disabled={adalahSaya(u) || superAdminTerakhir(u) || !bolehKelolaAkun(u) || setAktif.isPending} onClick={() => setAktif.mutate({ u, aktif: !u.aktif })} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40">
                       {u.aktif ? "Nonaktifkan" : "Aktifkan"}
                     </button>
-                    {!adalahSaya(u) && !adminTerakhir(u) && <BtnHapus label={`Hapus pengguna ${u.nama}`} onClick={() => setHapusTarget(u)} />}
+                    {!adalahSaya(u) && !superAdminTerakhir(u) && bolehKelolaAkun(u) && <BtnHapus label={`Hapus pengguna ${u.nama}`} onClick={() => setHapusTarget(u)} />}
                   </div>
                 </div>
               ))}
@@ -8372,18 +8584,24 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                     <tr key={u.id} className="hover:bg-[var(--surface2)]">
                       <td className="py-2.5 pr-2 font-semibold text-[var(--text)]">{u.nama}{adalahSaya(u) && <span className="ml-1 text-xs font-semibold text-[var(--dim)]">(Anda)</span>}</td>
                       <td className="py-2.5 pr-2 text-[var(--text)]">{u.email}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{u.role === "ADMIN" ? "Admin GA" : "Wakil Divisi"}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{labelPeran(u.role, u.divisi)}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{u.divisi ?? "—"}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2"><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${u.aktif ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>{u.aktif ? "Aktif" : "Nonaktif"}</span></td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{u.dibuat ? tanggalID(u.dibuat.slice(0, 10)) : "—"}</td>
                       <td className="whitespace-nowrap py-2.5">
                         <div className="flex items-center gap-1.5">
-                          <BtnEdit label={`Edit pengguna ${u.nama}`} onClick={() => bukaEdit(u)} />
-                          <button type="button" onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} title="Reset password" aria-label={`Reset password ${u.nama}`} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] ${btnOutline}`}>Reset</button>
-                          <button type="button" disabled={adalahSaya(u) || adminTerakhir(u) || setAktif.isPending} onClick={() => setAktif.mutate({ u, aktif: !u.aktif })} title={u.aktif ? "Nonaktifkan akun (tidak bisa login)" : "Aktifkan kembali"} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>
+                          {bolehKelolaAkun(u) ? (
+                            <BtnEdit label={`Edit pengguna ${u.nama}`} onClick={() => bukaEdit(u)} />
+                          ) : (
+                            <span title="Hanya Super Admin yang bisa mengubah akun Admin/Super Admin" aria-label="Edit tidak tersedia" className="inline-block rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--dim)] opacity-50">
+                              <Pencil size={15} />
+                            </span>
+                          )}
+                          <button type="button" disabled={!bolehKelolaAkun(u)} onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} title={bolehKelolaAkun(u) ? "Reset password" : "Hanya Super Admin yang bisa mereset password akun Admin/Super Admin"} aria-label={`Reset password ${u.nama}`} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Reset</button>
+                          <button type="button" disabled={adalahSaya(u) || superAdminTerakhir(u) || !bolehKelolaAkun(u) || setAktif.isPending} onClick={() => setAktif.mutate({ u, aktif: !u.aktif })} title={u.aktif ? "Nonaktifkan akun (tidak bisa login)" : "Aktifkan kembali"} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>
                             {u.aktif ? "Nonaktifkan" : "Aktifkan"}
                           </button>
-                          {!adalahSaya(u) && !adminTerakhir(u) && <BtnHapus label={`Hapus pengguna ${u.nama}`} onClick={() => setHapusTarget(u)} />}
+                          {!adalahSaya(u) && !superAdminTerakhir(u) && bolehKelolaAkun(u) && <BtnHapus label={`Hapus pengguna ${u.nama}`} onClick={() => setHapusTarget(u)} />}
                         </div>
                       </td>
                     </tr>
@@ -8409,9 +8627,10 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                 <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Min. 8 karakter, huruf besar + angka + simbol" className={inputCls} />
               </Field>
               <Field label="Peran">
-                <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as "ADMIN" | "WAKIL_DIVISI", divisi: e.target.value === "ADMIN" ? "" : form.divisi })} className={inputCls}>
+                <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as "SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI", divisi: e.target.value === "WAKIL_DIVISI" ? form.divisi : "" })} className={inputCls}>
                   <option value="WAKIL_DIVISI">Wakil Divisi</option>
-                  <option value="ADMIN">Admin GA</option>
+                  {sayaSuper && <option value="ADMIN">Admin GA</option>}
+                  {sayaSuper && <option value="SUPER_ADMIN">Super Admin</option>}
                 </select>
               </Field>
               {form.role === "WAKIL_DIVISI" && (
@@ -8448,12 +8667,14 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                 <input value={editing.email} readOnly aria-readonly className={`${inputCls} bg-[var(--surface)]`} title="Email tidak bisa diubah" />
               </Field>
               <Field label="Peran">
-                <select value={editRole} disabled={adalahSaya(editing)} onChange={(e) => setEditRole(e.target.value as "ADMIN" | "WAKIL_DIVISI")} className={inputCls}>
+                <select value={editRole} disabled={adalahSaya(editing) || !bolehKelolaAkun(editing)} onChange={(e) => setEditRole(e.target.value as "SUPER_ADMIN" | "ADMIN" | "WAKIL_DIVISI")} className={inputCls}>
                   <option value="WAKIL_DIVISI">Wakil Divisi</option>
-                  <option value="ADMIN">Admin GA</option>
+                  {sayaSuper && <option value="ADMIN">Admin GA</option>}
+                  {sayaSuper && <option value="SUPER_ADMIN">Super Admin</option>}
                 </select>
                 {adalahSaya(editing) && <p className="mt-1 text-xs text-[var(--dim)]">Peran akun sendiri tidak bisa diubah di sini.</p>}
-                {adminTerakhir(editing) && <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Ini admin terakhir yang aktif — perannya tidak bisa diturunkan.</p>}
+                {!bolehKelolaAkun(editing) && <p className="mt-1 text-xs text-[var(--dim)]">Hanya Super Admin yang bisa mengubah akun Admin/Super Admin.</p>}
+                {superAdminTerakhir(editing) && <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Ini Super Admin terakhir yang aktif — perannya tidak bisa diturunkan.</p>}
               </Field>
               {editRole === "WAKIL_DIVISI" && (
                 <Field label="Divisi">
@@ -8973,7 +9194,7 @@ export function App() {
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold">Halo, {user}</p>
-              <p className="text-xs text-slate-300">{isWakil ? `Wakil Divisi · ${pengguna?.divisi ?? ""}` : "Pengguna terdaftar"}</p>
+              <p className="text-xs text-slate-300">{isWakil ? `Wakil Divisi · ${pengguna?.divisi ?? ""}` : pengguna?.role === "SUPER_ADMIN" ? "Super Admin" : "Admin GA"}</p>
             </div>
           </div>
           <button
@@ -9020,6 +9241,11 @@ export function App() {
           {notice && (
             <p role="status" className="mb-4 rounded-xl bg-green-100 px-4 py-3 text-sm font-semibold text-green-900 dark:bg-green-950 dark:text-green-200">
               {notice}
+            </p>
+          )}
+          {data.isFetching && data.data && (
+            <p role="status" className="mb-4 rounded-xl bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+              Memuat ulang data…
             </p>
           )}
 
@@ -9712,7 +9938,7 @@ export function App() {
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">Halo, {user}</p>
-                  <p className="text-xs text-slate-300">{isWakil ? `Wakil Divisi · ${pengguna?.divisi ?? ""}` : "Pengguna terdaftar"}</p>
+                  <p className="text-xs text-slate-300">{isWakil ? `Wakil Divisi · ${pengguna?.divisi ?? ""}` : pengguna?.role === "SUPER_ADMIN" ? "Super Admin" : "Admin GA"}</p>
                 </div>
               </div>
               <button

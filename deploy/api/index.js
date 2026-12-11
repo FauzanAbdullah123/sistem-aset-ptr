@@ -412,17 +412,35 @@ async function penggunaDariSesi(event) {
     id: u.id,
     nama: u.nama,
     email: u.email,
-    role: u.role === "WAKIL_DIVISI" ? "WAKIL_DIVISI" : "ADMIN",
+    role:
+      u.role === "SUPER_ADMIN" || u.role === "WAKIL_DIVISI" ? u.role : "ADMIN",
     divisi: u.divisi ?? null,
     aktif: u.aktif !== false,
   };
 }
 
-/* Hanya Admin GA. Wakil divisi yang memanggil aksi admin mendapat 403. */
+/* ADMIN + SUPER_ADMIN (akses penuh). Wakil divisi yang memanggil
+   aksi admin mendapat 403. */
 async function requireAdmin(event) {
   const me = await penggunaDariSesi(event);
-  if (me.role !== "ADMIN") throw new UserError("Akses ini hanya untuk Admin GA", 403);
+  if (me.role === "WAKIL_DIVISI") throw new UserError("Akses ini hanya untuk Admin GA", 403);
   return me;
+}
+
+/* Hanya Super Admin (Zan, 11 Des 2026): mengelola akun ADMIN /
+   SUPER_ADMIN — Admin GA hanya boleh mengelola Wakil Divisi. */
+async function requireSuperAdmin(event) {
+  const me = await penggunaDariSesi(event);
+  if (me.role !== "SUPER_ADMIN") throw new UserError("Akses ini hanya untuk Super Admin", 403);
+  return me;
+}
+
+/* Jumlah pengguna aktif dengan peran tertentu (penjaga Super Admin
+   terakhir: tidak boleh dihapus/dinonaktifkan/diturunkan bila
+   tinggal satu). */
+async function jumlahAktifPeran(role) {
+  const semua = await db("users?select=id,role,aktif");
+  return (semua || []).filter((u) => (u.role ?? "ADMIN") === role && u.aktif !== false).length;
 }
 
 /* ---------------- Rate limit login / daftar ---------------- */
@@ -779,14 +797,14 @@ const schemas = {
     nama: z.string().trim().min(2, "Nama lengkap wajib diisi").max(80),
     email: z.string().trim().toLowerCase().email("Email tidak valid").max(100),
     password: passwordKuat,
-    role: z.enum(["ADMIN", "WAKIL_DIVISI"]),
+    role: z.enum(["SUPER_ADMIN", "ADMIN", "WAKIL_DIVISI"]),
     divisi: z.enum(["UFS", "Kino GT", "Kino MT", "FFI", "Head Office", "Unilever"]).nullable().optional(),
   }),
   updatePengguna: z.object({
     token: tokenField,
     id: z.number().int().positive(),
     nama: z.string().trim().min(2, "Nama lengkap wajib diisi").max(80),
-    role: z.enum(["ADMIN", "WAKIL_DIVISI"]),
+    role: z.enum(["SUPER_ADMIN", "ADMIN", "WAKIL_DIVISI"]),
     divisi: z.enum(["UFS", "Kino GT", "Kino MT", "FFI", "Head Office", "Unilever"]).nullable().optional(),
   }),
   resetPasswordPengguna: z.object({
@@ -1273,6 +1291,7 @@ function mapPermintaan(r, namaById) {
     diajukanOleh: r.user_id != null ? (namaById?.get(r.user_id) ?? null) : null,
     userId: r.user_id ?? null,
     pengadaanId: r.pengadaan_id ?? null,
+    statusSebelumGabung: r.status_sebelum_gabung ?? null,
     barangId: r.barang_id,
     namaBarang: r.nama_barang,
     spesifikasi: r.spesifikasi,
@@ -2166,7 +2185,24 @@ const actions = {
   async deletePengadaan(ctx, args) {
     await requireAdmin(ctx.event);
     const lama = await ambilPengadaan(args.id);
+    /* Kembalikan permintaan yang tertaut: pengadaan_id di-set null
+       otomatis oleh FK on delete set null, jadi ambil dulu
+       SEBELUM hapus. Status kembali seperti sebelum digabung. */
+    const tertaut = await db(
+      `permintaan_barang?pengadaan_id=eq.${args.id}&status=eq.${q("DALAM PENGADAAN")}&select=id,status_sebelum_gabung`,
+    ).catch(() => []);
     await db(`pengadaan?id=eq.${args.id}`, { method: "DELETE" });
+    for (const r of tertaut || []) {
+      await db(`permintaan_barang?id=eq.${r.id}`, {
+        method: "PATCH",
+        body: {
+          status: r.status_sebelum_gabung === "DISETUJUI" ? "DISETUJUI" : "DIAJUKAN",
+          pengadaan_id: null,
+          status_sebelum_gabung: null,
+        },
+        headers: { prefer: "return=minimal" },
+      });
+    }
     if (lama?.foto_ttd_key) await hapusFotoStorage(lama.foto_ttd_key);
     return { result: { ok: true } };
   },
@@ -2194,7 +2230,12 @@ const actions = {
   },
 
   async createPengguna(ctx, args) {
-    await requireAdmin(ctx.event);
+    const me = await requireAdmin(ctx.event);
+    /* Akun ADMIN / SUPER_ADMIN hanya boleh dibuat Super Admin;
+       Admin GA hanya boleh membuat Wakil Divisi. */
+    if (args.role !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
+      throw new UserError("Hanya Super Admin yang bisa membuat akun Admin/Super Admin", 403);
+    }
     if (args.role === "WAKIL_DIVISI" && !args.divisi) {
       throw new UserError("Divisi wajib dipilih untuk Wakil Divisi");
     }
@@ -2230,11 +2271,17 @@ const actions = {
     }
     const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
-    /* Admin terakhir tidak boleh diturunkan perannya. */
-    if ((target.role ?? "ADMIN") === "ADMIN" && args.role !== "ADMIN") {
-      const semua = await db("users?select=id,role,aktif");
-      const adminAktif = (semua || []).filter((u) => (u.role ?? "ADMIN") === "ADMIN" && u.aktif !== false);
-      if (adminAktif.length <= 1) throw new UserError("Tidak bisa mengubah peran admin terakhir");
+    const peranTarget = target.role ?? "ADMIN";
+    /* Akun ADMIN / SUPER_ADMIN hanya boleh diubah Super Admin;
+       Admin GA hanya boleh mengubah Wakil Divisi. */
+    if ((peranTarget !== "WAKIL_DIVISI" || args.role !== "WAKIL_DIVISI") && me.role !== "SUPER_ADMIN") {
+      throw new UserError("Hanya Super Admin yang bisa mengubah akun Admin/Super Admin", 403);
+    }
+    /* Super Admin terakhir tidak boleh diturunkan perannya. */
+    if (peranTarget === "SUPER_ADMIN" && args.role !== "SUPER_ADMIN") {
+      if ((await jumlahAktifPeran("SUPER_ADMIN")) <= 1) {
+        throw new UserError("Tidak bisa menurunkan peran Super Admin terakhir");
+      }
     }
     await db(`users?id=eq.${args.id}`, {
       method: "PATCH",
@@ -2245,9 +2292,14 @@ const actions = {
   },
 
   async resetPasswordPengguna(ctx, args) {
-    await requireAdmin(ctx.event);
-    const target = (await db(`users?id=eq.${args.id}&select=id&limit=1`))?.[0];
+    const me = await requireAdmin(ctx.event);
+    const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
+    /* Password akun ADMIN / SUPER_ADMIN hanya boleh direset Super
+       Admin (reset = pengambilalihan akun). */
+    if ((target.role ?? "ADMIN") !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
+      throw new UserError("Hanya Super Admin yang bisa mereset password akun Admin/Super Admin", 403);
+    }
     const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
     const passwordHash = await hashPassword(args.password, salt);
     await db(`users?id=eq.${args.id}`, {
@@ -2263,10 +2315,17 @@ const actions = {
     if (args.id === me.id) throw new UserError("Tidak bisa menonaktifkan akun sendiri");
     const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
-    if (!args.aktif && (target.role ?? "ADMIN") === "ADMIN") {
-      const semua = await db("users?select=id,role,aktif");
-      const adminAktif = (semua || []).filter((u) => (u.role ?? "ADMIN") === "ADMIN" && u.aktif !== false);
-      if (adminAktif.length <= 1) throw new UserError("Tidak bisa menonaktifkan admin terakhir");
+    const peranTarget = target.role ?? "ADMIN";
+    /* Akun ADMIN / SUPER_ADMIN hanya boleh diaktifkan/dinonaktifkan
+       Super Admin. */
+    if (peranTarget !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
+      throw new UserError("Hanya Super Admin yang bisa mengubah status akun Admin/Super Admin", 403);
+    }
+    /* Super Admin terakhir tidak boleh dinonaktifkan. */
+    if (!args.aktif && peranTarget === "SUPER_ADMIN") {
+      if ((await jumlahAktifPeran("SUPER_ADMIN")) <= 1) {
+        throw new UserError("Tidak bisa menonaktifkan Super Admin terakhir");
+      }
     }
     await db(`users?id=eq.${args.id}`, {
       method: "PATCH",
@@ -2281,10 +2340,16 @@ const actions = {
     if (args.id === me.id) throw new UserError("Tidak bisa menghapus akun sendiri");
     const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
-    if ((target.role ?? "ADMIN") === "ADMIN") {
-      const semua = await db("users?select=id,role,aktif");
-      const adminAktif = (semua || []).filter((u) => (u.role ?? "ADMIN") === "ADMIN" && u.aktif !== false);
-      if (adminAktif.length <= 1) throw new UserError("Tidak bisa menghapus admin terakhir");
+    const peranTarget = target.role ?? "ADMIN";
+    /* Akun ADMIN / SUPER_ADMIN hanya boleh dihapus Super Admin. */
+    if (peranTarget !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
+      throw new UserError("Hanya Super Admin yang bisa menghapus akun Admin/Super Admin", 403);
+    }
+    /* Super Admin terakhir tidak boleh dihapus. */
+    if (peranTarget === "SUPER_ADMIN") {
+      if ((await jumlahAktifPeran("SUPER_ADMIN")) <= 1) {
+        throw new UserError("Tidak bisa menghapus Super Admin terakhir");
+      }
     }
     await db(`users?id=eq.${args.id}`, { method: "DELETE" });
     return { result: { ok: true } };
@@ -2299,9 +2364,9 @@ const actions = {
     await requireAdmin(ctx.event);
     /* Prasyarat: kolom pengadaan_id (migrasi 202612110001). Dicek dulu
        SEBELUM pengadaan dibuat supaya tidak ada setengah jalan. */
-    const probe = await db("permintaan_barang?select=pengadaan_id&limit=1").catch(() => null);
+    const probe = await db("permintaan_barang?select=pengadaan_id,status_sebelum_gabung&limit=1").catch(() => null);
     if (!probe) {
-      throw new UserError("Migrasi permintaan digital (202612110001) belum dijalankan di Supabase");
+      throw new UserError("Migrasi permintaan digital (202612110001 / 202612110002) belum dijalankan di Supabase");
     }
     const ids = [...new Set(args.permintaanIds)];
     const rows = await db(`permintaan_barang?id=in.(${ids.join(",")})&select=*`);
@@ -2342,7 +2407,7 @@ const actions = {
     for (const id of ids) {
       await db(`permintaan_barang?id=eq.${id}`, {
         method: "PATCH",
-        body: { status: "DALAM PENGADAAN", pengadaan_id: pengadaanId },
+        body: { status: "DALAM PENGADAAN", pengadaan_id: pengadaanId, status_sebelum_gabung: byId.get(id).status },
         headers: { prefer: "return=minimal" },
       });
     }
