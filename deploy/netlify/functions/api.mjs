@@ -1009,7 +1009,7 @@ function ringkasCascadeMaster(cascade) {
 async function kodeDivisiDari(divisi) {
   const rows = await db("master_items?category=eq.divisi&select=name,code");
   const found = (rows || []).find((r) => r.name === divisi);
-  if (found?.code) return found.code.toUpperCase().slice(0, 4);
+  if (found?.code) return found.code.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
   const letters = divisi.replace(/[^A-Za-z]/g, "").toUpperCase();
   return (letters.slice(0, 3) || "PTR").padEnd(3, "X");
 }
