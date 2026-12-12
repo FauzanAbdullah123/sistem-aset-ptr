@@ -145,7 +145,10 @@ type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: strin
    wakil satu divisi (hanya Permintaan Divisi milik divisinya; divisi
    kosong = akun daftar sendiri yang belum diaktifkan Super Admin). */
 type Peran = "SUPER_ADMIN" | "OWNER" | "ADMIN" | "WAKIL_DIVISI";
-type Pengguna = { id: number; nama: string; email: string; role: Peran; divisi: string | null; aktif: boolean; dibuat: string };
+type Pengguna = { id: number; nama: string; email: string; role: Peran; divisi: string | null; aktif: boolean; dibuat: string;
+  /* Status online + terakhir aktif (Zan, 12 Des 2026): server hanya
+     mengirim field ini ke Super Admin; peran lain tidak menerimanya. */
+  last_seen_at?: string | null; online?: boolean };
 /* Divisi modul Stok — Title Case (sama persis dengan DIVISI_STOK di API
    dan check constraint migrasi 202612110001). JANGAN tulis KINO GT /
    KINO MT capslock: data permintaan di DB sudah Title Case ("Kino GT")
@@ -956,6 +959,34 @@ function tanggalID(iso: string): string {
     month: "short",
     year: "numeric",
   });
+}
+
+/* Terakhir aktif pengguna format Indonesia WIB, mis.
+   "12 Des 2026, 20.15 WIB" (khusus tampilan Super Admin). */
+function terakhirAktifID(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  const tgl = d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" });
+  const jam = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Jakarta" }).replace(":", ".");
+  return `${tgl}, ${jam} WIB`;
+}
+
+/* Indikator online/terakhir aktif — hanya dirender untuk Super Admin. */
+function StatusOnlinePengguna({ u }: { u: Pengguna }) {
+  if (u.online) {
+    return (
+      <span className="inline-flex items-center gap-1.5 font-semibold text-green-700 dark:text-green-400">
+        <span className="inline-block h-2 w-2 rounded-full bg-green-500" aria-hidden />
+        Online
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[var(--dim)]">
+      <span className="inline-block h-2 w-2 rounded-full bg-gray-400" aria-hidden />
+      {u.last_seen_at ? `Terakhir aktif: ${terakhirAktifID(u.last_seen_at)}` : "Belum pernah aktif"}
+    </span>
+  );
 }
 
 /* QR ASET (bukan QR Lokasi): isinya URL langsung ke halaman detail aset,
@@ -9560,6 +9591,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${u.aktif ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>{u.aktif ? "Aktif" : "Nonaktif"}</span>
                   </div>
                   <p className="mt-2 text-sm text-[var(--text)]">{labelPeran(u.role, u.divisi)}</p>
+                  {sayaSuper && <p className="mt-1 text-xs"><StatusOnlinePengguna u={u} /></p>}
                   <div className="mt-3 flex flex-wrap justify-end gap-2">
                     <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Edit pengguna" : "Hanya Super Admin yang bisa mengubah akun Owner/Admin/Super Admin"} onClick={() => bukaEdit(u)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Edit</button>
                     <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Reset password" : "Hanya Super Admin yang bisa mereset password akun Owner/Admin/Super Admin"} onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Reset Password</button>
@@ -9580,6 +9612,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                     <th className="py-2 pr-2">Peran</th>
                     <th className="py-2 pr-2">Divisi</th>
                     <th className="py-2 pr-2">Status</th>
+                    {sayaSuper && <th className="py-2 pr-2">Online / Terakhir Aktif</th>}
                     <th className="py-2 pr-2">Dibuat</th>
                     <th className="py-2">Aksi</th>
                   </tr>
@@ -9592,6 +9625,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{labelPeran(u.role, u.divisi)}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{u.divisi ?? "—"}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2"><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${u.aktif ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>{u.aktif ? "Aktif" : "Nonaktif"}</span></td>
+                      {sayaSuper && <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]"><StatusOnlinePengguna u={u} /></td>}
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{u.dibuat ? tanggalID(u.dibuat.slice(0, 10)) : "—"}</td>
                       <td className="whitespace-nowrap py-2.5">
                         <div className="flex items-center gap-1.5">

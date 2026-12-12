@@ -389,6 +389,13 @@ async function buatSesi(email, nama) {
     },
     headers: { prefer: "return=minimal" },
   });
+  /* Login = aktivitas: catat terakhir aktif pengguna (abaikan gagal,
+     mis. pra-migrasi 202612120001). */
+  await db(`users?email=eq.${q(email)}`, {
+    method: "PATCH",
+    body: { last_seen_at: new Date().toISOString() },
+    headers: { prefer: "return=minimal" },
+  }).catch(() => {});
   return `${COOKIE_SESI}=${token}; Path=/; Max-Age=${30 * 24 * 60 * 60}; HttpOnly; Secure; SameSite=Lax`;
 }
 
@@ -417,9 +424,21 @@ async function requireSession(event) {
     /* Request sah = aktivitas: geser last_seen_at (ter-throttle).
        Gagal menulis tidak boleh menggagalkan request pengguna. */
     if (!Number.isFinite(terakhir) || sekarang - terakhir >= SESI_SENTUH_MIN_MS) {
+      const isoSekarang = new Date(sekarang).toISOString();
       await db(`sessions?token_hash=eq.${q(hash)}`, {
         method: "PATCH",
-        body: { last_seen_at: new Date(sekarang).toISOString() },
+        body: { last_seen_at: isoSekarang },
+        headers: { prefer: "return=minimal" },
+      }).catch(() => {});
+      /* Terakhir aktif pengguna (Zan, 12 Des 2026): dicatat di
+         users.last_seen_at (migrasi 202612120001) dengan throttle yang
+         sama, supaya status online/terakhir aktif tetap ada walau sesi
+         sudah terhapus (idle/logout). Pra-migrasi PATCH ini gagal dan
+         diabaikan. Hanya Super Admin yang boleh melihatnya (lihat
+         listPengguna). */
+      await db(`users?email=eq.${q(sesi.email)}`, {
+        method: "PATCH",
+        body: { last_seen_at: isoSekarang },
         headers: { prefer: "return=minimal" },
       }).catch(() => {});
     }
@@ -2658,6 +2677,11 @@ const actions = {
     const terlihat = (rows || []).filter(
       (u) => me.role === "SUPER_ADMIN" || (u.role ?? "ADMIN") !== "SUPER_ADMIN",
     );
+    /* Status online + terakhir aktif (Zan, 12 Des 2026) HANYA untuk
+       Super Admin: peran lain tidak menerima field-nya sama sekali di
+       payload. Online = aktivitas terakhir dalam 5 menit. */
+    const sayaSuper = me.role === "SUPER_ADMIN";
+    const sekarang = Date.now();
     return {
       result: {
         pengguna: terlihat.map((u) => ({
@@ -2668,6 +2692,14 @@ const actions = {
           divisi: u.divisi ?? null,
           aktif: u.aktif !== false,
           dibuat: u.created_at,
+          ...(sayaSuper
+            ? {
+                last_seen_at: u.last_seen_at ?? null,
+                online:
+                  !!u.last_seen_at &&
+                  sekarang - new Date(u.last_seen_at).getTime() <= 5 * 60 * 1000,
+              }
+            : {}),
         })),
       },
     };
