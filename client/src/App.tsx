@@ -138,16 +138,16 @@ type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string
 type PengadaanItem = { id: number; barangId: number | null; namaBarang: string; merkSpesifikasi: string | null; satuan: string | null; qty: number; hargaSatuan: number | null; keterangan: string | null };
 type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
 /* Pengguna Sistem Manajemen GA (Kelola Pengguna, Zan 11 Des 2026):
-   SUPER_ADMIN = Super Admin (Zan — akses penuh + kelola akun semua
-   peran); OWNER = Pak Yudha (sejak 12 Des 2026 haknya SAMA seperti
-   Super Admin, bedanya hanya label); ADMIN = HRGA (akses
+   SUPER_ADMIN = Super Admin (Zan — akses penuh + kelola akun OWNER /
+   ADMIN / SUPER_ADMIN); OWNER = Pak Yudha (operasional penuh seperti
+   HRGA, kelola pengguna hanya Wakil Divisi); ADMIN = HRGA (akses
    penuh, kelola pengguna hanya untuk Wakil Divisi); WAKIL_DIVISI =
    wakil satu divisi (hanya Permintaan Divisi milik divisinya; divisi
    kosong = akun daftar sendiri yang belum diaktifkan Super Admin). */
 type Peran = "SUPER_ADMIN" | "OWNER" | "ADMIN" | "WAKIL_DIVISI";
 type Pengguna = { id: number; nama: string; email: string; role: Peran; divisi: string | null; aktif: boolean; dibuat: string;
   /* Status online + terakhir aktif (Zan, 12 Des 2026): server hanya
-     mengirim field ini ke Super Admin/Owner; peran lain tidak. */
+     mengirim field ini ke Super Admin; peran lain tidak menerimanya. */
   last_seen_at?: string | null; online?: boolean };
 /* Divisi modul Stok — Title Case (sama persis dengan DIVISI_STOK di API
    dan check constraint migrasi 202612110001). JANGAN tulis KINO GT /
@@ -9418,16 +9418,14 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
 
   const daftar = useQuery({ queryKey: ["pengguna", sesiEpoch()], queryFn: () => api.listPengguna({ token: sesiToken() }) });
   const penggunaList: Pengguna[] = (daftar.data as unknown as { pengguna: Pengguna[] } | undefined)?.pengguna ?? [];
-  /* Hak penuh setara Super Admin: Super Admin dan Owner (Zan,
-     12 Des 2026). Semua gerbang UI "khusus Super Admin" memakai ini. */
-  const sayaSuper = penggunaSaya?.role === "SUPER_ADMIN" || penggunaSaya?.role === "OWNER";
+  const sayaSuper = penggunaSaya?.role === "SUPER_ADMIN";
   const jumlahSuperAdminAktif = penggunaList.filter((u) => u.role === "SUPER_ADMIN" && u.aktif).length;
   const adalahSaya = (u: Pengguna) => penggunaSaya != null && u.id === penggunaSaya.id;
   /* Super Admin terakhir yang masih aktif: tombol hapus/nonaktif/
      turun-peran dimatikan (server juga menolak bila dipaksa). */
   const superAdminTerakhir = (u: Pengguna) => u.role === "SUPER_ADMIN" && u.aktif && jumlahSuperAdminAktif <= 1;
-  /* HRGA hanya boleh mengelola akun Wakil Divisi; akun OWNER /
-     ADMIN / SUPER_ADMIN hanya bisa dikelola Super Admin/Owner. */
+  /* HRGA dan Owner hanya boleh mengelola akun Wakil Divisi; akun
+     OWNER / ADMIN / SUPER_ADMIN hanya bisa dikelola Super Admin. */
   const bolehKelolaAkun = (u: Pengguna) => sayaSuper || u.role === "WAKIL_DIVISI";
 
   const muatUlang = () => queryClient.invalidateQueries({ queryKey: ["pengguna", sesiEpoch()] });
@@ -9595,7 +9593,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                   <p className="mt-2 text-sm text-[var(--text)]">{labelPeran(u.role, u.divisi)}</p>
                   {sayaSuper && <p className="mt-1 text-xs"><StatusOnlinePengguna u={u} /></p>}
                   <div className="mt-3 flex flex-wrap justify-end gap-2">
-                    <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Edit pengguna" : "Hanya Super Admin/Owner yang bisa mengubah akun Owner/Admin/Super Admin"} onClick={() => bukaEdit(u)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Edit</button>
+                    <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Edit pengguna" : "Hanya Super Admin yang bisa mengubah akun Owner/Admin/Super Admin"} onClick={() => bukaEdit(u)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Edit</button>
                     <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Reset password" : "Hanya Super Admin yang bisa mereset password akun Owner/Admin/Super Admin"} onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Reset Password</button>
                     <button type="button" disabled={adalahSaya(u) || superAdminTerakhir(u) || !bolehKelolaAkun(u) || setAktif.isPending} onClick={() => setAktif.mutate({ u, aktif: !u.aktif })} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40">
                       {u.aktif ? "Nonaktifkan" : "Aktifkan"}
@@ -9634,7 +9632,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                           {bolehKelolaAkun(u) ? (
                             <BtnEdit label={`Edit pengguna ${u.nama}`} onClick={() => bukaEdit(u)} />
                           ) : (
-                            <span title="Hanya Super Admin/Owner yang bisa mengubah akun Owner/Admin/Super Admin" aria-label="Edit tidak tersedia" className="inline-block rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--dim)] opacity-50">
+                            <span title="Hanya Super Admin yang bisa mengubah akun Owner/Admin/Super Admin" aria-label="Edit tidak tersedia" className="inline-block rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--dim)] opacity-50">
                               <Pencil size={15} />
                             </span>
                           )}
@@ -9716,7 +9714,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                   {sayaSuper && <option value="SUPER_ADMIN">Super Admin</option>}
                 </select>
                 {adalahSaya(editing) && <p className="mt-1 text-xs text-[var(--dim)]">Peran akun sendiri tidak bisa diubah di sini.</p>}
-                {!bolehKelolaAkun(editing) && <p className="mt-1 text-xs text-[var(--dim)]">Hanya Super Admin/Owner yang bisa mengubah akun Owner/Admin/Super Admin.</p>}
+                {!bolehKelolaAkun(editing) && <p className="mt-1 text-xs text-[var(--dim)]">Hanya Super Admin yang bisa mengubah akun Owner/Admin/Super Admin.</p>}
                 {superAdminTerakhir(editing) && <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Ini Super Admin terakhir yang aktif — perannya tidak bisa diturunkan.</p>}
               </Field>
               {editRole === "WAKIL_DIVISI" && (

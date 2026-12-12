@@ -455,8 +455,8 @@ console.log("== 6. Cek statis: migrasi 0002, 1:1 API, client ==");
   cek("migrasi 0002: idempoten (DO block + if not exists)", migrasi.includes("do $$") && migrasi.includes("if not exists"));
   for (const pola of [
     "function requireSuperAdmin", "function jumlahAktifPeran", "status_sebelum_gabung",
-    "Super Admin terakhir", "Hanya Super Admin/Owner yang bisa membuat akun Owner/Admin/Super Admin",
-    "Hanya Super Admin/Owner yang bisa menghapus akun Owner/Admin/Super Admin",
+    "Super Admin terakhir", "Hanya Super Admin yang bisa membuat akun Owner/Admin/Super Admin",
+    "Hanya Super Admin yang bisa menghapus akun Owner/Admin/Super Admin",
   ]) {
     cek(`pola "${pola}" ada di KEDUA file API`, vercel.includes(pola) && netlify.includes(pola));
   }
@@ -477,8 +477,8 @@ console.log("== 6. Cek statis: migrasi 0002, 1:1 API, client ==");
      profil termuat (diperbaiki 11 Des 2026, lihat qa-ganti-akun.mjs). */
   cek("client: sidebar tampilkan Super Admin", app.includes("labelPeran(pengguna.role, pengguna.divisi)") && !app.includes('"Super Admin" : "HRGA"'));
   cek("client: indikator Memuat ulang data ada", app.includes("Memuat ulang data…"));
-  cek("client: Kelola Pengguna batasi aksi akun ADMIN/SUPER_ADMIN", app.includes("bolehKelolaAkun") && app.includes("Hanya Super Admin/Owner yang bisa mengubah akun Owner/Admin/Super Admin"));
-  cek("client: opsi Super Admin hanya untuk Super Admin/Owner", app.includes('{sayaSuper && <option value="SUPER_ADMIN">Super Admin</option>}'));
+  cek("client: Kelola Pengguna batasi aksi akun ADMIN/SUPER_ADMIN", app.includes("bolehKelolaAkun") && app.includes("Hanya Super Admin yang bisa mengubah akun Owner/Admin/Super Admin"));
+  cek("client: opsi Super Admin hanya untuk Super Admin", app.includes('{sayaSuper && <option value="SUPER_ADMIN">Super Admin</option>}'));
   cek("client: onMutate/onSettled optimis di 3 view", (app.match(/onMutate:/g) || []).length >= 10 && (app.match(/onSettled:/g) || []).length >= 10);
   cek("registrasi publik tetap tertutup di kode", vercel.includes("if (!ALLOW_REGISTRATION)") && netlify.includes("if (!ALLOW_REGISTRATION)"));
   /* Registrasi publik tertutup secara perilaku (env ALLOW_REGISTRATION=false

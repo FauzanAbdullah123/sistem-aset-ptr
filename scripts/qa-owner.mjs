@@ -1,10 +1,8 @@
 /* QA Role OWNER + registrasi dibuka lagi sementara (Zan, 11 Des 2026
    20:08 WIB): Pak Yudha (owner) daftar sendiri, Zan mempromosikan
    akunnya jadi Owner di Kelola Pengguna, lalu registrasi ditutup lagi.
-   - OWNER haknya SAMA seperti SUPER_ADMIN (Zan, 12 Des 2026):
-     getData penuh + harga terlihat, Kelola Pengguna semua peran,
-     melihat akun Super Admin + status online. HRGA hanya Wakil.
-     (Catatan lama:) hanya SUPER_ADMIN yang
+   - OWNER operasional penuh seperti HRGA (getData penuh + harga
+     terlihat), tapi hierarki Kelola Pengguna: hanya SUPER_ADMIN yang
      boleh membuat/mengubah/menghapus/menonaktifkan/reset akun
      OWNER/ADMIN/SUPER_ADMIN; Owner + HRGA hanya mengelola Wakil.
    - Registrasi (env ALLOW_REGISTRATION=true): akun baru SELALU
@@ -225,14 +223,14 @@ for (const [namaHandler, handler, panggil] of HANDLERS) {
 }
 
 /* ================= 2. Hierarki Kelola Pengguna ================= */
-console.log("== 2. Hierarki: Owner setara Super Admin; HRGA hanya Wakil ==");
+console.log("== 2. Hierarki: Owner/HRGA hanya Wakil; Super Admin semua ==");
 for (const [namaHandler, handler, panggil] of HANDLERS) {
   reset();
   const buat = (role, token, email) => panggil(handler, "createPengguna", { token: "x", nama: "Tes Baru", email, password: "Kuat123!", role, divisi: role === "WAKIL_DIVISI" ? "UFS" : undefined }, token);
   cek(`[${namaHandler}] owner buat WAKIL -> 200`, (await buat("WAKIL_DIVISI", "token-owner", "w1@contoh.com")).status === 200);
-  cek(`[${namaHandler}] owner buat OWNER -> 200`, (await buat("OWNER", "token-owner", "o1@contoh.com")).status === 200);
-  cek(`[${namaHandler}] owner buat ADMIN -> 200`, (await buat("ADMIN", "token-owner", "a1@contoh.com")).status === 200);
-  cek(`[${namaHandler}] owner buat SUPER_ADMIN -> 200`, (await buat("SUPER_ADMIN", "token-owner", "s1@contoh.com")).status === 200);
+  cek(`[${namaHandler}] owner buat OWNER -> 403`, (await buat("OWNER", "token-owner", "o1@contoh.com")).status === 403);
+  cek(`[${namaHandler}] owner buat ADMIN -> 403`, (await buat("ADMIN", "token-owner", "a1@contoh.com")).status === 403);
+  cek(`[${namaHandler}] owner buat SUPER_ADMIN -> 403`, (await buat("SUPER_ADMIN", "token-owner", "s1@contoh.com")).status === 403);
   cek(`[${namaHandler}] HRGA buat OWNER -> 403`, (await buat("OWNER", "token-admin", "o2@contoh.com")).status === 403);
   cek(`[${namaHandler}] super buat OWNER -> 200`, (await buat("OWNER", "token-super", "o3@contoh.com")).status === 200);
 
@@ -244,18 +242,13 @@ for (const [namaHandler, handler, panggil] of HANDLERS) {
 
   cek(`[${namaHandler}] owner ubah WAKIL -> 200`, (await upd("token-owner", 4, "WAKIL_DIVISI", "FFI")).status === 200);
   reset();
-  cek(`[${namaHandler}] owner promosikan wakil jadi OWNER -> 200`, (await upd("token-owner", 4, "OWNER")).status === 200);
-  reset();
-  cek(`[${namaHandler}] owner lihat akun SUPER_ADMIN di daftar`, ((await panggil(handler, "listPengguna", { token: "x" }, "token-owner")).body.result?.pengguna || []).some((u) => u.role === "SUPER_ADMIN"));
-  cek(`[${namaHandler}] owner hapus SUPER_ADMIN terakhir -> 400`, (await del("token-owner", 1)).status === 400);
-  cek(`[${namaHandler}] owner nonaktifkan SUPER_ADMIN terakhir -> 400`, (await aktif("token-owner", 1, false)).status === 400);
-  cek(`[${namaHandler}] owner turunkan SUPER_ADMIN terakhir -> 400`, (await upd("token-owner", 1, "ADMIN")).status === 400);
+  cek(`[${namaHandler}] owner promosikan wakil jadi OWNER -> 403`, (await upd("token-owner", 4, "OWNER")).status === 403);
   cek(`[${namaHandler}] HRGA ubah akun OWNER -> 403`, (await upd("token-admin", 3, "WAKIL_DIVISI", "UFS")).status === 403);
   cek(`[${namaHandler}] HRGA hapus akun OWNER -> 403`, (await del("token-admin", 3)).status === 403);
   cek(`[${namaHandler}] HRGA nonaktifkan akun OWNER -> 403`, (await aktif("token-admin", 3, false)).status === 403);
   cek(`[${namaHandler}] HRGA reset password OWNER -> 403`, (await resetPw("token-admin", 3)).status === 403);
-  cek(`[${namaHandler}] owner reset password ADMIN -> 200`, (await resetPw("token-owner", 2)).status === 200);
-  cek(`[${namaHandler}] owner hapus ADMIN -> 200`, (await del("token-owner", 2)).status === 200);
+  cek(`[${namaHandler}] owner hapus ADMIN -> 403`, (await del("token-owner", 2)).status === 403);
+  cek(`[${namaHandler}] owner reset password ADMIN -> 403`, (await resetPw("token-owner", 2)).status === 403);
   cek(`[${namaHandler}] owner hapus diri sendiri -> 400`, (await del("token-owner", 3)).status === 400);
   cek(`[${namaHandler}] owner nonaktifkan diri sendiri -> 400`, (await aktif("token-owner", 3, false)).status === 400);
   cek(`[${namaHandler}] owner ubah peran diri sendiri -> 400`, (await upd("token-owner", 3, "WAKIL_DIVISI", "UFS")).status === 400);
@@ -349,7 +342,7 @@ console.log("== 6. Statis: migrasi 202612110007 + client + kedua API ==");
 
   const app = readFileSync(join(ROOT, "client", "src", "App.tsx"), "utf8");
   cek("client: labelPeran OWNER = Owner", app.includes('if (role === "OWNER") return "Owner";'));
-  cek("client: opsi Owner hanya untuk Super Admin/Owner (buat + edit)", (app.match(/\{sayaSuper && <option value="OWNER">Owner<\/option>\}/g) || []).length === 2);
+  cek("client: opsi Owner hanya untuk Super Admin (buat + edit)", (app.match(/\{sayaSuper && <option value="OWNER">Owner<\/option>\}/g) || []).length === 2);
   cek("client: tautan Daftar akun di login", app.includes("Daftar akun") && app.includes("api.register("));
   cek("client: form daftar nama + konfirmasi password", app.includes("Nama Lengkap") && app.includes("Konfirmasi Password"));
   cek("client: teks 'Belum punya akun?' tidak kembali", !app.includes("Belum punya akun"));
