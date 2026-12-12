@@ -3,7 +3,7 @@
    akunnya jadi Owner di Kelola Pengguna, lalu registrasi ditutup lagi.
    - OWNER haknya SAMA seperti SUPER_ADMIN (Zan, 12 Des 2026):
      getData penuh + harga terlihat, Kelola Pengguna semua peran,
-     melihat akun Super Admin + status online. HRGA hanya Wakil.
+     KECUALI tidak melihat akun Super Admin + status online.
      (Catatan lama:) hanya SUPER_ADMIN yang
      boleh membuat/mengubah/menghapus/menonaktifkan/reset akun
      OWNER/ADMIN/SUPER_ADMIN; Owner + HRGA hanya mengelola Wakil.
@@ -246,7 +246,9 @@ for (const [namaHandler, handler, panggil] of HANDLERS) {
   reset();
   cek(`[${namaHandler}] owner promosikan wakil jadi OWNER -> 200`, (await upd("token-owner", 4, "OWNER")).status === 200);
   reset();
-  cek(`[${namaHandler}] owner lihat akun SUPER_ADMIN di daftar`, ((await panggil(handler, "listPengguna", { token: "x" }, "token-owner")).body.result?.pengguna || []).some((u) => u.role === "SUPER_ADMIN"));
+  const daftarOwner = (await panggil(handler, "listPengguna", { token: "x" }, "token-owner")).body.result?.pengguna || [];
+  cek(`[${namaHandler}] owner TIDAK lihat akun SUPER_ADMIN di daftar`, !daftarOwner.some((u) => u.role === "SUPER_ADMIN"));
+  cek(`[${namaHandler}] owner TIDAK terima field online/last_seen_at`, daftarOwner.every((u) => !("online" in u) && !("last_seen_at" in u)));
   cek(`[${namaHandler}] owner hapus SUPER_ADMIN terakhir -> 400`, (await del("token-owner", 1)).status === 400);
   cek(`[${namaHandler}] owner nonaktifkan SUPER_ADMIN terakhir -> 400`, (await aktif("token-owner", 1, false)).status === 400);
   cek(`[${namaHandler}] owner turunkan SUPER_ADMIN terakhir -> 400`, (await upd("token-owner", 1, "ADMIN")).status === 400);

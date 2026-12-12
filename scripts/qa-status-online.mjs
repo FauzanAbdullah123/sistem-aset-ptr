@@ -1,5 +1,5 @@
 /* QA status online + terakhir aktif (Zan, 12 Des 2026):
-   - listPengguna: field last_seen_at + online untuk Super Admin/Owner (hak setara, 12 Des 2026);
+   - listPengguna: field last_seen_at + online HANYA Super Admin (Owner dikecualikan, keputusan final 12 Des 2026);
      HRGA/Owner tidak menerima field-nya sama sekali.
    - Online = aktivitas terakhir <= 5 menit.
    - Request terautentikasi memperbarui users.last_seen_at ter-throttle
@@ -112,10 +112,10 @@ cek("Aktivitas >60 dtk memperbarui users.last_seen_at (throttle lewat)",
 DB = fixtures();
 const sOwner = await listPengguna("token-owner");
 const daftarOwner = sOwner.result?.pengguna ?? [];
-cek("Owner menerima last_seen_at + online (setara Super Admin)",
-  daftarOwner.length === 4 && daftarOwner.every((u) => "last_seen_at" in u && "online" in u));
-cek("Owner melihat akun Super Admin di daftar",
-  daftarOwner.some((u) => u.role === "SUPER_ADMIN"));
+cek("Owner TIDAK menerima last_seen_at/online (pengecualian)",
+  daftarOwner.length > 0 && daftarOwner.every((u) => !("last_seen_at" in u) && !("online" in u)));
+cek("Owner TIDAK melihat akun Super Admin di daftar (pengecualian)",
+  !daftarOwner.some((u) => u.role === "SUPER_ADMIN"));
 
 console.log(`\nQA status online: ${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

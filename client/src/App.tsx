@@ -9418,9 +9418,11 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
 
   const daftar = useQuery({ queryKey: ["pengguna", sesiEpoch()], queryFn: () => api.listPengguna({ token: sesiToken() }) });
   const penggunaList: Pengguna[] = (daftar.data as unknown as { pengguna: Pengguna[] } | undefined)?.pengguna ?? [];
-  /* Hak penuh setara Super Admin: Super Admin dan Owner (Zan,
-     12 Des 2026). Semua gerbang UI "khusus Super Admin" memakai ini. */
+  /* Hak penuh setara Super Admin: Super Admin dan Owner (keputusan
+     final Zan, 12 Des 2026) untuk Kelola Pengguna + opsi peran.
+     Pengecualian: kolom Online/Terakhir Aktif hanya Super Admin. */
   const sayaSuper = penggunaSaya?.role === "SUPER_ADMIN" || penggunaSaya?.role === "OWNER";
+  const lihatStatusOnline = penggunaSaya?.role === "SUPER_ADMIN";
   const jumlahSuperAdminAktif = penggunaList.filter((u) => u.role === "SUPER_ADMIN" && u.aktif).length;
   const adalahSaya = (u: Pengguna) => penggunaSaya != null && u.id === penggunaSaya.id;
   /* Super Admin terakhir yang masih aktif: tombol hapus/nonaktif/
@@ -9593,7 +9595,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${u.aktif ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>{u.aktif ? "Aktif" : "Nonaktif"}</span>
                   </div>
                   <p className="mt-2 text-sm text-[var(--text)]">{labelPeran(u.role, u.divisi)}</p>
-                  {sayaSuper && <p className="mt-1 text-xs"><StatusOnlinePengguna u={u} /></p>}
+                  {lihatStatusOnline && <p className="mt-1 text-xs"><StatusOnlinePengguna u={u} /></p>}
                   <div className="mt-3 flex flex-wrap justify-end gap-2">
                     <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Edit pengguna" : "Hanya Super Admin/Owner yang bisa mengubah akun Owner/Admin/Super Admin"} onClick={() => bukaEdit(u)} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Edit</button>
                     <button type="button" disabled={!bolehKelolaAkun(u)} title={bolehKelolaAkun(u) ? "Reset password" : "Hanya Super Admin yang bisa mereset password akun Owner/Admin/Super Admin"} onClick={() => { setResetTarget(u); setPasswordBaru(""); setError(""); }} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>Reset Password</button>
@@ -9614,7 +9616,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                     <th className="py-2 pr-2">Peran</th>
                     <th className="py-2 pr-2">Divisi</th>
                     <th className="py-2 pr-2">Status</th>
-                    {sayaSuper && <th className="py-2 pr-2">Online / Terakhir Aktif</th>}
+                    {lihatStatusOnline && <th className="py-2 pr-2">Online / Terakhir Aktif</th>}
                     <th className="py-2 pr-2">Dibuat</th>
                     <th className="py-2">Aksi</th>
                   </tr>
@@ -9627,7 +9629,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{labelPeran(u.role, u.divisi)}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{u.divisi ?? "—"}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2"><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${u.aktif ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300" : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"}`}>{u.aktif ? "Aktif" : "Nonaktif"}</span></td>
-                      {sayaSuper && <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]"><StatusOnlinePengguna u={u} /></td>}
+                      {lihatStatusOnline && <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]"><StatusOnlinePengguna u={u} /></td>}
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{u.dibuat ? tanggalID(u.dibuat.slice(0, 10)) : "—"}</td>
                       <td className="whitespace-nowrap py-2.5">
                         <div className="flex items-center gap-1.5">

@@ -479,11 +479,13 @@ async function requireAdmin(event) {
   return me;
 }
 
-/* Hak penuh setara Super Admin (Zan, 12 Des 2026 22:02 WIB): OWNER
-   haknya sama seperti SUPER_ADMIN — mengelola akun semua peran,
-   melihat akun Super Admin, dan status online/terakhir aktif. HRGA
-   hanya boleh mengelola Wakil Divisi. Penjaga Super Admin terakhir
-   tetap berlaku untuk akun SUPER_ADMIN. */
+/* Hak penuh setara Super Admin (keputusan final Zan, 12 Des 2026):
+   OWNER haknya sama seperti SUPER_ADMIN — mengelola akun semua peran
+   termasuk mengangkat Owner. DUA PENGECUALIAN: Owner tidak melihat
+   akun Super Admin di daftar pengguna dan tidak menerima status
+   online/terakhir aktif (keduanya hanya Super Admin, ditegakkan di
+   listPengguna). HRGA hanya mengelola Wakil Divisi. Penjaga Super
+   Admin terakhir tetap berlaku untuk akun SUPER_ADMIN. */
 function setaraSuperAdmin(me) {
   return me.role === "SUPER_ADMIN" || me.role === "OWNER";
 }
@@ -2677,16 +2679,16 @@ const actions = {
     /* select=* + petakan hanya field aman (tanpa password_hash/salt),
        supaya tetap jalan bila kolom role/divisi/aktif belum ada. */
     const rows = await db("users?select=*&order=nama.asc");
-    /* Akun Super Admin hanya ditampilkan ke Super Admin dan Owner
-       (hak Owner setara Super Admin, Zan 12 Des 2026); HRGA hanya
-       melihat akun non-Super-Admin. */
+    /* PENGECUALIAN 1: akun Super Admin hanya ditampilkan ke Super
+       Admin sendiri — Owner (walau haknya setara) dan HRGA tidak
+       melihatnya di daftar pengguna. */
     const terlihat = (rows || []).filter(
-      (u) => setaraSuperAdmin(me) || (u.role ?? "ADMIN") !== "SUPER_ADMIN",
+      (u) => me.role === "SUPER_ADMIN" || (u.role ?? "ADMIN") !== "SUPER_ADMIN",
     );
-    /* Status online + terakhir aktif (Zan, 12 Des 2026) hanya untuk
-       Super Admin/Owner: peran lain tidak menerima field-nya sama
+    /* PENGECUALIAN 2: status online + terakhir aktif hanya untuk
+       Super Admin; Owner/HRGA/Wakil tidak menerima field-nya sama
        sekali di payload. Online = aktivitas terakhir dalam 5 menit. */
-    const sayaSuper = setaraSuperAdmin(me);
+    const sayaSuper = me.role === "SUPER_ADMIN";
     const sekarang = Date.now();
     return {
       result: {
