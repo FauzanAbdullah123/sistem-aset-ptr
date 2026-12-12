@@ -455,9 +455,9 @@ async function requireSession(event) {
 /* ---------------- Pengguna dari sesi + penegakan peran ----------------
    Permintaan Digital (Zan, 11 Des 2026): peran disimpan di users.role
    ('SUPER_ADMIN' | 'OWNER' | 'ADMIN' | 'WAKIL_DIVISI') + divisi.
-   OWNER (Pak Yudha, Zan 11 Des 2026 20:08 WIB) hak operasionalnya sama
-   seperti ADMIN/HRGA; bedanya hanya label + hierarki Kelola Pengguna
-   (akun OWNER hanya boleh dikelola Super Admin). select=* supaya tetap
+   OWNER (Pak Yudha) sejak 12 Des 2026 haknya SAMA seperti SUPER_ADMIN
+   (akses penuh + Kelola Pengguna semua peran); bedanya hanya label.
+   select=* supaya tetap
    jalan bila kolom role/divisi/aktif belum ada (migrasi belum
    dijalankan): nilai yang belum ada dianggap ADMIN + aktif. */
 async function penggunaDariSesi(event) {
@@ -485,12 +485,18 @@ async function requireAdmin(event) {
   return me;
 }
 
-/* Hanya Super Admin (Zan, 11 Des 2026): mengelola akun OWNER /
-   ADMIN / SUPER_ADMIN — HRGA dan Owner hanya boleh mengelola Wakil
-   Divisi. */
+/* Hak penuh setara Super Admin (Zan, 12 Des 2026 22:02 WIB): OWNER
+   haknya sama seperti SUPER_ADMIN — mengelola akun semua peran,
+   melihat akun Super Admin, dan status online/terakhir aktif. HRGA
+   hanya boleh mengelola Wakil Divisi. Penjaga Super Admin terakhir
+   tetap berlaku untuk akun SUPER_ADMIN. */
+function setaraSuperAdmin(me) {
+  return me.role === "SUPER_ADMIN" || me.role === "OWNER";
+}
+
 async function requireSuperAdmin(event) {
   const me = await penggunaDariSesi(event);
-  if (me.role !== "SUPER_ADMIN") throw new UserError("Akses ini hanya untuk Super Admin", 403);
+  if (!setaraSuperAdmin(me)) throw new UserError("Akses ini hanya untuk Super Admin/Owner", 403);
   return me;
 }
 
@@ -2681,16 +2687,16 @@ const actions = {
     /* select=* + petakan hanya field aman (tanpa password_hash/salt),
        supaya tetap jalan bila kolom role/divisi/aktif belum ada. */
     const rows = await db("users?select=*&order=nama.asc");
-    /* Akun Super Admin tidak ditampilkan ke siapa pun selain Super Admin
-       sendiri (permintaan Zan 11 Des 2026: akunnya jangan bisa dilihat
-       siapa pun). HRGA/Owner hanya melihat akun non-Super-Admin. */
+    /* Akun Super Admin hanya ditampilkan ke Super Admin dan Owner
+       (hak Owner setara Super Admin, Zan 12 Des 2026); HRGA hanya
+       melihat akun non-Super-Admin. */
     const terlihat = (rows || []).filter(
-      (u) => me.role === "SUPER_ADMIN" || (u.role ?? "ADMIN") !== "SUPER_ADMIN",
+      (u) => setaraSuperAdmin(me) || (u.role ?? "ADMIN") !== "SUPER_ADMIN",
     );
-    /* Status online + terakhir aktif (Zan, 12 Des 2026) HANYA untuk
-       Super Admin: peran lain tidak menerima field-nya sama sekali di
-       payload. Online = aktivitas terakhir dalam 5 menit. */
-    const sayaSuper = me.role === "SUPER_ADMIN";
+    /* Status online + terakhir aktif (Zan, 12 Des 2026) hanya untuk
+       Super Admin/Owner: peran lain tidak menerima field-nya sama
+       sekali di payload. Online = aktivitas terakhir dalam 5 menit. */
+    const sayaSuper = setaraSuperAdmin(me);
     const sekarang = Date.now();
     return {
       result: {
@@ -2717,10 +2723,10 @@ const actions = {
 
   async createPengguna(ctx, args) {
     const me = await requireAdmin(ctx.event);
-    /* Akun OWNER / ADMIN / SUPER_ADMIN hanya boleh dibuat Super Admin;
-       HRGA dan Owner hanya boleh membuat Wakil Divisi. */
-    if (args.role !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
-      throw new UserError("Hanya Super Admin yang bisa membuat akun Owner/Admin/Super Admin", 403);
+    /* Akun OWNER / ADMIN / SUPER_ADMIN hanya boleh dibuat Super
+       Admin/Owner; HRGA hanya boleh membuat Wakil Divisi. */
+    if (args.role !== "WAKIL_DIVISI" && !setaraSuperAdmin(me)) {
+      throw new UserError("Hanya Super Admin/Owner yang bisa membuat akun Owner/Admin/Super Admin", 403);
     }
     if (args.role === "WAKIL_DIVISI" && !args.divisi) {
       throw new UserError("Divisi wajib dipilih untuk Wakil Divisi");
@@ -2758,10 +2764,10 @@ const actions = {
     const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
     const peranTarget = target.role ?? "ADMIN";
-    /* Akun OWNER / ADMIN / SUPER_ADMIN hanya boleh diubah Super Admin;
-       HRGA dan Owner hanya boleh mengubah Wakil Divisi. */
-    if ((peranTarget !== "WAKIL_DIVISI" || args.role !== "WAKIL_DIVISI") && me.role !== "SUPER_ADMIN") {
-      throw new UserError("Hanya Super Admin yang bisa mengubah akun Owner/Admin/Super Admin", 403);
+    /* Akun OWNER / ADMIN / SUPER_ADMIN hanya boleh diubah Super
+       Admin/Owner; HRGA hanya boleh mengubah Wakil Divisi. */
+    if ((peranTarget !== "WAKIL_DIVISI" || args.role !== "WAKIL_DIVISI") && !setaraSuperAdmin(me)) {
+      throw new UserError("Hanya Super Admin/Owner yang bisa mengubah akun Owner/Admin/Super Admin", 403);
     }
     /* Super Admin terakhir tidak boleh diturunkan perannya. */
     if (peranTarget === "SUPER_ADMIN" && args.role !== "SUPER_ADMIN") {
@@ -2782,9 +2788,9 @@ const actions = {
     const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
     /* Password akun OWNER / ADMIN / SUPER_ADMIN hanya boleh direset
-       Super Admin (reset = pengambilalihan akun). */
-    if ((target.role ?? "ADMIN") !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
-      throw new UserError("Hanya Super Admin yang bisa mereset password akun Owner/Admin/Super Admin", 403);
+       Super Admin/Owner (reset = pengambilalihan akun). */
+    if ((target.role ?? "ADMIN") !== "WAKIL_DIVISI" && !setaraSuperAdmin(me)) {
+      throw new UserError("Hanya Super Admin/Owner yang bisa mereset password akun Owner/Admin/Super Admin", 403);
     }
     const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
     const passwordHash = await hashPassword(args.password, salt);
@@ -2803,9 +2809,9 @@ const actions = {
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
     const peranTarget = target.role ?? "ADMIN";
     /* Akun OWNER / ADMIN / SUPER_ADMIN hanya boleh
-       diaktifkan/dinonaktifkan Super Admin. */
-    if (peranTarget !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
-      throw new UserError("Hanya Super Admin yang bisa mengubah status akun Owner/Admin/Super Admin", 403);
+       diaktifkan/dinonaktifkan Super Admin/Owner. */
+    if (peranTarget !== "WAKIL_DIVISI" && !setaraSuperAdmin(me)) {
+      throw new UserError("Hanya Super Admin/Owner yang bisa mengubah status akun Owner/Admin/Super Admin", 403);
     }
     /* Super Admin terakhir tidak boleh dinonaktifkan. */
     if (!args.aktif && peranTarget === "SUPER_ADMIN") {
@@ -2827,9 +2833,9 @@ const actions = {
     const target = (await db(`users?id=eq.${args.id}&select=*&limit=1`))?.[0];
     if (!target) throw new UserError("Pengguna tidak ditemukan", 404);
     const peranTarget = target.role ?? "ADMIN";
-    /* Akun OWNER / ADMIN / SUPER_ADMIN hanya boleh dihapus Super Admin. */
-    if (peranTarget !== "WAKIL_DIVISI" && me.role !== "SUPER_ADMIN") {
-      throw new UserError("Hanya Super Admin yang bisa menghapus akun Owner/Admin/Super Admin", 403);
+    /* Akun OWNER / ADMIN / SUPER_ADMIN hanya boleh dihapus Super Admin/Owner. */
+    if (peranTarget !== "WAKIL_DIVISI" && !setaraSuperAdmin(me)) {
+      throw new UserError("Hanya Super Admin/Owner yang bisa menghapus akun Owner/Admin/Super Admin", 403);
     }
     /* Super Admin terakhir tidak boleh dihapus. */
     if (peranTarget === "SUPER_ADMIN") {
