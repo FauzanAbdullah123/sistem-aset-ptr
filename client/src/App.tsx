@@ -4446,7 +4446,7 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
 
 /* Data Gudang pindah ke sini (Zan, 11 Des 2026): master gudang hidup di
    Data Master sebagai tab "Gudang", bukan lagi sub-menu grup Stok. */
-function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: Master[]; gudang: StokGudang[]; barang: StokBarang[]; transaksi: StokTransaksi[]; notify: (m: string) => void }) {
+function MasterView({ masters, gudang, barang, notify }: { masters: Master[]; gudang: StokGudang[]; barang: StokBarang[]; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Category | "gudang" | "barang-stok">("nama_aset");
   const [name, setName] = useState("");
@@ -4539,7 +4539,7 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">
       <h2 className="text-lg font-extrabold text-[var(--text)]">Data Master</h2>
       <p className="mt-0.5 text-sm text-[var(--dim)]">
-        Pilihan pada form aset diambil dari sini. Nama aset bisa punya harga beli bawaan yang terisi otomatis. Tab Gudang berisi master gudang tempat barang stok disimpan; tab Barang Stok berisi katalog barang stok (satu data dengan halaman Stok Gudang).
+        Pilihan pada form aset diambil dari sini. Nama aset bisa punya harga beli bawaan yang terisi otomatis. Tab Gudang berisi master gudang tempat barang stok disimpan; tab Barang Stok berisi katalog barang stok yang bisa diedit di sini; jumlah stok dan transaksinya dikelola di menu Stok Gudang.
       </p>
       <div className="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Kategori data master">
         {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => (
@@ -4582,7 +4582,7 @@ function MasterView({ masters, gudang, barang, transaksi, notify }: { masters: M
       {tab === "gudang" ? (
         <div className="mt-4"><StokGudangView gudang={gudang} notify={notify} atas="Data Master" /></div>
       ) : tab === "barang-stok" ? (
-        <div className="mt-4"><StokBarangView barang={barang} transaksi={transaksi} notify={notify} /></div>
+        <div className="mt-4"><MasterBarangStokView barang={barang} notify={notify} /></div>
       ) : (
       <>
       <div className="mt-4">
@@ -5942,6 +5942,255 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
           onBatal={() => setHapusTarget(null)}
         />
       )}
+    </div>
+  );
+}
+
+/* ---------------- Data Master: katalog Barang Stok ----------------
+   Tab "Barang Stok" di Data Master (Zan, 12 Des 2026): katalog
+   sederhana saja — daftar + edit field katalog (nama, jenis, satuan,
+   harga satuan, stok minimum, keterangan). Halaman operasional
+   (kartu ringkasan, stok awal/masuk/keluar/sisa, status restock,
+   ekspor) hanya ada di menu Stok Gudang. Data yang sama
+   (stok_barang); edit dari sini langsung berlaku di Stok Gudang.
+   Jenis + kode tetap dikunci setelah dibuat (keputusan 11 Des 2026),
+   dan stok_awal lama dikirim apa adanya saat edit supaya tidak
+   ter-reset — stok awal hanya diubah dari menu Stok Gudang. */
+
+interface MasterBarangFormState {
+  kodeBarang: string;
+  jenisBarang: string;
+  namaBarang: string;
+  satuan: string;
+  hargaSatuan: string;
+  stokMinimum: string;
+  keterangan: string;
+}
+
+function MasterBarangStokView({ barang, notify }: { barang: StokBarang[]; notify: (m: string) => void }) {
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [filterJenis, setFilterJenis] = useState("");
+  const [urut, setUrut] = useState<Urutan>({ kunci: "namaBarang", arah: "naik" });
+  const [halaman, setHalaman] = useState(1);
+  const [perHalaman, setPerHalaman] = useState(10);
+  const [form, setForm] = useState<MasterBarangFormState | null>(null);
+  const [editing, setEditing] = useState<StokBarang | null>(null);
+  const [error, setError] = useState("");
+
+  const q = search.trim().toLowerCase();
+  const dasar = barang.filter((b) => {
+    if (q && ![b.kodeBarang, b.namaBarang].join(" ").toLowerCase().includes(q)) return false;
+    if (filterJenis && (b.jenisBarang ?? "") !== filterJenis) return false;
+    return true;
+  });
+  const tampil = useMemo(() => urutkan(dasar, urut.kunci, urut.arah, (b, k) => {
+    if (k === "hargaSatuan") return b.hargaSatuan;
+    if (k === "stokMinimum") return b.stokMinimum;
+    return (b as unknown as Record<string, string | number | null>)[k] ?? null;
+  }), [dasar, urut]);
+
+  useEffect(() => { setHalaman(1); }, [search, filterJenis]);
+  const totalHalaman = Math.max(1, Math.ceil(tampil.length / perHalaman));
+  const halamanAktif = Math.min(halaman, totalHalaman);
+  const tampilHalaman = tampil.slice((halamanAktif - 1) * perHalaman, halamanAktif * perHalaman);
+  const tampilDari = tampil.length === 0 ? 0 : (halamanAktif - 1) * perHalaman + 1;
+  const tampilSampai = Math.min(halamanAktif * perHalaman, tampil.length);
+
+  const set = (k: keyof MasterBarangFormState) => (v: string) => setForm((f) => (f ? { ...f, [k]: v } : f));
+
+  const simpan = useMutation({
+    mutationFn: async () => {
+      if (!form) return;
+      const base = {
+        kodeBarang: form.kodeBarang.trim().toUpperCase(),
+        jenisBarang: form.jenisBarang || undefined,
+        namaBarang: form.namaBarang.trim(),
+        satuan: form.satuan.trim() || undefined,
+        hargaSatuan: form.hargaSatuan === "" ? null : Number(form.hargaSatuan),
+        /* Katalog tidak mengutak-atik stok: barang baru mulai dari 0,
+           edit mempertahankan stok_awal yang sudah ada. */
+        stokAwal: editing ? editing.stokAwal : 0,
+        stokMinimum: form.stokMinimum === "" ? 0 : Number(form.stokMinimum),
+        keterangan: form.keterangan.trim() || undefined,
+      };
+      if (editing) await api.updateStokBarang({ token: sesiToken(), id: editing.id, ...base });
+      else await api.createStokBarang({ token: sesiToken(), ...base });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
+      notify(editing ? "Katalog barang berhasil diubah" : "Barang katalog berhasil ditambahkan");
+      setForm(null);
+      setEditing(null);
+      setError("");
+    },
+    onError: (e) => setError(e instanceof Error ? e.message : "Gagal menyimpan barang"),
+  });
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!form) return;
+    setError("");
+    if (!editing && !form.jenisBarang) return setError("Jenis barang wajib dipilih — kode dibuat otomatis dari jenisnya");
+    if (!form.namaBarang.trim()) return setError("Nama barang wajib diisi");
+    if (form.hargaSatuan !== "" && Number(form.hargaSatuan) < 0) return setError("Harga satuan tidak boleh negatif");
+    simpan.mutate();
+  }
+
+  function mulaiTambah() {
+    setEditing(null);
+    setError("");
+    setForm({ kodeBarang: "", jenisBarang: "", namaBarang: "", satuan: "Pcs", hargaSatuan: "", stokMinimum: "0", keterangan: "" });
+  }
+  function mulaiEdit(b: StokBarang) {
+    setEditing(b);
+    setError("");
+    setForm({ kodeBarang: b.kodeBarang, jenisBarang: b.jenisBarang ?? "", namaBarang: b.namaBarang, satuan: b.satuan ?? "", hargaSatuan: b.hargaSatuan == null ? "" : String(b.hargaSatuan), stokMinimum: String(b.stokMinimum), keterangan: b.keterangan ?? "" });
+  }
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="font-extrabold text-[var(--text)]">
+            Katalog Barang Stok <span className="text-sm font-semibold text-[var(--dim)]">({tampil.length} dari {barang.length} item)</span>
+          </h3>
+          <p className="mt-0.5 text-sm text-[var(--dim)]">Di sini hanya katalognya yang diedit. Jumlah stok dan transaksinya dikelola di menu Stok Gudang.</p>
+        </div>
+        <button onClick={mulaiTambah} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
+          <Plus size={16} /> Tambah Barang
+        </button>
+      </div>
+
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <div className="relative min-w-0 flex-1">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
+          <input aria-label="Cari barang katalog" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari kode / nama barang…" className={`${inputCls} pl-9`} />
+        </div>
+        <select aria-label="Filter jenis barang katalog" value={filterJenis} onChange={(e) => setFilterJenis(e.target.value)} className={`${inputCls} sm:w-64`}>
+          <option value="">Semua Jenis</option>
+          {JENIS_BARANG.map((j) => (
+            <option key={j.kode} value={j.kode}>{j.kode} — {j.nama}</option>
+          ))}
+        </select>
+      </div>
+
+      {form && (
+        <ModalForm judul={editing ? `Edit Katalog ${form.kodeBarang}` : "Tambah Barang Katalog"} onClose={() => { setForm(null); setEditing(null); setError(""); }} lebar="lg">
+        <form onSubmit={submit}>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Field label="Nama Barang">
+              <input value={form.namaBarang} onChange={(e) => set("namaBarang")(e.target.value)} placeholder="Kertas A4" className={inputCls} />
+            </Field>
+            <Field label="Jenis Barang">
+              <select value={form.jenisBarang} disabled={editing != null} onChange={(e) => { const j = e.target.value; setForm((f) => (f ? { ...f, jenisBarang: j, kodeBarang: j ? kodeBarangBerikutnya(barang, j) : "" } : f)); }} className={inputCls}>
+                <option value="">— Pilih jenis —</option>
+                {JENIS_BARANG.map((j) => (
+                  <option key={j.kode} value={j.kode}>{j.kode} — {j.nama}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Kode Barang (otomatis dari jenis)">
+              <input value={form.kodeBarang} readOnly placeholder="Pilih jenis dulu" className={`${inputCls} bg-[var(--surface2)]`} />
+            </Field>
+            <Field label="Satuan">
+              <input value={form.satuan} onChange={(e) => set("satuan")(e.target.value)} list="satuan-master-barang" placeholder="Pcs" className={inputCls} />
+              <datalist id="satuan-master-barang">
+                {SATUAN_STOK.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </Field>
+            <Field label="Harga Satuan (Rp)">
+              <input type="number" inputMode="numeric" min={0} value={form.hargaSatuan} onChange={(e) => set("hargaSatuan")(e.target.value)} placeholder="Kosong = belum ada harga" className={inputCls} />
+            </Field>
+            <Field label="Stok Minimum (ambang restock)">
+              <input type="number" inputMode="numeric" min={0} value={form.stokMinimum} onChange={(e) => set("stokMinimum")(e.target.value)} className={inputCls} />
+            </Field>
+            <Field label="Keterangan">
+              <input value={form.keterangan} onChange={(e) => set("keterangan")(e.target.value)} className={inputCls} />
+            </Field>
+          </div>
+          {editing && <p className="mt-2 text-xs text-[var(--dim)]">Jenis dan kode barang dikunci setelah dibuat. Stok awal dan transaksi tidak diubah dari sini — kelola lewat menu Stok Gudang.</p>}
+          {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
+          <div className="mt-4 flex gap-2">
+            <button type="submit" disabled={simpan.isPending} className={`rounded-xl bg-[var(--accent)] px-5 py-2.5 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
+              {simpan.isPending ? "Menyimpan…" : "Simpan Barang"}
+            </button>
+            <button type="button" onClick={() => { setForm(null); setEditing(null); setError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
+          </div>
+        </form>
+        </ModalForm>
+      )}
+
+      {tampil.length === 0 ? (
+        <div className="py-14 text-center">
+          <Package size={36} className="mx-auto text-[var(--dim)]" />
+          <p className="mt-3 font-bold text-[var(--text)]">{barang.length === 0 ? "Belum ada barang di katalog" : "Tidak ada barang yang cocok"}</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--dim)]">
+            {barang.length === 0 ? "Tambah barang pertama lewat tombol Tambah Barang di atas." : "Coba ubah kata kunci atau filter jenis di atas."}
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Kartu HP (tanpa scroll horizontal di 390px). */}
+          <div className="mt-4 space-y-3 sm:hidden">
+            {tampilHalaman.map((b) => (
+              <div key={b.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface2)] p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-mono text-xs font-bold text-[var(--accent)]">{b.kodeBarang}</p>
+                    <p className="mt-0.5 font-bold text-[var(--text)]">{b.namaBarang}</p>
+                    <p className="text-xs font-semibold text-[var(--dim)]">{labelJenis(b.jenisBarang)}</p>
+                    <p className="text-xs text-[var(--dim)]">{b.satuan ?? "—"} · {b.hargaSatuan == null ? "Harga belum diisi" : rupiah(b.hargaSatuan)} · Stok minimum {b.stokMinimum}</p>
+                  </div>
+                  <BtnEdit label={`Edit katalog ${b.namaBarang}`} onClick={() => mulaiEdit(b)} />
+                </div>
+              </div>
+            ))}
+          </div>
+          {/* Tabel desktop: katalog saja, tanpa kolom stok operasional. */}
+          <div className="mt-4 hidden overflow-x-auto sm:block">
+            <table className="w-full min-w-[760px] text-left text-[13px]">
+              <thead>
+                <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <ThUrut label="Kode" kunci="kodeBarang" urut={urut} onUrut={setUrut} />
+                  <ThUrut label="Jenis" kunci="jenisBarang" urut={urut} onUrut={setUrut} />
+                  <ThUrut label="Nama Barang" kunci="namaBarang" urut={urut} onUrut={setUrut} />
+                  <th className="py-2 pr-2">Satuan</th>
+                  <ThUrut label="Harga Satuan" kunci="hargaSatuan" urut={urut} onUrut={setUrut} kanan />
+                  <ThUrut label="Stok Minimum" kunci="stokMinimum" urut={urut} onUrut={setUrut} kanan />
+                  <th className="py-2">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {tampilHalaman.map((b) => (
+                  <tr key={b.id} className="hover:bg-[var(--surface2)]">
+                    <td className="whitespace-nowrap py-2.5 pr-2 font-mono text-xs font-bold text-[var(--accent)]">{b.kodeBarang}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{labelJenis(b.jenisBarang)}</td>
+                    <td className="py-2.5 pr-2 font-semibold text-[var(--text)]">{b.namaBarang}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{b.satuan ?? "—"}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{b.hargaSatuan == null ? "—" : rupiah(b.hargaSatuan)}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{b.stokMinimum}</td>
+                    <td className="whitespace-nowrap py-2.5">
+                      <BtnEdit label={`Edit katalog ${b.namaBarang}`} onClick={() => mulaiEdit(b)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      <BarPaginasi
+        ringkasan={<>Menampilkan {tampilDari}–{tampilSampai} dari {tampil.length} barang · Halaman {halamanAktif} dari {totalHalaman}</>}
+        label="katalog barang stok"
+        halamanAktif={halamanAktif}
+        totalHalaman={totalHalaman}
+        perHalaman={perHalaman}
+        onHalaman={setHalaman}
+        onPerHalaman={(n) => { setPerHalaman(n); setHalaman(1); }}
+      />
     </div>
   );
 }
@@ -11151,7 +11400,7 @@ export function App() {
           {data.data && viewAktif === "kartu-service" && kartuPlat && (
             <KartuServiceView plat={kartuPlat} kendaraan={data.data.kendaraan} servis={data.data.servis} onKembali={() => go("monitoring-service")} notify={setNotice} />
           )}
-          {data.data && viewAktif === "master" && <MasterView masters={masters} gudang={data.data?.gudang ?? []} barang={data.data?.stokBarang ?? []} transaksi={data.data?.stokTransaksi ?? []} notify={setNotice} />}
+          {data.data && viewAktif === "master" && <MasterView masters={masters} gudang={data.data?.gudang ?? []} barang={data.data?.stokBarang ?? []} notify={setNotice} />}
           {data.data && viewAktif === "kelola-pengguna" && !isWakil && (
             <KelolaPenggunaView penggunaSaya={pengguna} notify={setNotice} />
           )}
