@@ -81,8 +81,8 @@ tbody tr {
   transition: background-color 0.15s ease;
 }
 
-/* Datatable (koreksi Zan, 13 Des 2026 21:16 WIB): header/field tabel
-   rata tengah, isi/konten sel rata kiri — termasuk angka/harga dan
+/* Datatable (koreksi Zan, 13 Des 2026 21:16 + 21:24 WIB): header/field
+   dan isi/konten sel sama-sama rata kiri — termasuk angka/harga dan
    tombol aksi/pill yang dibungkus flex di dalam sel. Aturan ini sengaja
    di satu tempat (bukan mengubah ratusan class text-left/text-right per
    sel) supaya tidak ada tabel yang tertinggal; CSS tanpa layer di file
@@ -90,7 +90,7 @@ tbody tr {
    cetak pengadaan (.area-cetak) adalah dokumen resmi — perataannya
    tetap seperti semula (nama kiri, qty/harga kanan, No/Satuan tengah). */
 table th {
-  text-align: center;
+  text-align: left;
   vertical-align: middle;
 }
 table td {
