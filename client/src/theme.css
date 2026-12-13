@@ -105,11 +105,29 @@ table th, table td:not([colspan]) {
 table td > .flex, table td > span.flex {
   justify-content: center;
 }
-.area-cetak th, .area-cetak td {
-  text-align: left;
-  vertical-align: baseline;
+/* Tabel cetak pengadaan rapi sejajar (Zan, 13 Des 2026): lebar kolom
+   tetap lewat <colgroup> di App.tsx (table-layout fixed) supaya header
+   yang membungkus ("Merk / Spesifikasi", "Keterangan / Urgensi") dan
+   nama barang panjang tidak menggeser kolom lain. Header rata tengah +
+   tengah vertikal; isi mulai dari atas baris yang sama (nama membungkus
+   tetap sejajar dengan No/Satuan/Qty/harga di barisnya). Angka kanan,
+   No/Satuan tengah, nama/merk/keterangan kiri mengikuti class-nya. */
+.area-cetak table {
+  table-layout: fixed;
+  width: 100%;
 }
-.area-cetak .text-right { text-align: right; }
+.area-cetak th {
+  text-align: center;
+  vertical-align: middle;
+  line-height: 1.25;
+}
+.area-cetak td {
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+.area-cetak .text-right { text-align: right; white-space: nowrap; }
 .area-cetak .text-center { text-align: center; }
 input, select, textarea {
   transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;

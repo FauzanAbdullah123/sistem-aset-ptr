@@ -8556,22 +8556,34 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
       <div className="mx-auto max-w-[180mm] px-2 pb-2 pt-6 text-[12px] leading-relaxed">
         <h1 className="bg-[#1F3864] py-2 text-center text-[16px] font-extrabold tracking-wide text-white">FORMULIR PENGADAAN BARANG</h1>
         <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-1 border-b-2 border-neutral-900 pb-3">
-          <p><span className="inline-block w-36 font-semibold">Tanggal Pengajuan</span>: <span className="bg-[#D9E1F2] px-1">{tanggalID(pengadaan.tanggalPengajuan)}</span></p>
-          <p><span className="inline-block w-36 font-semibold">Periode Kebutuhan</span>: <span className="bg-[#D9E1F2] px-1">{pengadaan.periodeKebutuhan}</span></p>
-          <p><span className="inline-block w-36 font-semibold">Divisi / Departemen</span>: <span className="bg-[#D9E1F2] px-1">{pengadaan.divisi}</span></p>
-          <p><span className="inline-block w-36 font-semibold">Nama Pemohon</span>: <span className="bg-[#D9E1F2] px-1">{pengadaan.pemohon}</span></p>
+          <p><span className="inline-block w-32 font-semibold">Tanggal Pengajuan</span>: <span className="bg-[#D9E1F2] px-1">{tanggalID(pengadaan.tanggalPengajuan)}</span></p>
+          <p><span className="inline-block w-32 font-semibold">Periode Kebutuhan</span>: <span className="bg-[#D9E1F2] px-1">{pengadaan.periodeKebutuhan}</span></p>
+          <p><span className="inline-block w-32 font-semibold">Divisi / Departemen</span>: <span className="bg-[#D9E1F2] px-1">{pengadaan.divisi}</span></p>
+          <p><span className="inline-block w-32 font-semibold">Nama Pemohon</span>: <span className="bg-[#D9E1F2] px-1">{pengadaan.pemohon}</span></p>
         </div>
         <table className="mt-3 w-full border-collapse text-[12px]">
+          {/* Lebar kolom tetap (table-layout fixed di theme.css) supaya
+              header/nama yang membungkus tidak menggeser kolom lain. */}
+          <colgroup>
+            <col style={{ width: "6%" }} />
+            <col style={{ width: "24%" }} />
+            <col style={{ width: "15%" }} />
+            <col style={{ width: "9%" }} />
+            <col style={{ width: "7%" }} />
+            <col style={{ width: "13%" }} />
+            <col style={{ width: "13%" }} />
+            <col style={{ width: "13%" }} />
+          </colgroup>
           <thead>
             <tr className="bg-[#1F3864] text-white">
-              <th className="border border-neutral-900 px-2 py-1 text-left">No</th>
-              <th className="border border-neutral-900 px-2 py-1 text-left">Nama Barang</th>
-              <th className="border border-neutral-900 px-2 py-1 text-left">Merk / Spesifikasi</th>
-              <th className="border border-neutral-900 px-2 py-1 text-left">Satuan</th>
-              <th className="border border-neutral-900 px-2 py-1 text-right">Qty</th>
-              <th className="border border-neutral-900 px-2 py-1 text-right">Harga Satuan</th>
-              <th className="border border-neutral-900 px-2 py-1 text-right">Total Harga</th>
-              <th className="border border-neutral-900 px-2 py-1 text-left">Keterangan / Urgensi</th>
+              <th className="border border-neutral-900 px-2 py-1">No</th>
+              <th className="border border-neutral-900 px-2 py-1">Nama Barang</th>
+              <th className="border border-neutral-900 px-2 py-1">Merk / Spesifikasi</th>
+              <th className="border border-neutral-900 px-2 py-1">Satuan</th>
+              <th className="border border-neutral-900 px-2 py-1">Qty</th>
+              <th className="border border-neutral-900 px-2 py-1">Harga Satuan</th>
+              <th className="border border-neutral-900 px-2 py-1">Total Harga</th>
+              <th className="border border-neutral-900 px-2 py-1">Keterangan / Urgensi</th>
             </tr>
           </thead>
           <tbody>
@@ -8601,7 +8613,7 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
             <p className="text-center">Diajukan oleh,</p>
             <div className="h-16" />
             <div className="flex justify-center">
-              <p className="border-t border-neutral-900 px-3 pt-1 text-center font-semibold">( {pengadaan.pemohon} )</p>
+              <p className="w-56 max-w-full border-t border-neutral-900 px-3 pt-1 text-center font-semibold">( {pengadaan.pemohon} )</p>
             </div>
             <p className="text-center">HRGA</p>
           </div>
@@ -8609,7 +8621,7 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
             <p className="text-center">Disetujui oleh,</p>
             <div className="h-16" />
             <div className="flex justify-center">
-              <p className="border-t border-neutral-900 px-3 pt-1 text-center font-semibold">( ……………………… )</p>
+              <p className="w-56 max-w-full border-t border-neutral-900 px-3 pt-1 text-center font-semibold">( ……………………… )</p>
             </div>
             <p className="text-center">Manager / Finance</p>
           </div>
