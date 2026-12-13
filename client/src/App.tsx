@@ -8555,11 +8555,14 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
     <div className="area-cetak hidden bg-white text-neutral-900 print:block" aria-hidden style={{ printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}>
       <div className="mx-auto max-w-[180mm] px-2 pb-2 pt-6 text-[12px] leading-relaxed">
         <h1 className="bg-[#1F3864] py-2 text-center text-[16px] font-extrabold tracking-wide text-white">FORMULIR PENGADAAN BARANG</h1>
-        <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-1 border-b-2 border-neutral-900 pb-3">
-          <p><span className="inline-block w-32 font-semibold">Tanggal Pengajuan</span>: <span className="bg-[#D9E1F2] px-1">{tanggalID(pengadaan.tanggalPengajuan)}</span></p>
-          <p><span className="inline-block w-32 font-semibold">Periode Kebutuhan</span>: <span className="bg-[#D9E1F2] px-1">{pengadaan.periodeKebutuhan}</span></p>
-          <p><span className="inline-block w-32 font-semibold">Divisi / Departemen</span>: <span className="bg-[#D9E1F2] px-1">{pengadaan.divisi}</span></p>
-          <p><span className="inline-block w-32 font-semibold">Nama Pemohon</span>: <span className="bg-[#D9E1F2] px-1">{pengadaan.pemohon}</span></p>
+        {/* Kolom kanan lebih lebar + nilai kop nowrap: periode panjang
+            ("Minggu 50 (7 Des–13 Des 2026)") tampil satu baris utuh,
+            tidak membungkus seperti laporan Zan 13 Des 2026 21:12 WIB. */}
+        <div className="mt-4 grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-x-6 gap-y-1 border-b-2 border-neutral-900 pb-3">
+          <p className="min-w-0"><span className="inline-block w-[7.5rem] font-semibold">Tanggal Pengajuan</span>: <span className="whitespace-nowrap bg-[#D9E1F2] px-1">{tanggalID(pengadaan.tanggalPengajuan)}</span></p>
+          <p className="min-w-0"><span className="inline-block w-[7.5rem] font-semibold">Periode Kebutuhan</span>: <span className="whitespace-nowrap bg-[#D9E1F2] px-1">{pengadaan.periodeKebutuhan}</span></p>
+          <p className="min-w-0"><span className="inline-block w-[7.5rem] font-semibold">Divisi / Departemen</span>: <span className="whitespace-nowrap bg-[#D9E1F2] px-1">{pengadaan.divisi}</span></p>
+          <p className="min-w-0"><span className="inline-block w-[7.5rem] font-semibold">Nama Pemohon</span>: <span className="whitespace-nowrap bg-[#D9E1F2] px-1">{pengadaan.pemohon}</span></p>
         </div>
         <table className="mt-3 w-full border-collapse text-[12px]">
           {/* Lebar kolom tetap (table-layout fixed di theme.css) supaya

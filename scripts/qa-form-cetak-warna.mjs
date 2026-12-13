@@ -83,6 +83,9 @@ cek("header cetak rata tengah + tengah vertikal, isi mulai dari atas baris",
 cek("angka cetak rata kanan tidak membungkus, No/Satuan rata tengah",
   theme.includes(".area-cetak .text-right { text-align: right; white-space: nowrap; }") &&
   form != null && (form.match(/text-center">\{i \+ 1\}/g) || []).length === 1);
+cek("kop: kolom kanan lebih lebar + 4 nilai nowrap (periode panjang satu baris, Zan 13 Des 21:12)",
+  form != null && form.includes("grid-cols-[minmax(0,5fr)_minmax(0,7fr)]") &&
+  (form.match(/whitespace-nowrap bg-\[#D9E1F2\]/g) || []).length === 4);
 cek("garis nama tanda tangan sama lebar (w-56) di kedua kolom",
   form != null && (form.match(/w-56 max-w-full border-t/g) || []).length === 2);
 
@@ -105,11 +108,11 @@ const html = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
 <div class="area-cetak bg-white text-neutral-900" style="display:block;print-color-adjust:exact;-webkit-print-color-adjust:exact">
   <div class="mx-auto max-w-[180mm] px-2 pb-2 pt-6 text-[12px] leading-relaxed">
     <h1 class="bg-[#1F3864] py-2 text-center text-[16px] font-extrabold tracking-wide text-white">FORMULIR PENGADAAN BARANG</h1>
-    <div class="mt-4 grid grid-cols-2 gap-x-8 gap-y-1 border-b-2 border-neutral-900 pb-3">
-      <p><span class="inline-block w-32 font-semibold">Tanggal Pengajuan</span>: <span class="bg-[#D9E1F2] px-1">1 Desember 2026</span></p>
-      <p><span class="inline-block w-32 font-semibold">Periode Kebutuhan</span>: <span class="bg-[#D9E1F2] px-1">Desember 2026</span></p>
-      <p><span class="inline-block w-32 font-semibold">Divisi / Departemen</span>: <span class="bg-[#D9E1F2] px-1">HRGA</span></p>
-      <p><span class="inline-block w-32 font-semibold">Nama Pemohon</span>: <span class="bg-[#D9E1F2] px-1">Rifa Alya Yunizar</span></p>
+    <div class="mt-4 grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-x-6 gap-y-1 border-b-2 border-neutral-900 pb-3">
+      <p class="min-w-0"><span class="inline-block w-[7.5rem] font-semibold">Tanggal Pengajuan</span>: <span class="whitespace-nowrap bg-[#D9E1F2] px-1">13 Des 2026</span></p>
+      <p class="min-w-0"><span class="inline-block w-[7.5rem] font-semibold">Periode Kebutuhan</span>: <span class="whitespace-nowrap bg-[#D9E1F2] px-1">Minggu 50 (7 Des–13 Des 2026)</span></p>
+      <p class="min-w-0"><span class="inline-block w-[7.5rem] font-semibold">Divisi / Departemen</span>: <span class="whitespace-nowrap bg-[#D9E1F2] px-1">Semua Divisi</span></p>
+      <p class="min-w-0"><span class="inline-block w-[7.5rem] font-semibold">Nama Pemohon</span>: <span class="whitespace-nowrap bg-[#D9E1F2] px-1">Rifa Alya Yunizar</span></p>
     </div>
     <table class="mt-3 w-full border-collapse text-[12px]">
       <colgroup><col style="width:6%"><col style="width:24%"><col style="width:15%"><col style="width:9%"><col style="width:7%"><col style="width:13%"><col style="width:13%"><col style="width:13%"></colgroup>
