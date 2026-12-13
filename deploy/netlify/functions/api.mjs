@@ -2331,7 +2331,39 @@ const actions = {
 
   async deleteStokBarang(ctx, args) {
     await requireAdmin(ctx.event);
-    await db(`stok_barang?id=eq.${args.id}`, { method: "DELETE" });
+    /* Hapus katalog (Zan, 13 Des 2026): hanya barang yang BELUM pernah
+       dipakai. FK riwayat memang ON DELETE SET NULL + snapshot nama,
+       tapi barang berriwayat sengaja DIBLOKIR supaya tautan riwayat ke
+       master tidak putus diam-diam. Cek barang_id DAN snapshot nama
+       (baris lama/manual bisa barang_id NULL tapi namanya sama). */
+    const rows = await db(`stok_barang?id=eq.${args.id}&select=id,nama_barang&limit=1`);
+    const barang = rows?.[0];
+    if (!barang) throw new UserError("Barang tidak ditemukan", 404);
+    const polaNama = String(barang.nama_barang).replace(/[%_\\]/g, "\\$&");
+    const sumberRiwayat = [
+      ["stok_transaksi", "transaksi stok"],
+      ["permintaan_barang", "permintaan divisi"],
+      ["pengadaan_item", "pengadaan"],
+    ];
+    const terpakai = [];
+    await Promise.all(sumberRiwayat.map(async ([tabel, label]) => {
+      const [viaId, viaNama] = await Promise.all([
+        db(`${tabel}?select=id&barang_id=eq.${args.id}&limit=1`),
+        db(`${tabel}?select=id&nama_barang=ilike.${q(polaNama)}&limit=1`),
+      ]);
+      if ((viaId?.length ?? 0) > 0 || (viaNama?.length ?? 0) > 0) terpakai.push(label);
+    }));
+    if (terpakai.length > 0) {
+      throw new UserError(
+        `Barang ${barang.nama_barang} tidak bisa dihapus karena sudah dipakai di ${terpakai.join(", ")}. Riwayatnya harus tetap utuh; barang hanya bisa dihapus bila belum pernah dipakai.`,
+        409,
+      );
+    }
+    const terhapus = await db(`stok_barang?id=eq.${args.id}`, {
+      method: "DELETE",
+      headers: { prefer: "return=representation" },
+    });
+    if (!terhapus?.length) throw new UserError("Barang tidak ditemukan", 404);
     return { result: { ok: true } };
   },
 

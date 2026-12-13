@@ -23,7 +23,9 @@ Memverifikasi:
 - total Disetujui November 2026 = Rp21.105.885 (per divisi & per minggu),
 - total pembelian MASUK = Rp21.658.796,
 - sisa terhitung (awal + MASUK - KELUAR) vs Sisa Stok Excel,
-- status terhitung (sisa < stok_minimum) vs Status Excel,
+- status terhitung (sisa <= stok_minimum) vs Status Excel,
+- ambang stok_minimum persis rumus Excel (179 barang = 5; Tinta Epson
+  664 Cyan/Yellow = 1), termasuk setelah migrasi ambang 202612130001,
 - 181 barang: semua punya jenis, kode unik, urut 001..N per prefix tanpa
   lompat, prefix cocok dengan jenis, nama unik case-insensitive,
 - pengadaan_item.barang_id: jumlah tertaut (fase A: 0, fase B/C: 12),
@@ -187,6 +189,16 @@ def verifikasi(cur, fase, harap_tertaut_pengadaan):
     print(f"\n[{fase}] permintaan barang_id NULL: {n_perm_null} (nama cocok master: {n_perm_cocok})")
     print(f"[{fase}] transaksi barang_id NULL: {n_trx_null} (nama cocok master: {n_trx_cocok})")
 
+    # --- Ambang restock persis rumus Excel (Zan, 13 Des 2026) ---
+    cur.execute("select stok_minimum, count(*) from public.stok_barang group by stok_minimum order by stok_minimum")
+    ambang = {int(k): v for k, v in cur.fetchall()}
+    cek("barang ambang 5", ambang.get(5, 0), TARGETS["stok_barang"] - 2)
+    cek("barang ambang 1", ambang.get(1, 0), 2)
+    cek("barang ambang selain 1/5", sum(v for k, v in ambang.items() if k not in (1, 5)), 0)
+    cur.execute("select nama_barang from public.stok_barang where stok_minimum = 1 order by nama_barang")
+    cek("nama barang ambang 1", [r[0] for r in cur.fetchall()],
+        ["Tinta Epson 664 Cyan", "Tinta Epson 664 Yellow"])
+
     # --- Konvergensi Title Case ---
     sisa = []
     for tabel, kolom in FIELD_TITLE_CASE:
@@ -225,7 +237,7 @@ def verifikasi(cur, fase, harap_tertaut_pengadaan):
     for kunci, sisa, minimum in cur.fetchall():
         if kunci in excel_sisa and int(sisa) != int(excel_sisa[kunci] or 0):
             beda_sisa.append((kunci, int(excel_sisa[kunci] or 0), int(sisa)))
-        status_hitung = "Perlu Restock" if sisa < minimum else "Aman"
+        status_hitung = "Perlu Restock" if sisa <= minimum else "Aman"
         if kunci in excel_status and status_hitung != excel_status[kunci]:
             beda_status.append((kunci, excel_status[kunci], status_hitung, int(sisa), int(minimum)))
     print(f"\n[{fase}] Sisa terhitung != Sisa Excel: {len(beda_sisa)} item")
@@ -291,18 +303,20 @@ def main():
                 jalankan(cur, seed_ffi_lama)
                 jalankan(cur, seed_kendaraan_lama)
                 jalankan(cur, seed_servis_lama)
-                print("== FASE A (jalur live): 0003 + seed LAMA + 0004 + 0005 + 0006 + 0007 ==")
+                print("== FASE A (jalur live): 0003 + seed LAMA + 0004 + 0005 + 0006 + 0007 + ambang Excel ==")
                 jalankan(cur, mig / "202612100003_stok.sql")
                 jalankan(cur, seed_lama)
                 jalankan(cur, mig / "202612100004_foto_ttd_pengadaan.sql")
                 jalankan(cur, mig / "202612100005_kode_barang_jenis.sql")
                 jalankan(cur, mig / "202612100006_title_case.sql")
                 jalankan(cur, mig / "202612100007_title_case_riwayat.sql")
+                jalankan(cur, mig / "202612130001_ambang_restock_excel.sql")
                 g, _, _ = verifikasi(cur, "FASE A", harap_tertaut_pengadaan=0)
                 total_gagal += g
-                print("\n== FASE B (konvergensi): seed-stok.sql BARU + 0007 ==")
+                print("\n== FASE B (konvergensi): seed-stok.sql BARU + 0007 + ambang Excel ==")
                 jalankan(cur, REPO / "supabase" / "seed-stok.sql")
                 jalankan(cur, mig / "202612100007_title_case_riwayat.sql")
+                jalankan(cur, mig / "202612130001_ambang_restock_excel.sql")
                 g, _, _ = verifikasi(cur, "FASE B", harap_tertaut_pengadaan=12)
                 total_gagal += g
                 print("\n== FASE C (idempotensi): 0005 + 0006 + 0007 + seed baru lagi ==")
@@ -311,6 +325,7 @@ def main():
                 jalankan(cur, mig / "202612100007_title_case_riwayat.sql")
                 jalankan(cur, REPO / "supabase" / "seed-stok.sql")
                 jalankan(cur, mig / "202612100007_title_case_riwayat.sql")
+                jalankan(cur, mig / "202612130001_ambang_restock_excel.sql")
                 g, s, st = verifikasi(cur, "FASE C", harap_tertaut_pengadaan=12)
                 total_gagal += g
         print(f"\nRINGKASAN: total gagal={total_gagal} | beda sisa Excel fase C={s} | beda status Excel fase C={st}")

@@ -426,3 +426,33 @@ karena kolom belum ada) dan Data Gudang tetap tampil di tab Data Master.
 > commit ini dibuat — jalankan via Supabase Dashboard → SQL Editor
 > seperti migrasi sebelumnya, lalu verifikasi angka di komentar tiap
 > file (181 barang, kode unik per prefix, total tetap sama).
+
+## Ambang restock persis Excel + hapus katalog barang — 13 Des 2026
+
+- Status Stok mengikuti rumus Excel Teh Rifa persis:
+  `IF(sisa<=ambang,"Perlu Restock","Aman")`. Aplikasi menghitung
+  `sisa <= stok_minimum` (sebelumnya `<`, dan nilai ambangnya hasil
+  turunan import — keduanya salah). Ambang umum **5**; pengecualian
+  **Tinta Epson 664 Cyan** dan **Tinta Epson 664 Yellow** ambang **1**.
+  Barang yang ditambah setelah import juga disamakan ke 5.
+  `scripts/gen-seed-stok.py` kini membaca angka ambang langsung dari
+  rumus kolom J Excel (barang ekstra di luar katalog = 5), dan
+  `supabase/seed-stok.sql` hasil regenerate: 179 barang ambang 5,
+  2 barang ambang 1.
+- **Migrasi data live (wajib, Supabase SQL Editor):**
+  `supabase/migrations/202612130001_ambang_restock_excel.sql` —
+  UPDATE semua `stok_barang` ke 5 (dua tinta di atas ke 1), idempoten,
+  transaksi dibatalkan bila dua nama pengecualian tidak ditemukan
+  tepat satu-satu. Jalankan sebelum/bersamaan push kode `<=` supaya
+  tidak ada jeda status salah; hasil verifikasi di akhir file:
+  hitungan per ambang + dua baris tinta.
+- Master Barang/Stok kini punya aksi **Hapus** (kartu HP + tabel
+  desktop) dengan modal konfirmasi, sama seperti Stok Gudang.
+  Server (`deleteStokBarang` di kedua API) hanya mengizinkan
+  Super Admin/Owner/HRGA (Wakil 403) dan **menolak 409** barang yang
+  sudah dipakai di `stok_transaksi` / `permintaan_barang` /
+  `pengadaan_item` (cek `barang_id` dan snapshot nama) supaya
+  riwayat tetap utuh; hanya barang belum terpakai yang bisa dihapus.
+  QA: `scripts/qa-hapus-barang-stok.mjs` (18 cek, kedua API),
+  `scripts/qa-master-barang-stok.mjs`, `scripts/qa-stok-local.py`
+  (termasuk cek ambang 179×5 + 2×1 di semua fase).

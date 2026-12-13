@@ -30,10 +30,11 @@ KEPUTUSAN DATA (dicatat, bukan dibuang diam-diam):
    ('Slip Bank'/'Slip bank', 'CAP PTR'/'Cap PTR', 'Pita E-print SO10031 '
    -> satu barang). 11 nama yang tidak ada di katalog diberi kode lanjutan
    ATK-202 dst. (bukan memakai slot kosong ATK-172..201).
-6. stok_minimum DITURUNKAN dari status Excel supaya status terhitung
-   (sisa < stok_minimum) mereproduksi status file sedekat mungkin:
-   "Aman" -> minimum = min(sisa, 5); "Perlu Restock" -> minimum = sisa+1
-   (min. 1). Barang baru dari transaksi (tanpa riwayat S1) -> minimum 1.
+6. stok_minimum DIBACA dari angka ambang di rumus Status Stok Excel
+   kolom J, persis IF(sisa<=ambang,"Perlu Restock","Aman") (Zan,
+   13 Des 2026): umum 5, kecuali Tinta Epson 664 Cyan/Yellow 1.
+   Barang ekstra dari transaksi/permintaan (di luar katalog Excel)
+   memakai ambang umum 5. Status terhitung aplikasi: sisa <= minimum.
 7. KELUAR di stok_transaksi DITURUNKAN dari permintaan berstatus Disetujui
    (264 baris) — persis seperti rumus Total Keluar di Sheet 1 — dan ditaut
    ke permintaan asalnya lewat permintaan_id (id permintaan dibuat eksplisit
@@ -64,6 +65,7 @@ KEPUTUSAN DATA (dicatat, bukan dibuang diam-diam):
 """
 
 import datetime as dt
+import re
 import sys
 from pathlib import Path
 
@@ -151,9 +153,13 @@ def sql_num(v):
 
 def main():
     wb = openpyxl.load_workbook(XLSX, data_only=True)
+    # Workbook kedua tanpa data_only untuk membaca rumus Status Stok
+    # (kolom J) — angka ambangnya adalah sumber kebenaran stok_minimum.
+    wb_rumus = openpyxl.load_workbook(XLSX, data_only=False)
 
     # ---------- Sheet 1: Stok Gudang (katalog) ----------
     ws1 = wb["1.Stok Gudang"]
+    ws1_rumus = wb_rumus["1.Stok Gudang"]
     katalog = {}  # kunci nama -> dict barang
     urutan_kode = []
     for r in range(5, ws1.max_row + 1):
@@ -170,10 +176,10 @@ def main():
         if sisa is None:
             sisa = awal + masuk - keluar
         status = clean_text(ws1.cell(row=r, column=10).value) or "Perlu Restock"
-        if status == "Aman":
-            minimum = min(sisa, 5)
-        else:
-            minimum = max(1, sisa + 1)
+        rumus_status = ws1_rumus.cell(row=r, column=10).value
+        cocok_ambang = re.search(r"<=\s*(\d+(?:\.\d+)?)", str(rumus_status or ""))
+        assert cocok_ambang, f"ambang rumus Status Stok tidak terbaca baris {r}: {rumus_status!r}"
+        minimum = num(cocok_ambang.group(1))
         katalog[nama_kunci(nama)] = {
             "kode": kode, "nama": nama, "satuan": satuan, "harga": harga,
             "awal": awal, "minimum": minimum, "sisa": sisa, "status": status,
@@ -239,7 +245,7 @@ def main():
             return katalog[k]
         katalog[k] = {
             "kode": None, "nama": clean_text(nama), "satuan": satuan,
-            "harga": harga, "awal": 0, "minimum": 1, "sisa": 0,
+            "harga": harga, "awal": 0, "minimum": 5, "sisa": 0,
             "status": "Baru (dari transaksi)",
         }
         return katalog[k]
@@ -393,6 +399,8 @@ def main():
     out.append("-- Target verifikasi: 170 item katalog + 11 ekstra, 82 barang masuk,")
     out.append("-- 334 permintaan (265 Disetujui = Rp21.105.885), 264 KELUAR turunan,")
     out.append("-- 2 pengadaan (1 + 28 item).")
+    out.append("-- stok_minimum = angka ambang rumus Status Stok Excel IF(sisa<=ambang,...):")
+    out.append("-- umum 5, Tinta Epson 664 Cyan/Yellow 1; barang ekstra juga 5.")
     out.append("")
 
     # Gudang

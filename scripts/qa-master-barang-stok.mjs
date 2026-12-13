@@ -3,7 +3,8 @@
    - Komponen katalog tidak memuat kartu ringkasan, kolom stok operasional
      (Stok Awal/Masuk/Keluar/Sisa/Nilai Sisa/Status), maupun Ekspor.
    - Kolom katalog: Kode, Jenis, Nama Barang, Satuan, Harga Satuan,
-     Stok Minimum, Aksi (Edit).
+     Stok Minimum, Aksi (Edit + Hapus dengan konfirmasi; server menolak
+     barang yang sudah dipakai di riwayat — diuji qa-kode-barang).
    - Form edit hanya field katalog; stok_awal lama dipertahankan saat
      edit (tidak ter-reset), barang baru mulai dari 0.
    - Menu Stok Gudang operasional (StokBarangView) tetap lengkap.
@@ -35,7 +36,7 @@ cek("tab barang-stok me-render MasterBarangStokView", master.includes("<MasterBa
 cek("MasterView tidak me-render StokBarangView", !master.includes("<StokBarangView"));
 
 /* Yang TIDAK boleh ada di tab katalog. */
-for (const terlarang of ["KartuRingkasan", "Ekspor", "Stok Awal", "Nilai Sisa", "Perlu Restock", "hitungStok", "PillStatus", "BtnHapus"]) {
+for (const terlarang of ["KartuRingkasan", "Ekspor", "Stok Awal", "Nilai Sisa", "Perlu Restock", "hitungStok", "PillStatus"]) {
   cek(`katalog tanpa "${terlarang}"`, !katalog.includes(terlarang));
 }
 for (const kolom of ['label="Masuk"', 'label="Keluar"', 'label="Sisa"', 'label="Status"']) {
@@ -43,7 +44,7 @@ for (const kolom of ['label="Masuk"', 'label="Keluar"', 'label="Sisa"', 'label="
 }
 
 /* Kolom katalog yang wajib ada. */
-for (const kolom of ['label="Kode"', 'label="Jenis"', 'label="Nama Barang"', "Satuan", 'label="Harga Satuan"', 'label="Stok Minimum"', "Aksi", "BtnEdit"]) {
+for (const kolom of ['label="Kode"', 'label="Jenis"', 'label="Nama Barang"', "Satuan", 'label="Harga Satuan"', 'label="Stok Minimum"', "Aksi", "BtnEdit", "BtnHapus"]) {
   cek(`katalog punya ${kolom}`, katalog.includes(kolom));
 }
 
@@ -53,6 +54,10 @@ for (const field of ["Nama Barang", "Jenis Barang", "Satuan", "Harga Satuan (Rp)
 }
 cek("edit mempertahankan stokAwal lama", katalog.includes("stokAwal: editing ? editing.stokAwal : 0"));
 cek("simpan lewat api stok_barang yang sama", katalog.includes("api.updateStokBarang") && katalog.includes("api.createStokBarang"));
+cek("hapus katalog lewat api deleteStokBarang", katalog.includes("api.deleteStokBarang"));
+cek("hapus katalog pakai modal konfirmasi", katalog.includes("ModalHapusStok") && katalog.includes("Hapus Barang dari Katalog?"));
+cek("konfirmasi menyebut blokir barang berriwayat", katalog.includes("tidak bisa dihapus supaya riwayatnya tetap utuh"));
+cek("tombol hapus ada di kartu HP + tabel desktop", (katalog.match(/BtnHapus/g) || []).length >= 2);
 
 /* Menu Stok Gudang operasional tetap lengkap. */
 const awalStok = app.indexOf("function StokBarangView");

@@ -5359,8 +5359,9 @@ function MenuGrup({
 /* ---------------- Manajemen Stok ----------------
    Menu Stok (Zan, 10 Des 2026): data asli dari file Sistem ATK 2026 admin
    GA (seed supabase/seed-stok.sql). Sisa stok DIHITUNG: stok_awal +
-   total MASUK − total KELUAR; status restock DIHITUNG dari sisa <
-   stok_minimum (bukan di-hardcode). Divisi modul Stok: UFS, KINO GT,
+   total MASUK − total KELUAR; status restock DIHITUNG dari sisa <=
+   stok_minimum, persis rumus Excel IF(sisa<=ambang,"Perlu Restock","Aman")
+   (ambang umum 5; Tinta Epson 664 Cyan/Yellow 1). Divisi modul Stok: UFS, KINO GT,
    KINO MT, FFI, Head Office, Unilever. */
 
 /* Sisa + nilai stok satu barang, dihitung dari transaksi yang ada. */
@@ -5374,7 +5375,7 @@ function hitungStok(barang: StokBarang, transaksi: StokTransaksi[]) {
     else keluar += t.jumlah;
   }
   const sisa = barang.stokAwal + masuk - keluar;
-  return { masuk, keluar, sisa, nilai: sisa * (barang.hargaSatuan ?? 0), perluRestock: sisa < barang.stokMinimum };
+  return { masuk, keluar, sisa, nilai: sisa * (barang.hargaSatuan ?? 0), perluRestock: sisa <= barang.stokMinimum };
 }
 
 /* Pill status (warna konsisten di semua halaman Stok). */
@@ -5820,7 +5821,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
                 <input value={form.keterangan} onChange={(e) => set("keterangan")(e.target.value)} className={inputCls} />
               </Field>
             </div>
-            <p className="mt-2 text-xs text-[var(--dim)]">Status “Perlu Restock” muncul otomatis bila sisa stok di bawah stok minimum.</p>
+            <p className="mt-2 text-xs text-[var(--dim)]">Status “Perlu Restock” muncul otomatis bila sisa stok sama dengan atau di bawah stok minimum.</p>
             {editingId != null && <p className="mt-1 text-xs text-[var(--dim)]">Jenis dan kode barang dikunci setelah dibuat — kalau salah kategorikan, hapus barang ini lalu tambah ulang.</p>}
             {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
             <div className="mt-4 flex gap-2">
@@ -5936,7 +5937,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
       {hapusTarget && (
         <ModalHapusStok
           judul="Hapus Barang?"
-          isi={<><strong className="text-[var(--text)]">{hapusTarget.namaBarang}</strong> ({hapusTarget.kodeBarang}) akan dihapus permanen dari katalog stok. Riwayat transaksi yang memakai barang ini tetap tersimpan (nama barang tercatat sebagai snapshot).</>}
+          isi={<><strong className="text-[var(--text)]">{hapusTarget.namaBarang}</strong> ({hapusTarget.kodeBarang}) akan dihapus permanen dari katalog stok. Barang yang sudah dipakai di transaksi, permintaan, atau pengadaan tidak bisa dihapus supaya riwayatnya tetap utuh.</>}
           pending={hapus.isPending}
           onYa={() => hapus.mutate(hapusTarget.id)}
           onBatal={() => setHapusTarget(null)}
@@ -5948,8 +5949,10 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
 
 /* ---------------- Data Master: katalog Barang Stok ----------------
    Tab "Barang Stok" di Data Master (Zan, 12 Des 2026): katalog
-   sederhana saja — daftar + edit field katalog (nama, jenis, satuan,
-   harga satuan, stok minimum, keterangan). Halaman operasional
+   sederhana saja — daftar + edit/hapus field katalog (nama, jenis,
+   satuan, harga satuan, stok minimum, keterangan; hapus hanya untuk
+   barang yang belum dipakai di riwayat, ditegakkan server).
+   Halaman operasional
    (kartu ringkasan, stok awal/masuk/keluar/sisa, status restock,
    ekspor) hanya ada di menu Stok Gudang. Data yang sama
    (stok_barang); edit dari sini langsung berlaku di Stok Gudang.
@@ -5977,6 +5980,7 @@ function MasterBarangStokView({ barang, notify }: { barang: StokBarang[]; notify
   const [form, setForm] = useState<MasterBarangFormState | null>(null);
   const [editing, setEditing] = useState<StokBarang | null>(null);
   const [error, setError] = useState("");
+  const [hapusTarget, setHapusTarget] = useState<StokBarang | null>(null);
 
   const q = search.trim().toLowerCase();
   const dasar = barang.filter((b) => {
@@ -6025,6 +6029,16 @@ function MasterBarangStokView({ barang, notify }: { barang: StokBarang[]; notify
       setError("");
     },
     onError: (e) => setError(e instanceof Error ? e.message : "Gagal menyimpan barang"),
+  });
+
+  const hapus = useMutation({
+    mutationFn: (id: number) => api.deleteStokBarang({ token: sesiToken(), id }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
+      notify(`Barang ${hapusTarget?.namaBarang ?? ""} dihapus dari katalog`);
+      setHapusTarget(null);
+    },
+    onError: (e) => notify(e instanceof Error ? e.message : "Gagal menghapus barang"),
   });
 
   function submit(e: FormEvent) {
@@ -6144,7 +6158,10 @@ function MasterBarangStokView({ barang, notify }: { barang: StokBarang[]; notify
                     <p className="text-xs font-semibold text-[var(--dim)]">{labelJenis(b.jenisBarang)}</p>
                     <p className="text-xs text-[var(--dim)]">{b.satuan ?? "—"} · {b.hargaSatuan == null ? "Harga belum diisi" : rupiah(b.hargaSatuan)} · Stok minimum {b.stokMinimum}</p>
                   </div>
-                  <BtnEdit label={`Edit katalog ${b.namaBarang}`} onClick={() => mulaiEdit(b)} />
+                  <div className="flex shrink-0 gap-1.5">
+                    <BtnEdit label={`Edit katalog ${b.namaBarang}`} onClick={() => mulaiEdit(b)} />
+                    <BtnHapus label={`Hapus katalog ${b.namaBarang}`} onClick={() => setHapusTarget(b)} />
+                  </div>
                 </div>
               </div>
             ))}
@@ -6173,7 +6190,10 @@ function MasterBarangStokView({ barang, notify }: { barang: StokBarang[]; notify
                     <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{b.hargaSatuan == null ? "—" : rupiah(b.hargaSatuan)}</td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{b.stokMinimum}</td>
                     <td className="whitespace-nowrap py-2.5">
-                      <BtnEdit label={`Edit katalog ${b.namaBarang}`} onClick={() => mulaiEdit(b)} />
+                      <div className="flex gap-1.5">
+                        <BtnEdit label={`Edit katalog ${b.namaBarang}`} onClick={() => mulaiEdit(b)} />
+                        <BtnHapus label={`Hapus katalog ${b.namaBarang}`} onClick={() => setHapusTarget(b)} />
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -6181,6 +6201,15 @@ function MasterBarangStokView({ barang, notify }: { barang: StokBarang[]; notify
             </table>
           </div>
         </>
+      )}
+      {hapusTarget && (
+        <ModalHapusStok
+          judul="Hapus Barang dari Katalog?"
+          isi={<><strong className="text-[var(--text)]">{hapusTarget.namaBarang}</strong> ({hapusTarget.kodeBarang}) akan dihapus permanen dari katalog stok. Barang yang sudah dipakai di transaksi, permintaan, atau pengadaan tidak bisa dihapus supaya riwayatnya tetap utuh.</>}
+          pending={hapus.isPending}
+          onYa={() => hapus.mutate(hapusTarget.id)}
+          onBatal={() => setHapusTarget(null)}
+        />
       )}
       <BarPaginasi
         ringkasan={<>Menampilkan {tampilDari}–{tampilSampai} dari {tampil.length} barang · Halaman {halamanAktif} dari {totalHalaman}</>}
