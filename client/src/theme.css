@@ -80,6 +80,28 @@ button:active {
 tbody tr {
   transition: background-color 0.15s ease;
 }
+
+/* Semua datatable rata tengah (Zan, 13 Des 2026): header field dan isi
+   sel center di seluruh modul, termasuk tombol aksi/pill yang dibungkus
+   flex di dalam sel. Aturan ini sengaja di satu tempat (bukan mengubah
+   ratusan class text-left/text-right per sel) supaya tidak ada tabel
+   yang tertinggal; CSS tanpa layer di file ini menang atas utility
+   Tailwind yang berlayer. Pengecualian: form cetak pengadaan
+   (.area-cetak) adalah dokumen resmi — perataannya dikembalikan persis
+   seperti semula (kiri default, kanan/tengah mengikuti class-nya). */
+table th, table td {
+  text-align: center;
+  vertical-align: middle;
+}
+table td > .flex, table td > span.flex {
+  justify-content: center;
+}
+.area-cetak th, .area-cetak td {
+  text-align: left;
+  vertical-align: baseline;
+}
+.area-cetak .text-right { text-align: right; }
+.area-cetak .text-center { text-align: center; }
 input, select, textarea {
   transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }

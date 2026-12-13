@@ -1762,7 +1762,13 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
        (khususnya input date iOS yang lebar min-content-nya besar) supaya
        field tidak meluber ke kanan di HP. */
     <div className="min-w-0">
-      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-[var(--dim)]">
+      {/* Tinggi area label disamakan dua baris di layar >=sm (Zan, 13 Des
+          2026): label panjang yang membungkus dua baris (mis. "Kode Barang
+          (otomatis dari jenis)") tidak lagi mendorong inputnya turun
+          dibanding tetangga sebaris — semua input mulai di garis yang
+          sama, label satu baris menempel di bawah area label (items-end).
+          Di HP satu kolom tidak perlu, label tampil natural. */}
+      <span className="mb-1 flex items-end text-xs font-bold uppercase tracking-wide text-[var(--dim)] sm:min-h-8">
         {label}
       </span>
       {children}
@@ -1770,8 +1776,10 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/* h-11: tinggi input/select/date seragam di semua form supaya kolom
+   pengisian sejajar lurus sebaris (Zan, 13 Des 2026). */
 const inputCls =
-  "min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  "h-11 min-w-0 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
 /* Kelas tombol bersama (Zan, 9 Des 2026): semua tombol terasa hidup saat
    hover/aktif. Tailwind v4 preflight membuat kursor tombol jadi default,
    jadi cursor-pointer ditulis eksplisit. */
@@ -2312,7 +2320,7 @@ function AssetForm({
                   <input {...FIELDS.createAsset.catatan} aria-label={`Catatan item ${idx + 1}`} value={item.catatan} onChange={(e) => setItemField(item.kunci, "catatan")(e.target.value)} placeholder="Boleh kosong" className={inputCls} />
                 </Field>
                 <Field label="Foto Barang">
-                  <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm font-semibold text-[var(--dim)]">
+                  <label className="flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm font-semibold text-[var(--dim)]">
                     <Camera size={18} className="text-[var(--accent)]" />
                     {item.fotoPreview ? "Ganti foto" : "Pilih foto (boleh kosong)"}
                     <input
