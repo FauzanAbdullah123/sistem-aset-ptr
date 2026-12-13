@@ -81,29 +81,32 @@ tbody tr {
   transition: background-color 0.15s ease;
 }
 
-/* Semua datatable rata tengah (Zan, 13 Des 2026): header field dan isi
-   sel center di seluruh modul, termasuk tombol aksi/pill yang dibungkus
-   flex di dalam sel. Aturan ini sengaja di satu tempat (bukan mengubah
-   ratusan class text-left/text-right per sel) supaya tidak ada tabel
-   yang tertinggal; CSS tanpa layer di file ini menang atas utility
-   Tailwind yang berlayer. Pengecualian: form cetak pengadaan
-   (.area-cetak) adalah dokumen resmi — perataannya dikembalikan persis
-   seperti semula (kiri default, kanan/tengah mengikuti class-nya). */
-table th, table td {
+/* Datatable (koreksi Zan, 13 Des 2026 21:16 WIB): header/field tabel
+   rata tengah, isi/konten sel rata kiri — termasuk angka/harga dan
+   tombol aksi/pill yang dibungkus flex di dalam sel. Aturan ini sengaja
+   di satu tempat (bukan mengubah ratusan class text-left/text-right per
+   sel) supaya tidak ada tabel yang tertinggal; CSS tanpa layer di file
+   ini menang atas utility Tailwind yang berlayer. Pengecualian: form
+   cetak pengadaan (.area-cetak) adalah dokumen resmi — perataannya
+   tetap seperti semula (nama kiri, qty/harga kanan, No/Satuan tengah). */
+table th {
   text-align: center;
   vertical-align: middle;
 }
+table td {
+  text-align: left;
+  vertical-align: middle;
+}
 /* Padding kiri-kanan sel disamakan (Zan, 13 Des 2026): hampir semua sel
-   hanya punya pr-2 tanpa padding kiri, jadi teks yang sebenarnya center
-   menempel ke tepi kiri kolom pertama (KODE Stok Gudang, Divisi
-   Permintaan, TANGGAL baris expand) dan terbaca rata kiri. Sel expand
-   colspan dikecualikan supaya inset px-3-nya tetap. */
+   hanya punya pr-2 tanpa padding kiri, jadi isi menempel ke tepi kiri
+   kolom dan terlihat jungjet. Sel expand colspan dikecualikan supaya
+   inset px-3-nya tetap. */
 table th, table td:not([colspan]) {
   padding-left: 0.5rem;
   padding-right: 0.5rem;
 }
 table td > .flex, table td > span.flex {
-  justify-content: center;
+  justify-content: flex-start;
 }
 /* Tabel cetak pengadaan rapi sejajar (Zan, 13 Des 2026): lebar kolom
    tetap lewat <colgroup> di App.tsx (table-layout fixed) supaya header

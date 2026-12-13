@@ -8689,7 +8689,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
   const [mingguGabung, setMingguGabung] = useState(() => seninMinggu(new Date().toISOString().slice(0, 10)));
   const [gabungTerpilih, setGabungTerpilih] = useState<Set<number>>(new Set());
   const [gabungPeriode, setGabungPeriode] = useState("");
-  const [gabungDivisi, setGabungDivisi] = useState("Semua Divisi");
+  const [gabungDivisi, setGabungDivisi] = useState("HRGA");
   const [gabungPemohon, setGabungPemohon] = useState("");
   const [gabungError, setGabungError] = useState("");
 
@@ -8705,7 +8705,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
     setMingguGabung(senin);
     setGabungTerpilih(new Set(layak.map((p) => p.id)));
     setGabungPeriode(labelMinggu(senin));
-    setGabungDivisi("Semua Divisi");
+    setGabungDivisi("HRGA");
     setGabungPemohon(namaHrga);
     setGabungError("");
     setGabungTerbuka(true);
@@ -9250,7 +9250,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
             <button onClick={bukaGabung} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
               <ArrowLeftRight size={16} /> Gabung Permintaan
             </button>
-            <button onClick={() => { setEditingId(null); setError(""); setDetailId(null); setForm({ tanggalPengajuan: new Date().toISOString().slice(0, 10), periodeKebutuhan: "", divisi: "", pemohon: namaHrga, keterangan: "", items: [{ ...ITEM_PENGADAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
+            <button onClick={() => { setEditingId(null); setError(""); setDetailId(null); setForm({ tanggalPengajuan: new Date().toISOString().slice(0, 10), periodeKebutuhan: "", divisi: "HRGA", pemohon: namaHrga, keterangan: "", items: [{ ...ITEM_PENGADAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
               <Plus size={16} /> Buat Pengajuan
             </button>
           </>
