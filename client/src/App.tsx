@@ -106,7 +106,7 @@ function epochBaru(): string {
    memperpanjang melewati 20 menit. */
 const SESI_IDLE_MAKS_MS = 20 * 60 * 1000;
 const PESAN_SESI_IDLE =
-  "Sesi berakhir karena tidak ada aktivitas selama 20 menit. Silakan masuk lagi.";
+  "Sesi berakhir karena tidak ada aktivitas selama lebih dari 20 menit. Silakan masuk lagi.";
 
 function sesiIdleMaksMs(): number {
   const uji = Number(localStorage.getItem("ptr-idle-timeout-ms"));

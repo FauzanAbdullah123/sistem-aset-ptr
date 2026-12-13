@@ -49,7 +49,7 @@ const COOKIE_SESI = "ptr_session";
 const SESI_IDLE_MAKS_MS = 20 * 60 * 1000;
 const SESI_SENTUH_MIN_MS = 60 * 1000;
 const PESAN_SESI_IDLE =
-  "Sesi berakhir karena tidak ada aktivitas selama 20 menit. Silakan masuk lagi.";
+  "Sesi berakhir karena tidak ada aktivitas selama lebih dari 20 menit. Silakan masuk lagi.";
 
 class UserError extends Error {
   constructor(message, status = 400) {

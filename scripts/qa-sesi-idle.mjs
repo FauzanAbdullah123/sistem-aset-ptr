@@ -46,7 +46,7 @@ cek("server Vercel: batas idle 20 menit", apiVercel.includes("const SESI_IDLE_MA
 cek("server Netlify: batas idle 20 menit", apiNetlify.includes("const SESI_IDLE_MAKS_MS = 20 * 60 * 1000;"));
 cek("pesan idle sama client + kedua server",
   [app, apiVercel, apiNetlify].every((t) =>
-    t.includes("Sesi berakhir karena tidak ada aktivitas selama 20 menit. Silakan masuk lagi.")));
+    t.includes("Sesi berakhir karena tidak ada aktivitas selama lebih dari 20 menit. Silakan masuk lagi.")));
 cek("override QA hanya boleh memperpendek batas",
   app.includes("uji > 0 && uji < SESI_IDLE_MAKS_MS"));
 cek("peringatan + tombol Tetap masuk ada",
@@ -136,7 +136,7 @@ for (const [nama, panggil, handler] of [
   sesiBaru("token-idle", { idleMenit: 21 });
   let r = await panggil(handler, "sentuhSesi", "token-idle");
   cek(`${nama}: sesi idle 21 menit ditolak 401 pesan idle`,
-    r.status === 401 && String(r.body?.error?.message || "").includes("tidak ada aktivitas selama 20 menit"),
+    r.status === 401 && String(r.body?.error?.message || "").includes("tidak ada aktivitas selama lebih dari 20 menit"),
     JSON.stringify(r.body));
   cek(`${nama}: sesi idle dihapus dari DB`, !DB.sessions[sha256("token-idle")]);
 
@@ -322,7 +322,7 @@ try {
   teks = await teksHalaman();
   cek("idle melewati batas: logout sendiri ke layar login", teks.includes("Masuk"));
   cek("pesan sesi idle tampil di layar login",
-    teks.includes("Sesi berakhir karena tidak ada aktivitas selama 20 menit"));
+    teks.includes("Sesi berakhir karena tidak ada aktivitas selama lebih dari 20 menit"));
   cek("epoch + token terhapus setelah auto-logout",
     await evaluasi(`!localStorage.getItem("ptr-sesi-epoch") && !localStorage.getItem("ptr-token")`));
   cek("logout API dipanggil saat auto-logout", logoutDipanggil >= 1, `logout=${logoutDipanggil}`);
