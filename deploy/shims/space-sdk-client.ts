@@ -57,7 +57,21 @@ export function createActionClient(): Record<string, ActionFn> {
             | { result?: unknown; error?: { message?: string } }
             | null;
           if (!res.ok || !data || data.error) {
-            throw new Error(data?.error?.message || "Terjadi kesalahan, coba lagi");
+            const pesan = data?.error?.message || "Terjadi kesalahan, coba lagi";
+            const err = new Error(pesan) as Error & { status?: number };
+            err.status = res.status;
+            /* Sesi ditolak server (401: idle >20 menit / sesi terhapus /
+               akun dinonaktifkan) pada request terautentikasi mana pun:
+               beri tahu App lewat event supaya langsung kembali ke layar
+               login, bukan layar error generik "Gagal memuat data."
+               (Zan, 13 Des 2026). Login/register/logout dikecualikan —
+               401 di sana bukan sesi yang berakhir. */
+            if (res.status === 401 && !["login", "register", "logout"].includes(prop)) {
+              window.dispatchEvent(
+                new CustomEvent("ptr-sesi-berakhir", { detail: { pesan } }),
+              );
+            }
+            throw err;
           }
           return data.result;
         };

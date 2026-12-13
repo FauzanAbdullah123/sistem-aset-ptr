@@ -10158,6 +10158,59 @@ export function App() {
     setDrawerKeluar(false);
   }
 
+  /* Keluar (manual / auto-logout idle / sesi ditolak server). HARUS
+     didefinisikan + dipasang ke keluarRef DI SINI, sebelum early return
+     login/gerbang identitas: pada muat pertama dengan sesi tersimpan
+     yang sudah kedaluwarsa, pengguna tidak pernah termuat sehingga
+     render berhenti di gerbang identitas — bila keluarRef baru dipasang
+     setelah gerbang itu, efek "sesi berakhir" memanggil fungsi kosong
+     dan yang tampil layar "Gagal memuat data." (bug Zan, 13 Des 2026). */
+  function keluar(pesan?: string) {
+    /* onClick={keluar} meneruskan event klik — hanya string yang
+       dianggap pesan layar login (auto-logout idle / sesi berakhir). */
+    setPesanLogin(typeof pesan === "string" ? pesan : "");
+    peringatanIdleRef.current = false;
+    setPeringatanIdle(false);
+    const token = sesiToken();
+    if (token) void api.logout({ token }).catch(() => undefined);
+    /* Buang cache + state pengguna ini sekarang juga — jangan tunggu
+       login berikutnya; data (termasuk harga) tidak boleh tertinggal
+       di memori browser untuk akun lain yang masuk sesudahnya. */
+    bersihkanCachePengguna();
+    resetStatePengguna();
+    setScanDetailTunda(null);
+    localStorage.removeItem("ptr-user");
+    localStorage.removeItem("ptr-token");
+    localStorage.removeItem("ptr-sesi-epoch");
+    localStorage.removeItem("ptr-aktivitas-terakhir");
+    setUser(null);
+  }
+  keluarRef.current = keluar;
+
+  /* Pesan layar login untuk sesi yang ditolak server: idle memakai
+     pesan idle yang sudah ada, akun dinonaktifkan diteruskan apa
+     adanya, sisanya pesan ramah generik. */
+  function pesanSesiBerakhir(pesanServer: string): string {
+    if (pesanServer.includes("tidak ada aktivitas")) return PESAN_SESI_IDLE;
+    if (pesanServer.includes("dinonaktifkan")) return pesanServer;
+    return "Sesi berakhir, silakan login lagi.";
+  }
+
+  /* 401 dari request terautentikasi mana pun (pemuatan data, mutasi,
+     ping sesi): shim API mengirim event ini — langsung kembali ke
+     layar login. Penjaga anti-loop: hanya jalan bila masih ada user;
+     keluar() mengosongkan user sehingga event berikutnya diabaikan,
+     dan logout sendiri dikecualikan di shim. */
+  useEffect(() => {
+    if (!user) return;
+    const saatSesiBerakhir = (e: Event) => {
+      const pesan = (e as CustomEvent<{ pesan?: string }>).detail?.pesan ?? "";
+      keluarRef.current(pesanSesiBerakhir(pesan));
+    };
+    window.addEventListener("ptr-sesi-berakhir", saatSesiBerakhir);
+    return () => window.removeEventListener("ptr-sesi-berakhir", saatSesiBerakhir);
+  }, [user]);
+
   /* Toast/notice: muncul halus, memudar keluar sesaat sebelum hilang
      (total tetap 5 detik seperti sebelumnya). */
   useEffect(() => {
@@ -10285,11 +10338,10 @@ export function App() {
      >20 menit: getData pertama ditolak server, pengguna masuk lagi. */
   useEffect(() => {
     if (!user) return;
-    const pesan = data.error instanceof Error ? data.error.message : "";
-    if (pesan.includes("Sesi berakhir")) {
-      keluarRef.current(
-        pesan.includes("tidak ada aktivitas") ? PESAN_SESI_IDLE : "Sesi berakhir, silakan masuk lagi.",
-      );
+    const err = data.error as (Error & { status?: number }) | null;
+    const pesan = err instanceof Error ? err.message : "";
+    if (err?.status === 401 || pesan.includes("Sesi berakhir") || pesan.includes("dinonaktifkan")) {
+      keluarRef.current(pesanSesiBerakhir(pesan));
     }
   }, [user, data.error]);
 
@@ -10570,11 +10622,20 @@ export function App() {
      (mis. menu lengkap + chip "HRGA") adalah persis flicker/bocor
      tampilan yang diperbaiki di sini. Layar ini juga yang tampil pada
      muat pertama sesi tersimpan dan sesaat setelah ganti akun. */
+  /* Error sesi (401) tidak pernah ditampilkan sebagai "Gagal memuat
+     data." — efek di atas sedang mengalihkan ke layar login; layar
+     error generik hanya untuk kegagalan non-sesi (jaringan/server). */
+  const errData = data.error as (Error & { status?: number }) | null;
+  const errSesi =
+    errData?.status === 401 ||
+    (errData instanceof Error &&
+      (errData.message.includes("Sesi berakhir") || errData.message.includes("dinonaktifkan")));
+
   if (!pengguna) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--bg)] px-4 text-center">
         <LogoPtr className="h-14 w-14" />
-        {data.error ? (
+        {data.error && !errSesi ? (
           <>
             <p className="font-semibold text-red-600">Gagal memuat data.</p>
             <div className="flex gap-2">
@@ -10638,27 +10699,8 @@ export function App() {
      dengan jumlah tombol, seperti pelajaran grid-cols-5 di atas). */
   const bawahTampil: View[] = isWakil ? ["stok-permintaan"] : URUTAN_BAWAH;
 
-  function keluar(pesan?: string) {
-    /* onClick={keluar} meneruskan event klik — hanya string yang
-       dianggap pesan layar login (auto-logout idle / sesi berakhir). */
-    setPesanLogin(typeof pesan === "string" ? pesan : "");
-    peringatanIdleRef.current = false;
-    setPeringatanIdle(false);
-    const token = sesiToken();
-    if (token) void api.logout({ token }).catch(() => undefined);
-    /* Buang cache + state pengguna ini sekarang juga — jangan tunggu
-       login berikutnya; data (termasuk harga) tidak boleh tertinggal
-       di memori browser untuk akun lain yang masuk sesudahnya. */
-    bersihkanCachePengguna();
-    resetStatePengguna();
-    setScanDetailTunda(null);
-    localStorage.removeItem("ptr-user");
-    localStorage.removeItem("ptr-token");
-    localStorage.removeItem("ptr-sesi-epoch");
-    localStorage.removeItem("ptr-aktivitas-terakhir");
-    setUser(null);
-  }
-  keluarRef.current = keluar;
+  /* keluar() didefinisikan sebelum early return (lihat di atas) supaya
+     sesi kedaluwarsa pada muat pertama langsung ke layar login. */
 
   /* Tombol "Tetap masuk" di peringatan idle: aktivitas + ping paksa
      ke server supaya last_seen_at ikut segar saat itu juga. */
@@ -10774,7 +10816,7 @@ export function App() {
           )}
 
           {data.isPending && <p className="py-16 text-center text-[var(--dim)]">Memuat data aset…</p>}
-          {data.error && (
+          {data.error && !errSesi && (
             <div className="py-16 text-center">
               <p className="font-semibold text-red-600">Gagal memuat data.</p>
               <button onClick={() => data.refetch()} className={`mt-3 rounded-lg bg-[var(--accent)] px-4 py-2.5 font-bold text-white ${btnAksi}`}>
