@@ -8016,7 +8016,6 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                 Total <strong className="text-[var(--text)]">{rupiah(totalForm)}</strong>
               </p>
             )}
-            <p className="mt-2 text-xs text-[var(--dim)]">Permintaan baru selalu berstatus Diajukan. Setelah disetujui HRGA, baris KELUAR dibuat otomatis di Keluar Masuk Barang dan sisa stok berkurang.</p>
             {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
             <div className="mt-4 flex gap-2">
               <button type="submit" disabled={simpan.isPending} className={`rounded-xl bg-[var(--accent)] px-5 py-2.5 font-bold text-white disabled:opacity-60 ${btnAksi}`}>

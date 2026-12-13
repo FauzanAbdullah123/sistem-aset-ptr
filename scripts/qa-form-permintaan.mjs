@@ -48,8 +48,9 @@ cek(
   permintaan.includes("Status TIDAK dikirim"),
 );
 cek(
-  "catatan lama soal menyimpan Disetujui sudah diganti",
-  !permintaan.includes("Menyimpan dengan status") && permintaan.includes("Permintaan baru selalu berstatus Diajukan"),
+  "tidak ada tulisan bantuan status/KELUAR di form permintaan (Zan, 13 Des 2026)",
+  !permintaan.includes("Menyimpan dengan status") &&
+    !permintaan.includes("Permintaan baru selalu berstatus Diajukan. Setelah disetujui HRGA"),
 );
 /* Edit tetap mempertahankan status baris (bukan mengubahnya): update
    di edit mengirim status form yang diisi dari baris lama. */
