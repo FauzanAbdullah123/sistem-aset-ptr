@@ -1789,6 +1789,11 @@ const btnOutline =
   "cursor-pointer transition-all duration-150 hover:border-[var(--accent)] hover:bg-[var(--surface2)] hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2";
 const btnTeks =
   "cursor-pointer transition-all duration-150 hover:opacity-80 hover:scale-[1.03] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+/* Panel modal konfirmasi hapus bersama (Zan, 13 Des 2026): padding dalam
+   lega supaya judul, teks, dan tombol tidak mepet tepi. Padding bawah
+   memakai max() agar safe-area HP tidak menimpa ruang bawah panel. */
+const panelKonfirmasiHapus =
+  "animasi-panel-modal w-full rounded-t-3xl bg-[var(--surface)] px-6 pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-sm sm:rounded-3xl sm:px-7 sm:pt-7";
 
 
 /* ---------------- Form Aset ---------------- */
@@ -3310,14 +3315,14 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
 
       {hapusTarget && (
         <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus kendaraan ${hapusTarget.nomorPolisi}`}>
-          <div className="animasi-panel-modal w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
+          <div className={panelKonfirmasiHapus}>
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
               <Trash2 size={19} className="text-red-600" /> Hapus Kendaraan?
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
               <strong className="text-[var(--text)]">{hapusTarget.nomorPolisi}</strong> ({hapusTarget.merk} {hapusTarget.jenisKendaraan}) akan dihapus permanen dari data kendaraan.
             </p>
-            <div className="mt-5 flex gap-2">
+            <div className="mt-6 flex gap-3">
               <button type="button" disabled={hapus.isPending} onClick={() => hapus.mutate(hapusTarget.id)} className={`flex-1 rounded-xl bg-red-600 px-4 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
                 {hapus.isPending ? "Menghapus…" : "Ya, Hapus"}
               </button>
@@ -4431,7 +4436,7 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
 
       {hapusTarget && (
         <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label="Konfirmasi hapus item service">
-          <div className="animasi-panel-modal w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
+          <div className={panelKonfirmasiHapus}>
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
               <Trash2 size={19} className="text-red-600" /> Hapus Item Service?
             </h2>
@@ -4439,7 +4444,7 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
               <strong className="text-[var(--text)]">{hapusTarget.jenisService ?? hapusTarget.item ?? "Item service"}</strong>
               {hapusTarget.tanggal ? ` (${tanggalID(hapusTarget.tanggal)})` : ""} akan dihapus permanen dari riwayat service.
             </p>
-            <div className="mt-5 flex gap-2">
+            <div className="mt-6 flex gap-3">
               <button type="button" disabled={hapus.isPending} onClick={() => hapus.mutate(hapusTarget.id)} className={`flex-1 rounded-xl bg-red-600 px-4 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
                 {hapus.isPending ? "Menghapus…" : "Ya, Hapus"}
               </button>
@@ -5456,12 +5461,12 @@ function KartuRingkasan({ icon, label, value }: { icon: ReactNode; label: string
 function ModalHapusStok({ judul, isi, pending, onYa, onBatal }: { judul: string; isi: ReactNode; pending: boolean; onYa: () => void; onBatal: () => void }) {
   return (
     <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={judul}>
-      <div className="animasi-panel-modal w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
+      <div className={panelKonfirmasiHapus}>
         <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
           <Trash2 size={19} className="text-red-600" /> {judul}
         </h2>
         <div className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{isi}</div>
-        <div className="mt-5 flex gap-2">
+        <div className="mt-6 flex gap-3">
           <button type="button" disabled={pending} onClick={onYa} className={`flex-1 rounded-xl bg-red-600 px-4 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
             {pending ? "Menghapus…" : "Ya, Hapus"}
           </button>
@@ -11577,14 +11582,14 @@ export function App() {
 
       {hapusTarget && (
         <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus ${hapusTarget.kode}`}>
-          <div className="animasi-panel-modal w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
+          <div className={panelKonfirmasiHapus}>
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
               <Trash2 size={19} className="text-red-600" /> Hapus Aset?
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
               <strong className="text-[var(--text)]">{hapusTarget.nama}</strong> ({hapusTarget.kode}) akan dihapus permanen dari daftar aset.
             </p>
-            <div className="mt-5 flex gap-2">
+            <div className="mt-6 flex gap-3">
               <button type="button" disabled={hapusAset.isPending} onClick={() => hapusAset.mutate(hapusTarget.id)} className={`flex-1 rounded-xl bg-red-600 px-4 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
                 {hapusAset.isPending ? "Menghapus…" : "Ya, Hapus"}
               </button>
@@ -11596,7 +11601,7 @@ export function App() {
 
       {konfirmasiHapusTerpilih && asetTerpilih.length > 0 && (
         <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus ${asetTerpilih.length} aset terpilih`}>
-          <div className="animasi-panel-modal w-full rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-sm sm:rounded-3xl">
+          <div className={panelKonfirmasiHapus}>
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
               <Trash2 size={19} className="text-red-600" /> Hapus {asetTerpilih.length} Aset Terpilih?
             </h2>
@@ -11614,7 +11619,7 @@ export function App() {
                 <li className="text-xs font-semibold text-[var(--dim)]">…dan {asetTerpilih.length - 8} aset lainnya</li>
               )}
             </ul>
-            <div className="mt-5 flex gap-2">
+            <div className="mt-6 flex gap-3">
               <button type="button" disabled={hapusTerpilih.isPending} onClick={() => hapusTerpilih.mutate(asetTerpilih.map((a) => a.id))} className={`flex-1 rounded-xl bg-red-600 px-4 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
                 {hapusTerpilih.isPending ? "Menghapus…" : `Ya, Hapus ${asetTerpilih.length} Aset`}
               </button>
