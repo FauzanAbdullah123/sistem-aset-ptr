@@ -93,6 +93,15 @@ table th, table td {
   text-align: center;
   vertical-align: middle;
 }
+/* Padding kiri-kanan sel disamakan (Zan, 13 Des 2026): hampir semua sel
+   hanya punya pr-2 tanpa padding kiri, jadi teks yang sebenarnya center
+   menempel ke tepi kiri kolom pertama (KODE Stok Gudang, Divisi
+   Permintaan, TANGGAL baris expand) dan terbaca rata kiri. Sel expand
+   colspan dikecualikan supaya inset px-3-nya tetap. */
+table th, table td:not([colspan]) {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
 table td > .flex, table td > span.flex {
   justify-content: center;
 }
