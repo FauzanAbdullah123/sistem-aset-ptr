@@ -7158,6 +7158,48 @@ function gabungPratinjauPermintaan(baris: Permintaan[], barang: StokBarang[]): A
   return [...grup.values()].filter((g) => g.qty > 0);
 }
 
+/* Warning analisa permintaan berulang (Zan, 14 Des 2026): bantu HRGA
+   menilai apakah divisi mengajukan lagi terlalu cepat. Dari riwayat
+   DISETUJUI divisi+barang yang sama dihitung tanggal/jumlah terakhir,
+   interval antar persetujuan, dan perkiraan kecepatan habis (qty/hari
+   median). Barang cepat habis ritmenya wajar tidak di-warning; barang
+   lambat habis yang diminta lagi saat perkiraan sisa masih >50%
+   (jarak sejak persetujuan terakhir <= separuh perkiraan durasi habis
+   jumlah terakhir) memunculkan warning kuning. Riwayat cuma satu:
+   perkiraan durasi dari golongan barang (lambat 28 hari, sedang 14,
+   cepat 7). Warning TIDAK memblokir dan tidak mengubah status —
+   keputusan tetap Setujui/Diajukan/Tolak di tangan HRGA. */
+function peringatanPermintaanBerulang(item: Permintaan, semua: Permintaan[]): string | null {
+  if (item.status !== "MENUNGGU ANALISA" && item.status !== "DIAJUKAN") return null;
+  const kunciNama = (n: string) => n.trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  const riwayat = semua
+    .filter((p) => p.id !== item.id && p.status === "DISETUJUI" && p.divisi === item.divisi && p.tanggal < item.tanggal
+      && (item.barangId != null && p.barangId != null ? p.barangId === item.barangId : kunciNama(p.namaBarang) === kunciNama(item.namaBarang)))
+    .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.id - b.id);
+  if (riwayat.length === 0) return null;
+  const terakhir = riwayat[riwayat.length - 1];
+  const hariSejak = Math.round((Date.parse(item.tanggal) - Date.parse(terakhir.tanggal)) / 86400000);
+  const namaKecil = item.namaBarang.toLowerCase();
+  const lambat = ["sapu", "hekter", "stapler", "gunting", "kemoceng", "ember", "gayung", "sikat", "cutter", "penggaris", "tempat sampah", "dispenser", "lakban", "pel lantai", "keset"].some((k) => namaKecil.includes(k));
+  const cepat = ["tisu", "tissue", "kertas", "sabun", "kresek", "plastik", "tinta", "materai", "bolpen", "pulpen", "spidol", "amplop", "trashbag", "karung", "baterai", "kopi", "gula", "galon", "pita"].some((k) => namaKecil.includes(k));
+  let perkiraanHari = lambat ? 28 : cepat ? 7 : 14;
+  const laju: number[] = [];
+  for (let i = 1; i < riwayat.length; i++) {
+    const interval = Math.round((Date.parse(riwayat[i].tanggal) - Date.parse(riwayat[i - 1].tanggal)) / 86400000);
+    const qty = Number(riwayat[i - 1].jumlah ?? 0);
+    if (interval > 0 && qty > 0) laju.push(qty / interval);
+  }
+  if (laju.length > 0 && Number(terakhir.jumlah ?? 0) > 0) {
+    laju.sort((a, b) => a - b);
+    const median = laju[Math.floor(laju.length / 2)];
+    perkiraanHari = Math.max(7, Math.min(56, Number(terakhir.jumlah) / median));
+  }
+  if (hariSejak > perkiraanHari / 2) return null;
+  const minggu = Math.max(1, Math.round(perkiraanHari / 7));
+  const qtyTerakhir = terakhir.jumlah == null ? "" : ` ${terakhir.jumlah} ${terakhir.satuan ?? ""}`.trimEnd();
+  return `${item.divisi} terakhir menerima ${item.namaBarang}${qtyTerakhir} pada ${tanggalID(terakhir.tanggal)}; biasanya cukup ±${minggu} minggu — permintaan ini lebih cepat dari perkiraan.`;
+}
+
 /* Label peran untuk ditampilkan (Super Admin + Owner, Zan 11 Des
    2026). Wakil tanpa divisi = akun daftar sendiri yang belum
    diaktifkan Super Admin. */
@@ -7343,6 +7385,13 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
      dari SELURUH permintaan (bukan `dasar` yang sudah terfilter minggu),
      minggu terbaru di atas. */
   const semuaMinggu = useMemo(() => ringkasanSemuaMinggu(permintaan), [permintaan]);
+  /* Warning analisa permintaan berulang (Zan, 14 Des 2026) — hanya
+     untuk HRGA, dihitung dari seluruh riwayat permintaan. */
+  const peringatanById = useMemo(() => {
+    const map = new Map<number, string>();
+    if (!isWakil) for (const p of permintaan) { const w = peringatanPermintaanBerulang(p, permintaan); if (w) map.set(p.id, w); }
+    return map;
+  }, [permintaan, isWakil]);
 
   /* Minggu yang sedang dilihat (Senin awal minggu) — dipakai BERSAMA
      oleh seksi Minggu Berjalan, kartu ringkasan, dan tabel grup; default
@@ -8116,6 +8165,9 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                               <span className="text-[var(--dim)]">{p.jumlah == null ? "Jumlah belum diisi" : `${p.jumlah} ${p.satuan ?? ""}`}{!isWakil && p.hargaSatuan != null ? ` × ${rupiah(p.hargaSatuan)}` : ""}</span>
                               {!isWakil && <span className="font-bold text-[var(--text)]">{p.total == null ? "—" : rupiah(p.total)}</span>}
                             </div>
+                            {peringatanById.has(p.id) && (
+                              <p className="mt-2 rounded-lg border border-yellow-500/50 bg-yellow-500/10 px-2.5 py-2 text-left text-xs font-semibold text-yellow-700 dark:text-yellow-300">⚠ {peringatanById.get(p.id)}</p>
+                            )}
                             <div className="mt-3 flex flex-wrap justify-end gap-2">
                               {!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (
                                 <>
@@ -8173,6 +8225,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                             <span className="inline-flex min-w-9 items-center justify-center rounded-full bg-[var(--accent)] px-2 py-1 text-sm font-extrabold text-white">{g.items.length}</span>
                           </td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.totalQty}</td>
+                          <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.menungguAnalisa}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.diajukan}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.disetujui}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.ditolak}</td>
@@ -8209,7 +8262,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                                   {g.items.map((p) => (
                                     <tr key={p.id} className="hover:bg-[var(--surface)]">
                                       <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{tanggalID(p.tanggal)}</td>
-                                      <td className="py-2 pr-2 font-semibold text-[var(--text)]">{p.namaBarang}</td>
+                                      <td className="py-2 pr-2 font-semibold text-[var(--text)]">{p.namaBarang}{peringatanById.has(p.id) && (<span className="mt-1 block max-w-md rounded-lg border border-yellow-500/50 bg-yellow-500/10 px-2.5 py-1.5 text-left text-xs font-semibold text-yellow-700 dark:text-yellow-300">⚠ {peringatanById.get(p.id)}</span>)}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{p.diajukanOleh ?? p.pemohon ?? "—"}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{p.jumlah == null ? "—" : p.jumlah}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{p.satuan ?? "—"}</td>
