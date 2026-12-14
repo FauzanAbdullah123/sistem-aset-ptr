@@ -456,3 +456,36 @@ karena kolom belum ada) dan Data Gudang tetap tampil di tab Data Master.
   QA: `scripts/qa-hapus-barang-stok.mjs` (18 cek, kedua API),
   `scripts/qa-master-barang-stok.mjs`, `scripts/qa-stok-local.py`
   (termasuk cek ambang 179×5 + 2×1 di semua fase).
+
+## Status permintaan Menunggu Analisa / Diajukan stok kosong — 14 Des 2026
+
+Jawaban Teh Rifa (14 Des 2026): status **Ditolak** adalah keputusan
+HRGA setelah analisa; **Diajukan** khusus untuk item yang sudah acc
+tapi stok gudang kosong (ditunda) — item Diajukan inilah yang digabung
+ke Pengadaan. Alur status permintaan sekarang:
+
+- Permintaan baru dari divisi: **MENUNGGU ANALISA** (pemohon tetap
+  tidak bisa memilih status; server memaksa untuk semua peran).
+- HRGA memutuskan per item lewat tombol **Setujui** (acc, stok ada,
+  baris KELUAR otomatis), **Diajukan** (acc, stok kosong), atau
+  **Tolak**. Item Diajukan bisa disetujui belakangan setelah stok
+  tersedia, atau digabung ke Pengadaan (modal Gabung menampilkan item
+  Diajukan paling atas dan langsung tercentang; Disetujui bisa
+  dicentang manual; Menunggu Analisa/Ditolak/Dalam Pengadaan tidak
+  bisa digabung — ditegakkan server).
+- Transisi tidak sah ditolak server (mis. kembali ke Menunggu
+  Analisa, set Dalam Pengadaan manual); Wakil Divisi tetap 403 untuk
+  mengubah status dan tetap tidak melihat harga.
+- Data lama tidak diubah: baris DIAJUKAN existing (dari Excel/alur
+  lama) memang berarti acc-stok-kosong menurut Teh Rifa. Badge/filter/
+  rekap/ekspor mengenal status baru; label DIAJUKAN di permintaan
+  tampil "Diajukan (Stok Kosong)" (status pengadaan DIAJUKAN tetap
+  "DIAJUKAN", beda arti).
+
+**Migrasi (wajib, Supabase SQL Editor, SEBELUM deploy kode):**
+`supabase/migrations/202612140001_status_menunggu_analisa.sql` —
+melonggarkan check constraint status permintaan agar menerima
+`MENUNGGU ANALISA`; idempoten, data lama tidak berubah, verifikasi
+hitungan per status di akhir file. QA:
+`scripts/qa-permintaan-digital.mjs` (293 cek, termasuk transisi baru
+di seksi 5b, kedua API).

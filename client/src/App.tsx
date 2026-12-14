@@ -134,7 +134,7 @@ type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monito
 type StokGudang = { id: number; kode: string; nama: string; lokasi: string | null; penanggungJawab: string | null; keterangan: string | null };
 type StokBarang = { id: number; kodeBarang: string; jenisBarang: string | null; namaBarang: string; satuan: string | null; hargaSatuan: number | null; stokAwal: number; stokMinimum: number; keterangan: string | null };
 type StokTransaksi = { id: number; tanggal: string; jenis: "MASUK" | "KELUAR"; barangId: number | null; namaBarang: string; noNota: string | null; jumlah: number; satuan: string | null; hargaSatuan: number | null; total: number | null; supplier: string | null; gudangId: number | null; divisi: string | null; dicatatOleh: string | null; permintaanId: number | null; keterangan: string | null };
-type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string | null; diajukanOleh: string | null; userId: number | null; grupId: string | null; pengadaanId: number | null; statusSebelumGabung: "DIAJUKAN" | "DISETUJUI" | null; barangId: number | null; namaBarang: string; spesifikasi: string | null; jumlah: number | null; satuan: string | null; hargaSatuan: number | null; total: number | null; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DALAM PENGADAAN" };
+type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string | null; diajukanOleh: string | null; userId: number | null; grupId: string | null; pengadaanId: number | null; statusSebelumGabung: "DIAJUKAN" | "DISETUJUI" | null; barangId: number | null; namaBarang: string; spesifikasi: string | null; jumlah: number | null; satuan: string | null; hargaSatuan: number | null; total: number | null; status: "MENUNGGU ANALISA" | "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DALAM PENGADAAN" };
 type PengadaanItem = { id: number; barangId: number | null; namaBarang: string; merkSpesifikasi: string | null; satuan: string | null; qty: number; hargaSatuan: number | null; keterangan: string | null };
 type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
 /* Pengguna Sistem Manajemen GA (Kelola Pengguna, Zan 11 Des 2026):
@@ -5391,8 +5391,22 @@ function hitungStok(barang: StokBarang, transaksi: StokTransaksi[]) {
   return { masuk, keluar, sisa, nilai: sisa * (barang.hargaSatuan ?? 0), perluRestock: sisa <= barang.stokMinimum };
 }
 
+/* Label status permintaan (Teh Rifa, 14 Des 2026): permintaan baru =
+   Menunggu Analisa; DIAJUKAN = sudah acc HRGA tapi stok gudang kosong
+   (ditunda). Status pengadaan DIAJUKAN beda arti (diajukan ke Finance)
+   jadi labelnya tetap "DIAJUKAN" — konteks permintaan diteruskan lewat
+   prop `permintaan` di PillStatus. */
+function labelStatusPermintaan(status: string): string {
+  if (status === "MENUNGGU ANALISA") return "Menunggu Analisa";
+  if (status === "DIAJUKAN") return "Diajukan (Stok Kosong)";
+  if (status === "DISETUJUI") return "Disetujui";
+  if (status === "DITOLAK") return "Ditolak";
+  if (status === "DALAM PENGADAAN") return "Dalam Pengadaan";
+  return status;
+}
+
 /* Pill status (warna konsisten di semua halaman Stok). */
-function PillStatus({ status }: { status: string }) {
+function PillStatus({ status, permintaan }: { status: string; permintaan?: boolean }) {
   const kelas =
     status === "DISETUJUI" || status === "Aman"
       ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300"
@@ -5400,10 +5414,12 @@ function PillStatus({ status }: { status: string }) {
         ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
         : status === "DALAM PENGADAAN"
           ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
-        : status === "Perlu Restock"
+        : status === "MENUNGGU ANALISA" || status === "Perlu Restock"
           ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-          : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
-  return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${kelas}`}>{status}</span>;
+          : permintaan && status === "DIAJUKAN"
+            ? "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300"
+            : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
+  return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${kelas}`}>{permintaan ? labelStatusPermintaan(status) : status}</span>;
 }
 
 /* Header kolom yang bisa diurutkan (klik untuk ganti arah). */
@@ -6996,15 +7012,16 @@ function permintaanDalamMinggu(permintaan: Permintaan[], senin: string): Permint
    = tanggal ISO hari Senin awal minggu) — dipakai seksi Minggu Berjalan
    di PermintaanView. Semua 6 divisi stok selalu muncul, supaya divisi
    yang BELUM mengajukan minggu itu ketahuan. */
-function rekapMingguBerjalan(permintaan: Permintaan[], senin: string): Array<{ divisi: string; baris: number; totalItem: number; diajukan: number; disetujui: number; ditolak: number; dalamPengadaan: number }> {
-  const hasil = DIVISI_STOK.map((divisi) => ({ divisi, baris: 0, totalItem: 0, diajukan: 0, disetujui: 0, ditolak: 0, dalamPengadaan: 0 }));
+function rekapMingguBerjalan(permintaan: Permintaan[], senin: string): Array<{ divisi: string; baris: number; totalItem: number; menungguAnalisa: number; diajukan: number; disetujui: number; ditolak: number; dalamPengadaan: number }> {
+  const hasil = DIVISI_STOK.map((divisi) => ({ divisi, baris: 0, totalItem: 0, menungguAnalisa: 0, diajukan: 0, disetujui: 0, ditolak: 0, dalamPengadaan: 0 }));
   const byDivisi = new Map(hasil.map((r) => [r.divisi, r]));
   for (const p of permintaanDalamMinggu(permintaan, senin)) {
     const r = byDivisi.get(p.divisi);
     if (!r) continue;
     r.baris += 1;
     r.totalItem += Number(p.jumlah ?? 0);
-    if (p.status === "DIAJUKAN") r.diajukan += 1;
+    if (p.status === "MENUNGGU ANALISA") r.menungguAnalisa += 1;
+    else if (p.status === "DIAJUKAN") r.diajukan += 1;
     else if (p.status === "DISETUJUI") r.disetujui += 1;
     else if (p.status === "DITOLAK") r.ditolak += 1;
     else if (p.status === "DALAM PENGADAAN") r.dalamPengadaan += 1;
@@ -7028,6 +7045,7 @@ interface GrupPermintaan {
   jmlPengajuan: number;
   totalQty: number;
   totalNilai: number;
+  menungguAnalisa: number;
   diajukan: number;
   disetujui: number;
   ditolak: number;
@@ -7040,13 +7058,14 @@ function kelompokPermintaanMinggu(baris: Permintaan[]): GrupPermintaan[] {
     const kunci = `${p.divisi}|${senin}`;
     let g = map.get(kunci);
     if (!g) {
-      g = { kunci, divisi: p.divisi, senin, items: [], jmlPengajuan: 0, totalQty: 0, totalNilai: 0, diajukan: 0, disetujui: 0, ditolak: 0, dalamPengadaan: 0 };
+      g = { kunci, divisi: p.divisi, senin, items: [], jmlPengajuan: 0, totalQty: 0, totalNilai: 0, menungguAnalisa: 0, diajukan: 0, disetujui: 0, ditolak: 0, dalamPengadaan: 0 };
       map.set(kunci, g);
     }
     g.items.push(p);
     g.totalQty += Number(p.jumlah ?? 0);
     g.totalNilai += p.total ?? 0;
-    if (p.status === "DIAJUKAN") g.diajukan += 1;
+    if (p.status === "MENUNGGU ANALISA") g.menungguAnalisa += 1;
+    else if (p.status === "DIAJUKAN") g.diajukan += 1;
     else if (p.status === "DISETUJUI") g.disetujui += 1;
     else if (p.status === "DITOLAK") g.ditolak += 1;
     else if (p.status === "DALAM PENGADAAN") g.dalamPengadaan += 1;
@@ -7078,6 +7097,8 @@ interface RingkasanSemuaMinggu {
   jmlItem: number;
   totalQty: number;
   totalNilai: number;
+  menungguAnalisa: number;
+  menungguAnalisa: number;
   diajukan: number;
   disetujui: number;
   ditolak: number;
@@ -7092,12 +7113,13 @@ function ringkasanSemuaMinggu(baris: Permintaan[]): RingkasanSemuaMinggu[] {
   }
   const hasil: RingkasanSemuaMinggu[] = [];
   for (const [senin, grup] of perMinggu) {
-    const r: RingkasanSemuaMinggu = { senin, grup, jmlPengajuan: 0, jmlItem: 0, totalQty: 0, totalNilai: 0, diajukan: 0, disetujui: 0, ditolak: 0, dalamPengadaan: 0 };
+    const r: RingkasanSemuaMinggu = { senin, grup, jmlPengajuan: 0, jmlItem: 0, totalQty: 0, totalNilai: 0, menungguAnalisa: 0, diajukan: 0, disetujui: 0, ditolak: 0, dalamPengadaan: 0 };
     for (const g of grup) {
       r.jmlPengajuan += g.jmlPengajuan;
       r.jmlItem += g.items.length;
       r.totalQty += g.totalQty;
       r.totalNilai += g.totalNilai;
+      r.menungguAnalisa += g.menungguAnalisa;
       r.diajukan += g.diajukan;
       r.disetujui += g.disetujui;
       r.ditolak += g.ditolak;
@@ -7213,7 +7235,7 @@ interface PermintaanFormState {
   tanggal: string;
   divisi: string;
   pemohon: string;
-  status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DALAM PENGADAAN";
+  status: "MENUNGGU ANALISA" | "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DALAM PENGADAAN";
   items: PermintaanItemForm[];
 }
 
@@ -7370,6 +7392,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
   }
 
   const totalDisetujui = dasar.filter((p) => p.status === "DISETUJUI").reduce((s, p) => s + (p.total ?? 0), 0);
+  const jmlMenungguAnalisa = dasar.filter((p) => p.status === "MENUNGGU ANALISA").length;
   const jmlDiajukan = dasar.filter((p) => p.status === "DIAJUKAN").length;
   const jmlDitolak = dasar.filter((p) => p.status === "DITOLAK").length;
 
@@ -7478,8 +7501,9 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       if (items.some((it) => it.simpanKeMaster && !it.jenisBarang)) throw new Error("Pilih jenis barang untuk item yang disimpan ke master");
       const idsTerpilih = items.map((it) => it.barangId).filter((x): x is number => x != null);
       if (new Set(idsTerpilih).size !== idsTerpilih.length) throw new Error("Ada barang yang dipilih dua kali — hapus salah satunya, lalu ubah jumlahnya.");
-      /* Status TIDAK dikirim — server selalu menyimpan DIAJUKAN (Zan,
-         11 Des 2026); pemohon tidak boleh memasang status sendiri. */
+      /* Status TIDAK dikirim — server selalu menyimpan MENUNGGU
+         ANALISA (Teh Rifa, 14 Des 2026); pemohon tidak boleh memasang
+         status sendiri. */
       await api.createPermintaanMulti({
         token: sesiToken(),
         tanggal: form.tanggal, divisi: form.divisi,
@@ -7547,7 +7571,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       return { sebelumnya };
     },
     onSuccess: (_d, v) => {
-      notify(v.status === "DISETUJUI" ? `Permintaan ${v.p.namaBarang} disetujui — stok berkurang otomatis` : v.status === "DITOLAK" ? `Permintaan ${v.p.namaBarang} ditolak` : `Permintaan ${v.p.namaBarang} dikembalikan ke Diajukan`);
+      notify(v.status === "DISETUJUI" ? `Permintaan ${v.p.namaBarang} disetujui — stok berkurang otomatis` : v.status === "DITOLAK" ? `Permintaan ${v.p.namaBarang} ditolak` : `Permintaan ${v.p.namaBarang} diajukan — acc, stok kosong`);
     },
     onError: (e, _v, ctx) => {
       if (ctx?.sebelumnya) queryClient.setQueryData(["data", sesiEpoch()], ctx.sebelumnya);
@@ -7558,12 +7582,13 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
     },
   });
 
-  /* Setujui / tolak SEMUA item yang masih DIAJUKAN dalam satu grup
+  /* Setujui / tolak SEMUA item yang belum diputuskan tuntas
+     (MENUNGGU ANALISA + DIAJUKAN stok kosong) dalam satu grup
      (divisi, minggu) sekaligus (Zan, 11 Des 2026 — bila mudah). Satu
      notifikasi untuk seluruh grup; cache dioptimis dulu, rollback bila
      ada yang gagal. */
   async function ubahStatusGrup(g: GrupPermintaan, status: "DISETUJUI" | "DITOLAK") {
-    const target = g.items.filter((p) => p.status === "DIAJUKAN");
+    const target = g.items.filter((p) => p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN");
     if (target.length === 0 || ubahBanyakPending) return;
     setUbahBanyakPending(true);
     const sebelumnya = queryClient.getQueryData<Data>(["data", sesiEpoch()]);
@@ -7627,7 +7652,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
     await eksporExcel({
       namaFile: `permintaan-divisi-${tanggalFile()}.xlsx`,
       judul: "Rekapitulasi Permintaan Divisi — Sistem Manajemen GA",
-      subjudul: `PT Pintu Tiga Raharja · ${barisEkspor.length} permintaan · ${labelMinggu(mingguRekap)}${filterDivisi ? ` · Divisi: ${filterDivisi}` : ""}${filterStatus ? ` · Status: ${filterStatus}` : ""} · Diunduh ${tanggalFile()}`,
+      subjudul: `PT Pintu Tiga Raharja · ${barisEkspor.length} permintaan · ${labelMinggu(mingguRekap)}${filterDivisi ? ` · Divisi: ${filterDivisi}` : ""}${filterStatus ? ` · Status: ${labelStatusPermintaan(filterStatus)}` : ""} · Diunduh ${tanggalFile()}`,
       namaSheet: "Permintaan Divisi",
       kolom: [
         { header: "Tanggal Pengajuan", lebar: 14, kunci: "tanggal", tipe: "tanggal" },
@@ -7641,12 +7666,12 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
         { header: "Satuan", lebar: 9, kunci: "satuan" },
         { header: "Harga Satuan (Rp)", lebar: 16, kunci: "hargaSatuan", tipe: "rupiah" },
         { header: "Total Biaya (Rp)", lebar: 16, kunci: "total", tipe: "rupiah" },
-        { header: "Status", lebar: 11, kunci: "status" },
+        { header: "Status", lebar: 22, kunci: "status" },
       ],
       baris: barisEkspor.map((p) => ({
         tanggal: p.tanggal, bulan: labelBulan(p.tanggal), minggu: mingguISO(p.tanggal),
         divisi: p.divisi, pemohon: p.diajukanOleh ?? p.pemohon, namaBarang: p.namaBarang, spesifikasi: p.spesifikasi,
-        jumlah: p.jumlah, satuan: p.satuan, hargaSatuan: p.hargaSatuan, total: p.total, status: p.status,
+        jumlah: p.jumlah, satuan: p.satuan, hargaSatuan: p.hargaSatuan, total: p.total, status: labelStatusPermintaan(p.status),
       })),
       total: { total: barisEkspor.reduce((s, p) => s + (p.total ?? 0), 0) },
     });
@@ -7681,7 +7706,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       <HeaderStok
         atas="Manajemen Stok"
         judul={`Permintaan Divisi — ${permintaan.length} permintaan`}
-        deskripsi={isWakil ? "Permintaan barang divisi Anda. Permintaan yang Anda buat langsung tercatat dan diteruskan ke HRGA — divisi terkunci ke divisi akun Anda." : "Permintaan barang dari tiap divisi. Permintaan yang DISETUJUI langsung mengurangi stok (baris KELUAR dibuat otomatis di Keluar Masuk Barang)."}
+        deskripsi={isWakil ? "Permintaan barang divisi Anda. Permintaan baru berstatus Menunggu Analisa sampai HRGA memutuskan — divisi terkunci ke divisi akun Anda." : "Permintaan barang dari tiap divisi. HRGA menganalisa per item: Disetujui langsung mengurangi stok, Diajukan (Stok Kosong) menunggu pengadaan, atau Ditolak."}
         aksi={
           <>
             {!isWakil && (
@@ -7689,17 +7714,18 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                 <FileSpreadsheet size={16} /> Ekspor Excel
               </button>
             )}
-            <button onClick={() => { setEditingId(null); setError(""); setForm({ tanggal: new Date().toISOString().slice(0, 10), divisi: isWakil ? (pengguna?.divisi ?? "") : "", pemohon: pengguna?.nama ?? "", status: "DIAJUKAN", items: [{ ...ITEM_PERMINTAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
+            <button onClick={() => { setEditingId(null); setError(""); setForm({ tanggal: new Date().toISOString().slice(0, 10), divisi: isWakil ? (pengguna?.divisi ?? "") : "", pemohon: pengguna?.nama ?? "", status: "MENUNGGU ANALISA", items: [{ ...ITEM_PERMINTAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
               <Plus size={16} /> Catat Permintaan
             </button>
           </>
         }
       />
 
-      <div className={`grid grid-cols-2 gap-3 ${isWakil ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}>
+      <div className={`grid grid-cols-2 gap-3 ${isWakil ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
         <KartuRingkasan icon={<ClipboardList size={20} />} label="Total Permintaan" value={String(dasar.length)} />
         {!isWakil && <KartuRingkasan icon={<Wallet size={20} />} label="Total Disetujui" value={rupiah(totalDisetujui)} />}
-        <KartuRingkasan icon={<CheckCircle2 size={20} />} label="Menunggu (Diajukan)" value={String(jmlDiajukan)} />
+        <KartuRingkasan icon={<ClipboardList size={20} />} label="Menunggu Analisa" value={String(jmlMenungguAnalisa)} />
+        <KartuRingkasan icon={<CheckCircle2 size={20} />} label="Diajukan (Stok Kosong)" value={String(jmlDiajukan)} />
         <KartuRingkasan icon={<X size={20} />} label="Ditolak" value={String(jmlDitolak)} />
       </div>
 
@@ -7727,7 +7753,8 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                   <th className="py-2 pr-2">Divisi</th>
                   <th className="py-2 pr-2 text-right">Permintaan</th>
                   <th className="py-2 pr-2 text-right">Total Item</th>
-                  <th className="py-2 pr-2 text-right">Diajukan</th>
+                  <th className="py-2 pr-2 text-right">Menunggu Analisa</th>
+                  <th className="py-2 pr-2 text-right">Diajukan (Stok Kosong)</th>
                   <th className="py-2 pr-2 text-right">Disetujui</th>
                   <th className="py-2 pr-2 text-right">Ditolak</th>
                   <th className="py-2 text-right">Dalam Pengadaan</th>
@@ -7742,6 +7769,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                     </td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.baris}</td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.totalItem}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.menungguAnalisa}</td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.diajukan}</td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.disetujui}</td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.ditolak}</td>
@@ -7778,7 +7806,8 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                     <th className="py-2 pr-2 text-right">Pengajuan</th>
                     <th className="py-2 pr-2 text-right">Item</th>
                     <th className="py-2 pr-2 text-right">Total Qty</th>
-                    <th className="py-2 pr-2 text-right">Diajukan</th>
+                    <th className="py-2 pr-2 text-right">Menunggu Analisa</th>
+                    <th className="py-2 pr-2 text-right">Diajukan (Stok Kosong)</th>
                     <th className="py-2 pr-2 text-right">Disetujui</th>
                     <th className="py-2 pr-2 text-right">Ditolak</th>
                     <th className="py-2 pr-2 text-right">Dalam Pengadaan</th>
@@ -7796,6 +7825,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.jmlPengajuan}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.jmlItem}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.totalQty}</td>
+                          <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.menungguAnalisa}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.diajukan}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.disetujui}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.ditolak}</td>
@@ -7807,7 +7837,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                         </tr>
                         {terbuka && (
                           <tr className="bg-[var(--surface2)]">
-                            <td colSpan={10} className="px-3 py-3">
+                            <td colSpan={11} className="px-3 py-3">
                               <table className="animasi-buka w-full text-left text-[13px]">
                                 <thead>
                                   <tr className="text-xs uppercase tracking-wide text-[var(--dim)]">
@@ -7815,7 +7845,8 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                                     <th className="py-1 pr-2 text-right">Pengajuan</th>
                                     <th className="py-1 pr-2 text-right">Item</th>
                                     <th className="py-1 pr-2 text-right">Total Qty</th>
-                                    <th className="py-1 pr-2 text-right">Diajukan</th>
+                                    <th className="py-1 pr-2 text-right">Menunggu Analisa</th>
+                                    <th className="py-1 pr-2 text-right">Diajukan (Stok Kosong)</th>
                                     <th className="py-1 pr-2 text-right">Disetujui</th>
                                     <th className="py-1 pr-2 text-right">Ditolak</th>
                                     <th className="py-1 pr-2 text-right">Dalam Pengadaan</th>
@@ -7829,6 +7860,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{g.jmlPengajuan}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{g.items.length}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{g.totalQty}</td>
+                                      <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{g.menungguAnalisa}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{g.diajukan}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{g.disetujui}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{g.ditolak}</td>
@@ -7897,7 +7929,8 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
               )}
               <select aria-label="Filter status permintaan" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className={inputCls}>
                 <option value="">Semua Status</option>
-                <option value="DIAJUKAN">Diajukan</option>
+                <option value="MENUNGGU ANALISA">Menunggu Analisa</option>
+                <option value="DIAJUKAN">Diajukan (Stok Kosong)</option>
                 <option value="DISETUJUI">Disetujui</option>
                 <option value="DITOLAK">Ditolak</option>
                 <option value="DALAM PENGADAAN">Dalam Pengadaan</option>
@@ -8052,7 +8085,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                       <span className="min-w-0">
                         <span className="block font-bold text-[var(--text)]">{g.divisi}</span>
                         <span className="block text-xs text-[var(--dim)]">{labelMinggu(g.senin)} · {g.jmlPengajuan} pengajuan · {g.items.length} item</span>
-                        <span className="mt-1 block text-xs font-semibold text-[var(--text)]">Diajukan {g.diajukan} · Disetujui {g.disetujui} · Ditolak {g.ditolak} · Dalam Pengadaan {g.dalamPengadaan}</span>
+                        <span className="mt-1 block text-xs font-semibold text-[var(--text)]">Menunggu Analisa {g.menungguAnalisa} · Diajukan (Stok Kosong) {g.diajukan} · Disetujui {g.disetujui} · Ditolak {g.ditolak} · Dalam Pengadaan {g.dalamPengadaan}</span>
                       </span>
                       <span className="shrink-0 text-right">
                         {!isWakil && <span className="block font-bold text-[var(--text)]">{rupiah(g.totalNilai)}</span>}
@@ -8061,10 +8094,10 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                     </button>
                     {terbuka && (
                       <div className="animasi-buka space-y-3 border-t border-[var(--border)] px-4 pb-4 pt-3">
-                        {!isWakil && g.diajukan > 0 && (
+                        {!isWakil && g.menungguAnalisa + g.diajukan > 0 && (
                           <div className="flex flex-wrap gap-2">
-                            <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({g.diajukan})</button>
-                            <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DITOLAK")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak semua ({g.diajukan})</button>
+                            <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({g.menungguAnalisa + g.diajukan})</button>
+                            <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DITOLAK")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak semua ({g.menungguAnalisa + g.diajukan})</button>
                           </div>
                         )}
                         {g.items.map((p) => (
@@ -8075,7 +8108,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                                 <p className="text-xs text-[var(--dim)]">{tanggalID(p.tanggal)} · {p.diajukanOleh ?? p.pemohon ?? "—"}</p>
                               </div>
                               <div className="shrink-0 text-right">
-                                <PillStatus status={p.status} />
+                                <PillStatus status={p.status} permintaan />
                                 {p.pengadaanId != null && <span className="mt-0.5 block text-[11px] font-semibold text-[var(--dim)]">Pengadaan #{p.pengadaanId}</span>}
                               </div>
                             </div>
@@ -8084,9 +8117,12 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                               {!isWakil && <span className="font-bold text-[var(--text)]">{p.total == null ? "—" : rupiah(p.total)}</span>}
                             </div>
                             <div className="mt-3 flex flex-wrap justify-end gap-2">
-                              {!isWakil && p.status === "DIAJUKAN" && (
+                              {!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (
                                 <>
                                   <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DISETUJUI" })} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui</button>
+                                  {p.status === "MENUNGGU ANALISA" && (
+                                    <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DIAJUKAN" })} className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Diajukan</button>
+                                  )}
                                   <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DITOLAK" })} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak</button>
                                 </>
                               )}
@@ -8113,7 +8149,8 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                     <th className="py-2 pr-2">Minggu</th>
                     <th className="py-2 pr-2 text-right">Item</th>
                     <th className="py-2 pr-2 text-right">Total Qty</th>
-                    <th className="py-2 pr-2 text-right">Diajukan</th>
+                    <th className="py-2 pr-2 text-right">Menunggu Analisa</th>
+                    <th className="py-2 pr-2 text-right">Diajukan (Stok Kosong)</th>
                     <th className="py-2 pr-2 text-right">Disetujui</th>
                     <th className="py-2 pr-2 text-right">Ditolak</th>
                     <th className="py-2 pr-2 text-right">Dalam Pengadaan</th>
@@ -8147,11 +8184,11 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                         </tr>
                         {terbuka && (
                           <tr className="bg-[var(--surface2)]">
-                            <td colSpan={isWakil ? 9 : 10} className="px-3 py-3">
-                              {!isWakil && g.diajukan > 0 && (
+                            <td colSpan={isWakil ? 10 : 11} className="px-3 py-3">
+                              {!isWakil && g.menungguAnalisa + g.diajukan > 0 && (
                                 <div className="animasi-buka mb-2 flex flex-wrap gap-2">
-                                  <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({g.diajukan})</button>
-                                  <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DITOLAK")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak semua ({g.diajukan})</button>
+                                  <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({g.menungguAnalisa + g.diajukan})</button>
+                                  <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DITOLAK")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak semua ({g.menungguAnalisa + g.diajukan})</button>
                                 </div>
                               )}
                               <table className="animasi-buka w-full text-left text-[13px]">
@@ -8178,12 +8215,15 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                                       <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{p.satuan ?? "—"}</td>
                                       {!isWakil && <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{p.hargaSatuan == null ? "—" : rupiah(p.hargaSatuan)}</td>}
                                       {!isWakil && <td className="whitespace-nowrap py-2 pr-2 text-right font-semibold text-[var(--text)]">{p.total == null ? "—" : rupiah(p.total)}</td>}
-                                      <td className="whitespace-nowrap py-2 pr-2"><PillStatus status={p.status} />{p.pengadaanId != null && <span className="mt-0.5 block text-[11px] font-semibold text-[var(--dim)]">Pengadaan #{p.pengadaanId}</span>}</td>
+                                      <td className="whitespace-nowrap py-2 pr-2"><PillStatus status={p.status} permintaan />{p.pengadaanId != null && <span className="mt-0.5 block text-[11px] font-semibold text-[var(--dim)]">Pengadaan #{p.pengadaanId}</span>}</td>
                                       <td className="whitespace-nowrap py-2">
                                         <div className="flex items-center justify-end gap-1.5">
-                                          {!isWakil && p.status === "DIAJUKAN" && (
+                                          {!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (
                                             <>
                                               <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DISETUJUI" })} title="Setujui (stok berkurang otomatis)" className="rounded-lg bg-green-600 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui</button>
+                                              {p.status === "MENUNGGU ANALISA" && (
+                                                <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DIAJUKAN" })} title="Acc tapi stok gudang kosong — ditunda sampai pengadaan" className="rounded-lg bg-orange-500 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Diajukan</button>
+                                              )}
                                               <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DITOLAK" })} title="Tolak" className="rounded-lg bg-red-600 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak</button>
                                             </>
                                           )}
@@ -8697,15 +8737,23 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
   const [gabungPemohon, setGabungPemohon] = useState("");
   const [gabungError, setGabungError] = useState("");
 
-  const permintaanMinggu = useMemo(() => permintaanDalamMinggu(permintaan, mingguGabung), [permintaan, mingguGabung]);
+  /* Item Diajukan (acc, stok kosong) adalah yang masuk gabungan
+     pengadaan (Zan, 14 Des 2026) — tampilkan paling atas di modal,
+     disusul Disetujui, lalu status lain yang tidak bisa dipilih. */
+  const permintaanMinggu = useMemo(() => {
+    const urut = (p: Permintaan) => (p.status === "DIAJUKAN" ? 0 : p.status === "DISETUJUI" ? 1 : 2);
+    return [...permintaanDalamMinggu(permintaan, mingguGabung)].sort((a, b) => urut(a) - urut(b) || a.tanggal.localeCompare(b.tanggal) || a.id - b.id);
+  }, [permintaan, mingguGabung]);
   const gabungDipilih = useMemo(() => permintaanMinggu.filter((p) => gabungTerpilih.has(p.id)), [permintaanMinggu, gabungTerpilih]);
   const gabungPratinjau = useMemo(() => gabungPratinjauPermintaan(gabungDipilih, barang), [gabungDipilih, barang]);
 
-  /* Buka modal gabung: minggu berjalan, semua permintaan yang layak
-     (Diajukan + Disetujui) langsung tercentang. */
+  /* Buka modal gabung: minggu berjalan, item Diajukan (acc, stok
+     kosong) langsung tercentang — itu yang masuk gabungan pengadaan
+     (Zan, 14 Des 2026). Disetujui bisa dicentang manual; Menunggu
+     Analisa belum boleh digabung. */
   function bukaGabung() {
     const senin = seninMinggu(new Date().toISOString().slice(0, 10));
-    const layak = permintaanDalamMinggu(permintaan, senin).filter((p) => p.status === "DIAJUKAN" || p.status === "DISETUJUI");
+    const layak = permintaanDalamMinggu(permintaan, senin).filter((p) => p.status === "DIAJUKAN");
     setMingguGabung(senin);
     setGabungTerpilih(new Set(layak.map((p) => p.id)));
     setGabungPeriode(labelMinggu(senin));
@@ -8719,7 +8767,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
   function aturMingguGabung(tanggal: string) {
     if (!tanggal) return;
     const senin = seninMinggu(tanggal);
-    const layak = permintaanDalamMinggu(permintaan, senin).filter((p) => p.status === "DIAJUKAN" || p.status === "DISETUJUI");
+    const layak = permintaanDalamMinggu(permintaan, senin).filter((p) => p.status === "DIAJUKAN");
     setMingguGabung(senin);
     setGabungTerpilih(new Set(layak.map((p) => p.id)));
     setGabungPeriode(labelMinggu(senin));
@@ -9049,7 +9097,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
         { header: "Qty", lebar: 8, kunci: "qty", tipe: "angka" },
         { header: "Harga Satuan (Rp)", lebar: 16, kunci: "hargaSatuan", tipe: "rupiah" },
         { header: "Total Harga (Rp)", lebar: 16, kunci: "total", tipe: "rupiah" },
-        { header: "Status", lebar: 11, kunci: "status" },
+        { header: "Status", lebar: 22, kunci: "status" },
       ],
       baris: barisFlat,
       total: { total: tampil.reduce((s, g) => s + g.subtotal, 0) },
@@ -9352,7 +9400,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
                 <input value={gabungPemohon} readOnly aria-readonly title="Pemohon pengadaan selalu HRGA" className={`${inputCls} bg-[var(--surface)]`} />
               </Field>
             </div>
-            <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">Centang permintaan yang mau digabung. Yang sudah disetujui dan yang masih menunggu ikut; yang ditolak dan yang sudah digabung tidak bisa dipilih. Barang yang sama dari beberapa divisi qty-nya dijumlah jadi satu item.</p>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">Item Diajukan (acc HRGA, stok gudang kosong) tampil paling atas dan langsung tercentang — itulah yang digabung ke pengadaan. Item Disetujui juga bisa dicentang manual; yang masih Menunggu Analisa, ditolak, dan yang sudah digabung tidak bisa dipilih. Barang yang sama dari beberapa divisi qty-nya dijumlah jadi satu item.</p>
             {permintaanMinggu.length === 0 ? (
               <p className="mt-3 rounded-xl bg-[var(--surface2)] px-4 py-3 text-sm font-semibold text-[var(--dim)]">Belum ada permintaan pada minggu ini.</p>
             ) : (
@@ -9381,7 +9429,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
                           <td className="py-2.5 pr-2 text-[var(--text)]">{p.namaBarang} <span className="text-xs text-[var(--dim)]">· {p.diajukanOleh ?? p.pemohon ?? "—"}</span></td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{p.jumlah == null ? "—" : `${p.jumlah} ${p.satuan ?? ""}`}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2">
-                            <PillStatus status={p.status} />
+                            <PillStatus status={p.status} permintaan />
                             {p.status === "DALAM PENGADAAN" && p.pengadaanId != null && <span className="mt-0.5 block text-[11px] font-semibold text-[var(--dim)]">Pengadaan #{p.pengadaanId}</span>}
                           </td>
                         </tr>

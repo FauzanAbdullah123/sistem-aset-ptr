@@ -711,7 +711,7 @@ const permintaanFields = {
      memakainya untuk membuat permintaan baru, tapi updatePermintaan
      admin harus bisa mengirimnya kembali saat mengedit baris yang
      sudah digabung (server memaksa status tetap). */
-  status: z.enum(["DIAJUKAN", "DISETUJUI", "DITOLAK", "DALAM PENGADAAN"]).optional(),
+  status: z.enum(["MENUNGGU ANALISA", "DIAJUKAN", "DISETUJUI", "DITOLAK", "DALAM PENGADAAN"]).optional(),
 };
 const pengadaanItemFields = z.object({
   namaBarang: z.string().trim().min(1, "Nama barang wajib diisi").max(200),
@@ -832,7 +832,7 @@ const schemas = {
     tanggal: tanggalWajib,
     divisi: z.string().trim().min(1, "Divisi wajib diisi").max(80),
     pemohon: z.string().trim().max(120).optional(),
-    status: z.enum(["DIAJUKAN", "DISETUJUI", "DITOLAK"]).optional(),
+    status: z.enum(["MENUNGGU ANALISA", "DIAJUKAN", "DISETUJUI", "DITOLAK"]).optional(),
     items: z.array(z.object({
       barangId: z.number().int().positive().nullable().optional(),
       namaBarang: z.string().trim().min(1, "Nama barang wajib diisi").max(200),
@@ -1504,7 +1504,9 @@ function permintaanRow(args) {
     satuan: args.satuan || null,
     harga_satuan: args.hargaSatuan ?? null,
     total: args.total ?? null,
-    status: args.status || "DIAJUKAN",
+    /* Default permintaan baru: MENUNGGU ANALISA (Teh Rifa, 14 Des 2026)
+       — DIAJUKAN artinya sudah acc HRGA tapi stok gudang kosong. */
+    status: args.status || "MENUNGGU ANALISA",
   };
 }
 
@@ -1633,7 +1635,8 @@ async function sinkronKeluarPermintaan(p) {
      dihitung keluar bila sebelumnya sudah disetujui (barang sudah
      diserahkan ke divisi) — baris KELUAR yang ada dipertahankan dan
      qty-nya diperbarui bila berubah; tidak dibuat baru bila belum ada
-     (permintaan DIAJUKAN yang digabung memang belum mengurangi stok). */
+     (permintaan DIAJUKAN stok-kosong yang digabung memang belum
+     mengurangi stok). */
   if (p.status === "DALAM PENGADAAN") {
     const ada = await db(`stok_transaksi?permintaan_id=eq.${p.id}&select=id&limit=1`);
     if (ada && ada.length > 0 && p.jumlah != null && Number(p.jumlah) > 0) {
@@ -2398,16 +2401,18 @@ const actions = {
     if (me.role === "WAKIL_DIVISI" && !me.divisi) {
       throw new UserError("Akun Anda belum diaktifkan. Hubungi admin untuk mengaktifkan akun Anda.", 403);
     }
-    /* Permintaan baru SELALU DIAJUKAN (Zan, 11 Des 2026) — status dari
+    /* Permintaan baru SELALU MENUNGGU ANALISA (Teh Rifa, 14 Des 2026:
+       DIAJUKAN = sudah acc HRGA tapi stok gudang kosong) — status dari
        client diabaikan untuk SEMUA peran, termasuk admin: pemohon tidak
        boleh memasang status sendiri (bisa menyetujui permintaannya
-       sendiri). Status hanya berubah lewat Setujui/Tolak HRGA, tombol
-       setujui/tolak semua, dan Gabung ke Pengadaan. Wakil divisi: divisi
+       sendiri). Status hanya berubah lewat keputusan HRGA per item
+       (Setujui / Tunda stok kosong / Tolak) dan Gabung ke Pengadaan.
+       Wakil divisi: divisi
        + pemohon dipaksa dari akunnya — input client diabaikan supaya
        wakil tidak bisa mengajukan atas nama divisi lain. user_id selalu
        tercatat. */
     const baris = permintaanRow(args);
-    baris.status = "DIAJUKAN";
+    baris.status = "MENUNGGU ANALISA";
     if (me.role === "WAKIL_DIVISI") {
       baris.divisi = me.divisi;
       baris.pemohon = me.nama;
@@ -2440,7 +2445,8 @@ const actions = {
 
   /* Satu pengajuan berisi N item dalam satu kali simpan (Zan, 11 Des
      2026): semua baris berbagi grup_id + tanggal/divisi/pemohon yang
-     sama, status selalu DIAJUKAN untuk keseluruhan pengajuan. Wakil
+     sama, status selalu MENUNGGU ANALISA untuk keseluruhan pengajuan.
+     Wakil
      divisi: divisi + pemohon dipaksa dari akunnya (seperti
      createPermintaan). Item manual yang dicentang "Simpan ke master"
      dibuatkan/ditautkan master dulu (kode otomatis dari jenisnya) —
@@ -2452,9 +2458,10 @@ const actions = {
     }
     const divisi = me.role === "WAKIL_DIVISI" ? me.divisi : titleCaseID(args.divisi);
     const pemohon = me.role === "WAKIL_DIVISI" ? me.nama : (args.pemohon ? titleCaseID(args.pemohon) : null);
-    /* Status SELALU DIAJUKAN (Zan, 11 Des 2026) — args.status dari
-       client diabaikan untuk semua peran (lihat createPermintaan). */
-    const status = "DIAJUKAN";
+    /* Status SELALU MENUNGGU ANALISA (Teh Rifa, 14 Des 2026) —
+       args.status dari client diabaikan untuk semua peran (lihat
+       createPermintaan). */
+    const status = "MENUNGGU ANALISA";
     const grupId = grupIdBaru();
     const baris = [];
     for (const it of args.items) {
@@ -2520,6 +2527,28 @@ const actions = {
       baris.status = "DALAM PENGADAAN";
     } else if (args.status === "DALAM PENGADAAN") {
       throw new UserError("Status Dalam Pengadaan hanya bisa diatur lewat Gabung ke Pengadaan");
+    } else {
+      /* Transisi status permintaan (Teh Rifa, 14 Des 2026) — hanya
+         HRGA ke atas (requireAdmin di atas; Wakil 403):
+           MENUNGGU ANALISA -> DISETUJUI (acc, stok ada, KELUAR otomatis)
+                             | DIAJUKAN (acc, stok kosong/ditunda)
+                             | DITOLAK (keputusan analisa HRGA)
+           DIAJUKAN -> DISETUJUI (stok sudah tersedia) | DITOLAK
+         Koreksi keputusan HRGA sendiri (DISETUJUI/DITOLAK -> keputusan
+         lain) tetap boleh; kembali ke MENUNGGU ANALISA tidak boleh —
+         item yang sudah dianalisa tidak jadi belum dianalisa lagi.
+         Status tidak dikirim = status lama dipertahankan. */
+      const statusBaru = args.status ?? lama.status;
+      const boleh = {
+        "MENUNGGU ANALISA": ["MENUNGGU ANALISA", "DISETUJUI", "DIAJUKAN", "DITOLAK"],
+        DIAJUKAN: ["DIAJUKAN", "DISETUJUI", "DITOLAK"],
+        DISETUJUI: ["DISETUJUI", "DIAJUKAN", "DITOLAK"],
+        DITOLAK: ["DITOLAK", "DISETUJUI", "DIAJUKAN"],
+      }[lama.status] || [lama.status];
+      if (!boleh.includes(statusBaru)) {
+        throw new UserError(`Status permintaan tidak bisa diubah dari ${lama.status} ke ${statusBaru}`);
+      }
+      baris.status = statusBaru;
     }
     await db(`permintaan_barang?id=eq.${args.id}`, {
       method: "PATCH",
@@ -2889,11 +2918,14 @@ const actions = {
     const byId = new Map((rows || []).map((r) => [r.id, r]));
     const hilang = ids.filter((id) => !byId.has(id));
     if (hilang.length > 0) throw new UserError(`Permintaan tidak ditemukan: ${hilang.join(", ")}`);
+    /* Yang boleh digabung hanya yang sudah acc HRGA: DISETUJUI atau
+       DIAJUKAN (stok kosong). MENUNGGU ANALISA belum diputuskan HRGA,
+       jadi tidak boleh ikut pengadaan (Teh Rifa, 14 Des 2026). */
     const tidakBoleh = ids
       .map((id) => byId.get(id))
-      .filter((r) => r.status === "DITOLAK" || r.status === "DALAM PENGADAAN");
+      .filter((r) => r.status === "MENUNGGU ANALISA" || r.status === "DITOLAK" || r.status === "DALAM PENGADAAN");
     if (tidakBoleh.length > 0) {
-      throw new UserError("Ada permintaan yang ditolak / sudah digabung — tidak bisa digabung lagi");
+      throw new UserError("Ada permintaan yang masih menunggu analisa / ditolak / sudah digabung — tidak bisa digabung");
     }
     const masters = await db("stok_barang?select=id,nama_barang,satuan,harga_satuan");
     const items = gabungItemPermintaan([...byId.values()], masters || []);
