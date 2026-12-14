@@ -11352,9 +11352,8 @@ export function App() {
                                       {w.jenis}{w.spesifikasi ? ` · ${w.spesifikasi}` : ""}
                                     </span>
                                   </td>
-                                  <td className="py-2.5 pr-2 text-center">
-                                    <span className="inline-flex min-w-9 items-center justify-center rounded-full bg-[var(--accent)] px-2 py-1 text-sm font-extrabold text-white">{qty}</span>
-                                    <span className="block text-[11px] text-[var(--dim)]">unit</span>
+                                  <td className="whitespace-nowrap py-2.5 pr-2">
+                                    <span className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-[var(--accent)] px-2.5 py-1 text-sm font-extrabold text-white">{qty} unit</span>
                                   </td>
                                   <td className="whitespace-nowrap py-2.5 pr-2 font-medium text-[var(--text)]">{rupiah(w.hargaBeli)}</td>
                                   <td className="whitespace-nowrap py-2.5 pr-2 font-bold text-[var(--text)]">{rupiah(totalHarga)}</td>
