@@ -372,11 +372,20 @@ function useAksiStickyOverflow() {
           const kotakBawah = wadah.getBoundingClientRect();
           const lebarPanelBawah = kolomAksiBawah.offsetWidth;
           tutupBawah.style.left = `${kotakBawah.left + wadah.clientWidth - lebarPanelBawah}px`;
-          /* Tinggi menutup celah padding bawah wadah (14px) +
-             strip scrollbar (15px) sekaligus, jadi bayangan panel
-             di celah itu tidak belang dari navy di bawahnya. */
-          tutupBawah.style.top = `${kotakBawah.bottom - 29}px`;
-          tutupBawah.style.height = "29px";
+          /* Penutup mulai PERSIS di bawah tabel, tidak pernah naik
+             menutupi baris terakhir (Zan, 17 Des 2026 17:33
+             screenshot Kelola Pengguna: bawah tombol edit/Reset/
+             Nonaktifkan/hapus kepotong strip ini). Rumus lama
+             bottom-29 mengasumsikan padding bawah wadah 14px +
+             scrollbar 15px; di perangkat Zan asumsinya meleset
+             sehingga stripnya naik menimpa tombol baris terakhir.
+             Sekarang tingginya diukur nyata dari bawah tabel ke
+             bawah wadah (celah padding + strip scrollbar berapa
+             pun tingginya), jadi tombol tampil penuh dan strip
+             tetap solid sewarna bawahnya. */
+          const atasTutupBawah = Math.ceil(kotakTabelHeader.bottom);
+          tutupBawah.style.top = `${atasTutupBawah}px`;
+          tutupBawah.style.height = `${Math.max(0, Math.ceil(kotakBawah.bottom) - atasTutupBawah)}px`;
           tutupBawah.style.width = `${lebarPanelBawah}px`;
           tutupBawah.style.display = kotakBawah.bottom < 0 || kotakBawah.top > window.innerHeight ? "none" : "";
           tutupBawah.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");

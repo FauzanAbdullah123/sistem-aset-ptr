@@ -73,7 +73,11 @@ cek("lebar kolom salinan tidak diukur ulang tiap frame", app.includes("salinan.d
 /* Penutup scrollbar bawah solid menutupi Aksi, navy sama dengan
    bawahnya (Zan, 17 Des 2026 17:20). */
 cek("penutup bawah dibuat untuk tabel utama + rincian", app.includes("tutupScrollbarBawah") && app.includes("tutupRincianBawah") && app.includes("tabel-scrollbar-bawah-tutup"));
-cek("penutup bawah di strip scrollbar bawah selebar panel Aksi", app.includes("kotakBawah.bottom - 29") && app.includes('tutupBawah.style.height = "29px"') && app.includes("kotakTabel.bottom - 15") && app.includes("kotakBawah.left + wadah.clientWidth - lebarPanelBawah"));
+cek("penutup bawah di strip scrollbar bawah selebar panel Aksi", app.includes("kotakTabel.bottom - 15") && app.includes("kotakBawah.left + wadah.clientWidth - lebarPanelBawah"));
+/* Tombol baris terakhir tidak kepotong penutup bawah (Zan, 17 Des
+   2026 17:33 Kelola Pengguna): penutup mulai persis di bawah tabel,
+   tingginya diukur nyata, bukan asumsi bottom-29. */
+cek("penutup bawah mulai di bawah tabel, tombol baris terakhir penuh", app.includes("const atasTutupBawah = Math.ceil(kotakTabelHeader.bottom)") && app.includes("Math.ceil(kotakBawah.bottom) - atasTutupBawah") && !app.includes("kotakBawah.bottom - 29"));
 cek("penutup bawah solid sewarna navy bawahnya (kelas penutup --aksi-baris)", css.includes("Penutup scrollbar bawah solid menutupi kolom Aksi") && /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-baris\);/.test(css));
 cek("penutup bawah yatim dibuang + sinkron pudar panel", app.includes("tutupScrollbarBawah.delete(w)") && app.includes("daftarTutup(tabel, tutupBawah)") && app.includes("daftarTutup(tabel, tutupRincianBawahEl)"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
