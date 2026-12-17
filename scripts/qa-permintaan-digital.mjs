@@ -726,7 +726,7 @@ console.log("== 11. Cek statis: UI wakil, 1:1 API, migrasi ==");
   const migrasi = readFileSync(join(ROOT, "supabase", "migrations", "202612110001_permintaan_digital.sql"), "utf-8");
   cek("nav Kelola Pengguna ada di grup Lainnya", app.includes('{ view: "kelola-pengguna", label: "Kelola Pengguna"'));
   cek("view kelola-pengguna ada di tipe View", app.includes('"kelola-pengguna"'));
-  cek("tombol Setujui/Diajukan/Tolak disembunyikan untuk wakil + tombol Diajukan ada", app.includes('!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN")') && app.includes('>Diajukan</button>'));
+  cek("tombol keputusan disembunyikan untuk wakil; Setujui hanya stok cukup, Diajukan stok kosong/menipis (Zan, 17 Des 2026)", app.includes('!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN")') && app.includes("{bisaSetujui(p) && (") && app.includes("{tampilTombolDiajukan(p) && (") && app.includes("const stokMenipis") && app.includes("Sisa stok:") && app.includes(">Diajukan</button>") && app.includes("Setujui semua ({jmlBisaSetujuiGrup(g)})"));
   cek("nav difilter untuk wakil (hanya stok-permintaan)", app.includes('nav.filter((n) => n.view === "stok-permintaan")'));
   cek("nav bawah wakil hanya 1 kolom", app.includes('isWakil ? "grid-cols-1" : "grid-cols-5"'));
   cek("tombol Gabung Permintaan ada di PengadaanView", app.includes("Gabung Permintaan"));
@@ -774,7 +774,7 @@ const ARGS_MULTI = {
   const rows = DB.permintaan_barang.filter((p) => (r.body.result?.ids || []).includes(p.id));
   cek("3 baris tersimpan di DB", rows.length === 3, JSON.stringify(rows.map((p) => p.id)));
   cek("ketiga baris satu grup_id yang sama", rows.length === 3 && rows.every((p) => p.grup_id === r.body.result.grupId), JSON.stringify(rows.map((p) => p.grup_id)));
-  cek("divisi/pemohon/status dari form (admin)", rows.every((p) => p.divisi === "FFI" && p.pemohon === "Rifa Alya Yunizar" && p.status === "MENUNGGU ANALISA"), JSON.stringify(rows.map((p) => [p.divisi, p.pemohon, p.status])));
+  cek("divisi/pemohon dari form; status per stok: cukup MENUNGGU ANALISA, master baru stok 0 DIAJUKAN (Zan, 17 Des 2026)", rows.every((p) => p.divisi === "FFI" && p.pemohon === "Rifa Alya Yunizar") && rows.find((p) => p.nama_barang === "Kertas A4")?.status === "MENUNGGU ANALISA" && rows.find((p) => p.nama_barang === "Pulpen")?.status === "MENUNGGU ANALISA" && rows.find((p) => p.nama_barang === "Spidol Baru")?.status === "DIAJUKAN", JSON.stringify(rows.map((p) => [p.nama_barang, p.status])));
   cek("user_id admin tercatat di semua baris", rows.every((p) => p.user_id === 1));
   cek("item katalog 1: barang_id 70, qty 2", rows.find((p) => p.nama_barang === "Kertas A4")?.barang_id === 70 && rows.find((p) => p.nama_barang === "Kertas A4")?.jumlah === 2);
   const masterBaru = DB.stok_barang.find((b) => b.nama_barang === "Spidol Baru");
@@ -789,7 +789,7 @@ const ARGS_MULTI = {
   const rDisetujui = await panggilNetlify(modNetlify.handler, "createPermintaanMulti", { ...ARGS_MULTI, status: "DISETUJUI" }, "token-admin");
   cek("admin multi kirim DISETUJUI -> 200 (diabaikan, bukan 400)", rDisetujui.status === 200, JSON.stringify(rDisetujui.body));
   const rowsD = DB.permintaan_barang.filter((p) => (rDisetujui.body.result?.ids || []).includes(p.id));
-  cek("admin multi kirim DISETUJUI -> tersimpan MENUNGGU ANALISA", rowsD.length === 3 && rowsD.every((p) => p.status === "MENUNGGU ANALISA"), JSON.stringify(rowsD.map((p) => p.status)));
+  cek("admin multi kirim DISETUJUI -> status dari stok, bukan kiriman", rowsD.length === 3 && rowsD.filter((p) => p.status === "MENUNGGU ANALISA").length === 2 && rowsD.find((p) => p.nama_barang === "Spidol Baru")?.status === "DIAJUKAN", JSON.stringify(rowsD.map((p) => [p.nama_barang, p.status])));
   cek("admin multi kirim DISETUJUI -> tidak ada baris KELUAR", !tulis.some((t) => t.tabel === "stok_transaksi" && t.method === "POST"));
 
   reset();
@@ -798,7 +798,7 @@ const ARGS_MULTI = {
   const rowsW = DB.permintaan_barang.filter((p) => (rw.body.result?.ids || []).includes(p.id));
   cek("wakil: divisi dipaksa UFS", rowsW.every((p) => p.divisi === "UFS"), JSON.stringify(rowsW.map((p) => p.divisi)));
   cek("wakil: pemohon dipaksa nama akun", rowsW.every((p) => p.pemohon === "Wakil UFS"));
-  cek("wakil: status dipaksa MENUNGGU ANALISA", rowsW.every((p) => p.status === "MENUNGGU ANALISA"));
+  cek("wakil: status dari stok (cukup MENUNGGU ANALISA, stok 0 DIAJUKAN)", rowsW.filter((p) => p.status === "MENUNGGU ANALISA").length === 2 && rowsW.find((p) => p.nama_barang === "Spidol Baru")?.status === "DIAJUKAN", JSON.stringify(rowsW.map((p) => [p.nama_barang, p.status])));
   cek("wakil: 3 baris satu grup_id", rowsW.length === 3 && new Set(rowsW.map((p) => p.grup_id)).size === 1);
 
   reset();
@@ -836,7 +836,7 @@ const ARGS_MULTI = {
   cek("Vercel: 3 baris satu grup_id", rowsV.length === 3 && new Set(rowsV.map((p) => p.grup_id)).size === 1);
   reset();
   const rvw = await panggilVercel(modVercel.default, "createPermintaanMulti", { ...ARGS_MULTI, divisi: "FFI", pemohon: "Orang Lain", status: "DISETUJUI" }, "token-wakil");
-  cek("Vercel wakil multi 200 + dipaksa UFS/MENUNGGU ANALISA", rvw.status === 200 && DB.permintaan_barang.filter((p) => (rvw.body.result?.ids || []).includes(p.id)).every((p) => p.divisi === "UFS" && p.status === "MENUNGGU ANALISA"), JSON.stringify(rvw.body));
+  cek("Vercel wakil multi 200 + dipaksa UFS, status dari stok", rvw.status === 200 && DB.permintaan_barang.filter((p) => (rvw.body.result?.ids || []).includes(p.id)).every((p) => p.divisi === "UFS") && DB.permintaan_barang.filter((p) => (rvw.body.result?.ids || []).includes(p.id) && p.status === "DIAJUKAN").length === 1, JSON.stringify(rvw.body));
   const rvk = await panggilVercel(modVercel.default, "createPermintaanMulti", { ...ARGS_MULTI, items: [] }, "token-admin");
   cek("Vercel items kosong -> 400", rvk.status === 400, JSON.stringify(rvk.body));
 }
@@ -1129,6 +1129,69 @@ console.log("== 15. Wakil tanpa harga: payload getData + harga diisi server ==")
   for (const pola of ["hargaPermintaanWakil", "mapStokBarang(r, true)", "mapPermintaan(r, namaById, true)", "mapStokBarang(r, false)", "mapPermintaan(r, namaById, false)"]) {
     cek(`pola "${pola}" ada di KEDUA file API`, vercelWakil.includes(pola) && netlifyWakil.includes(pola));
   }
+}
+
+
+/* ================= 16. Stok kosong otomatis DIAJUKAN + guard Setujui (Zan, 17 Des 2026) ================= */
+console.log("== 16. Stok tidak cukup -> DIAJUKAN otomatis; Setujui ditolak server; Tolak tetap bisa; restock -> bisa Setujui; stok menipis = MENUNGGU ANALISA ==");
+{
+  /* Sisa Kertas A4 fixture: stok_awal 20 - KELUAR 3 = 17. */
+  reset();
+  const rKosong = await panggilNetlify(modNetlify.handler, "createPermintaan", { ...ARGS_PERMINTAAN, jumlah: 100, total: 5000000 }, "token-admin");
+  const kirimKosong = tulis.find((t) => t.tabel === "permintaan_barang" && t.method === "POST");
+  cek("buat permintaan jumlah 100 > sisa 17 -> DIAJUKAN otomatis", rKosong.status === 200 && kirimKosong?.body?.status === "DIAJUKAN", JSON.stringify(kirimKosong?.body));
+  cek("DIAJUKAN otomatis -> tidak ada baris KELUAR", !tulis.some((t) => t.tabel === "stok_transaksi" && t.method === "POST"));
+
+  reset();
+  const rManual = await panggilNetlify(modNetlify.handler, "createPermintaan", { token: "x", tanggal: "2026-12-11", divisi: "FFI", pemohon: "Rifa", barangId: null, namaBarang: "Barang Belum Ada Di Master", jumlah: 1, satuan: "Pcs", hargaSatuan: 1000, total: 1000 }, "token-admin");
+  const kirimManual = tulis.find((t) => t.tabel === "permintaan_barang" && t.method === "POST");
+  cek("barang tidak ada di master -> sisa 0 -> DIAJUKAN otomatis", rManual.status === 200 && kirimManual?.body?.status === "DIAJUKAN", JSON.stringify(kirimManual?.body));
+
+  reset();
+  const rCukup = await panggilVercel(modVercel.default, "createPermintaan", { ...ARGS_PERMINTAAN, jumlah: 17, total: 850000 }, "token-admin");
+  const kirimCukup = tulis.find((t) => t.tabel === "permintaan_barang" && t.method === "POST");
+  cek("Vercel: jumlah pas sisa 17 -> MENUNGGU ANALISA", rCukup.status === 200 && kirimCukup?.body?.status === "MENUNGGU ANALISA", JSON.stringify(kirimCukup?.body));
+
+  /* Stok cukup tapi menipis: sisa 17, minimum Kertas 5, minta 13 ->
+     sisa sesudah dipenuhi 4 <= minimum. Status tetap MENUNGGU
+     ANALISA (tombol Diajukan di UI, bukan otomatis DIAJUKAN). */
+  reset();
+  const rMenipis = await panggilNetlify(modNetlify.handler, "createPermintaan", { ...ARGS_PERMINTAAN, jumlah: 13, total: 650000 }, "token-admin");
+  const kirimMenipis = tulis.find((t) => t.tabel === "permintaan_barang" && t.method === "POST");
+  cek("stok cukup tapi menipis (sisa 17, minta 13, minimum 5) -> tetap MENUNGGU ANALISA", rMenipis.status === 200 && kirimMenipis?.body?.status === "MENUNGGU ANALISA", JSON.stringify(kirimMenipis?.body));
+
+  const args100 = { token: "x", tanggal: "2026-12-03", divisi: "UFS", pemohon: "Wakil UFS", barangId: 70, namaBarang: "Kertas A4", jumlah: 100, satuan: "Rim", hargaSatuan: 50000, total: 5000000 };
+  reset();
+  DB.permintaan_barang.find((p) => p.id === 10).status = "MENUNGGU ANALISA";
+  const rSetujuiKosong = await panggilNetlify(modNetlify.handler, "updatePermintaan", { ...args100, id: 10, status: "DISETUJUI" }, "token-admin");
+  cek("Setujui stok tidak cukup ditolak server 400 + pesan jelas", rSetujuiKosong.status === 400 && /tidak cukup/i.test(JSON.stringify(rSetujuiKosong.body)), JSON.stringify(rSetujuiKosong.body));
+  cek("Setujui ditolak -> status tidak berubah, tidak ada KELUAR", DB.permintaan_barang.find((p) => p.id === 10).status === "MENUNGGU ANALISA" && !tulis.some((t) => t.tabel === "stok_transaksi" && t.method === "POST"));
+
+  reset(); /* Tolak item DIAJUKAN stok kosong tetap bisa (analisa HRGA) */
+  const rTolak = await panggilNetlify(modNetlify.handler, "updatePermintaan", { ...args100, id: 10, status: "DITOLAK" }, "token-admin");
+  cek("Tolak item DIAJUKAN stok kosong -> 200 DITOLAK", rTolak.status === 200 && DB.permintaan_barang.find((p) => p.id === 10).status === "DITOLAK", JSON.stringify(rTolak.body));
+
+  reset(); /* Sesudah restock stok cukup -> Setujui berhasil + KELUAR */
+  DB.stok_transaksi.push({ id: 901, tanggal: "2026-12-10", jenis: "MASUK", barang_id: 70, nama_barang: "Kertas A4", jumlah: 100, satuan: "Rim", harga_satuan: 50000, total: 5000000, divisi: null, permintaan_id: null });
+  const rRestock = await panggilNetlify(modNetlify.handler, "updatePermintaan", { ...args100, id: 10, status: "DISETUJUI" }, "token-admin");
+  cek("DIAJUKAN sesudah restock -> DISETUJUI 200 + baris KELUAR dibuat", rRestock.status === 200 && DB.permintaan_barang.find((p) => p.id === 10).status === "DISETUJUI" && tulis.some((t) => t.tabel === "stok_transaksi" && t.method === "POST" && t.body?.jenis === "KELUAR" && t.body?.jumlah === 100), JSON.stringify(rRestock.body));
+
+  reset(); /* Edit belum diputuskan: jumlah naik melewati stok -> DIAJUKAN */
+  DB.permintaan_barang.find((p) => p.id === 10).status = "MENUNGGU ANALISA";
+  const rEditNaik = await panggilNetlify(modNetlify.handler, "updatePermintaan", { ...args100, id: 10, status: "MENUNGGU ANALISA" }, "token-admin");
+  cek("edit MENUNGGU ANALISA jumlah 5->100 -> status dihitung ulang DIAJUKAN", rEditNaik.status === 200 && DB.permintaan_barang.find((p) => p.id === 10).status === "DIAJUKAN", JSON.stringify(rEditNaik.body));
+
+  reset(); /* Edit DIAJUKAN jumlah turun sampai stok cukup -> MENUNGGU ANALISA */
+  const rEditTurun = await panggilNetlify(modNetlify.handler, "updatePermintaan", { ...args100, id: 10, jumlah: 2, total: 100000, status: "DIAJUKAN" }, "token-admin");
+  cek("edit DIAJUKAN jumlah 5->2 stok cukup -> MENUNGGU ANALISA", rEditTurun.status === 200 && DB.permintaan_barang.find((p) => p.id === 10).status === "MENUNGGU ANALISA", JSON.stringify(rEditTurun.body));
+
+  reset(); /* Edit DITOLAK tidak menghidupkan kembali */
+  const rEditTolak = await panggilNetlify(modNetlify.handler, "updatePermintaan", { token: "x", id: 14, tanggal: "2026-12-06", divisi: "UFS", pemohon: "Wakil UFS", barangId: 71, namaBarang: "Pulpen", jumlah: 1, satuan: "Pcs", hargaSatuan: 3000, total: 3000, status: "DITOLAK" }, "token-admin");
+  cek("edit DITOLAK jumlah berubah -> tetap DITOLAK", rEditTolak.status === 200 && DB.permintaan_barang.find((p) => p.id === 14).status === "DITOLAK", JSON.stringify(rEditTolak.body));
+
+  /* Cek statis aturan tombol stok menipis di UI. */
+  const appStok = readFileSync(join(ROOT, "client", "src", "App.tsx"), "utf-8");
+  cek("UI stok menipis: sisa/sisa sesudah dipenuhi <= stokMinimum -> tombol Diajukan tampil", appStok.includes("sisa <= minimum || sisa - Number(p.jumlah ?? 0) <= minimum") && appStok.includes("minimum ${masterItem(p)?.stokMinimum ?? 0}"));
 }
 
 

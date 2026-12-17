@@ -1514,8 +1514,8 @@ function permintaanRow(args) {
     satuan: args.satuan || null,
     harga_satuan: args.hargaSatuan ?? null,
     total: args.total ?? null,
-    /* Default permintaan baru: MENUNGGU ANALISA (Teh Rifa, 14 Des 2026)
-       — DIAJUKAN artinya sudah acc HRGA tapi stok gudang kosong. */
+    /* Default di sini hanya cadangan: handler create selalu menimpa
+       status dari sisa stok nyata (Zan, 17 Des 2026). */
     status: args.status || "MENUNGGU ANALISA",
   };
 }
@@ -1530,6 +1530,51 @@ async function hargaPermintaanWakil(barangId, jumlah) {
   const rows = await db(`stok_barang?id=eq.${barangId}&select=harga_satuan&limit=1`);
   const harga = rows?.[0]?.harga_satuan == null ? 0 : Number(rows[0].harga_satuan);
   return { harga_satuan: harga, total: jumlah == null ? 0 : Math.round(jumlah * harga) };
+}
+
+/* Sisa stok gudang nyata per barang (Zan, 17 Des 2026): stok_awal +
+   MASUK - KELUAR, rumus yang sama dengan menu Stok Gudang
+   (hitungStok di client). Barang tidak ada di master = sisa 0.
+   kecualiPermintaanId: baris KELUAR milik permintaan itu sendiri
+   tidak dihitung, supaya menyetujui ulang/mengedit item DISETUJUI
+   tidak mengurangi stoknya dua kali dalam perhitungan. */
+async function petaSisaStok(kecualiPermintaanId = null) {
+  const [masters, transaksi] = await Promise.all([
+    db("stok_barang?select=id,nama_barang,stok_awal"),
+    db("stok_transaksi?select=barang_id,nama_barang,jenis,jumlah,permintaan_id"),
+  ]);
+  const byId = new Map();
+  const byNama = new Map();
+  for (const m of masters || []) {
+    const entri = { sisa: Number(m.stok_awal ?? 0) };
+    byId.set(m.id, entri);
+    byNama.set(String(m.nama_barang || "").trim().toLowerCase(), entri);
+  }
+  for (const t of transaksi || []) {
+    if (kecualiPermintaanId != null && t.permintaan_id === kecualiPermintaanId) continue;
+    const entri = t.barang_id != null
+      ? byId.get(t.barang_id)
+      : byNama.get(String(t.nama_barang || "").trim().toLowerCase());
+    if (!entri) continue;
+    entri.sisa += (t.jenis === "MASUK" ? 1 : -1) * Number(t.jumlah ?? 0);
+  }
+  return {
+    sisa(barangId, namaBarang) {
+      const entri = barangId != null
+        ? byId.get(barangId)
+        : byNama.get(String(namaBarang || "").trim().toLowerCase());
+      return entri ? entri.sisa : 0;
+    },
+  };
+}
+
+/* Status awal permintaan per item (Zan, 17 Des 2026): stok gudang
+   tidak cukup untuk jumlah yang diminta (termasuk kosong/tidak ada
+   di master) -> langsung DIAJUKAN (Stok Kosong), siap digabung ke
+   Pengadaan tanpa menunggu tombol HRGA. Stok cukup -> MENUNGGU
+   ANALISA, keputusan Setujui/Tolak di tangan HRGA. */
+function statusAwalPermintaan(sisa, jumlah) {
+  return Number(jumlah ?? 0) > sisa ? "DIAJUKAN" : "MENUNGGU ANALISA";
 }
 
 /* ID pengajuan (grup) baru untuk satu pengajuan multi-item: UUID acak
@@ -2411,18 +2456,19 @@ const actions = {
     if (me.role === "WAKIL_DIVISI" && !me.divisi) {
       throw new UserError("Akun Anda belum diaktifkan. Hubungi admin untuk mengaktifkan akun Anda.", 403);
     }
-    /* Permintaan baru SELALU MENUNGGU ANALISA (Teh Rifa, 14 Des 2026:
-       DIAJUKAN = sudah acc HRGA tapi stok gudang kosong) — status dari
-       client diabaikan untuk SEMUA peran, termasuk admin: pemohon tidak
-       boleh memasang status sendiri (bisa menyetujui permintaannya
-       sendiri). Status hanya berubah lewat keputusan HRGA per item
-       (Setujui / Tunda stok kosong / Tolak) dan Gabung ke Pengadaan.
-       Wakil divisi: divisi
-       + pemohon dipaksa dari akunnya — input client diabaikan supaya
-       wakil tidak bisa mengajukan atas nama divisi lain. user_id selalu
-       tercatat. */
+    /* Status awal ditentukan SERVER dari sisa stok nyata (Zan, 17 Des
+       2026): stok tidak cukup -> langsung DIAJUKAN (Stok Kosong);
+       stok cukup -> MENUNGGU ANALISA. Status dari client diabaikan
+       untuk SEMUA peran, termasuk admin: pemohon tidak boleh
+       memasang status sendiri (bisa menyetujui permintaannya
+       sendiri). Wakil divisi: divisi + pemohon dipaksa dari akunnya
+       — input client diabaikan supaya wakil tidak bisa mengajukan
+       atas nama divisi lain. user_id selalu tercatat. */
     const baris = permintaanRow(args);
-    baris.status = "MENUNGGU ANALISA";
+    baris.status = statusAwalPermintaan(
+      (await petaSisaStok()).sisa(baris.barang_id, baris.nama_barang),
+      baris.jumlah,
+    );
     if (me.role === "WAKIL_DIVISI") {
       baris.divisi = me.divisi;
       baris.pemohon = me.nama;
@@ -2455,7 +2501,8 @@ const actions = {
 
   /* Satu pengajuan berisi N item dalam satu kali simpan (Zan, 11 Des
      2026): semua baris berbagi grup_id + tanggal/divisi/pemohon yang
-     sama, status selalu MENUNGGU ANALISA untuk keseluruhan pengajuan.
+     sama; status per item ditentukan sisa stok (Zan, 17 Des 2026):
+     stok tidak cukup -> DIAJUKAN, stok cukup -> MENUNGGU ANALISA.
      Wakil
      divisi: divisi + pemohon dipaksa dari akunnya (seperti
      createPermintaan). Item manual yang dicentang "Simpan ke master"
@@ -2468,10 +2515,13 @@ const actions = {
     }
     const divisi = me.role === "WAKIL_DIVISI" ? me.divisi : titleCaseID(args.divisi);
     const pemohon = me.role === "WAKIL_DIVISI" ? me.nama : (args.pemohon ? titleCaseID(args.pemohon) : null);
-    /* Status SELALU MENUNGGU ANALISA (Teh Rifa, 14 Des 2026) —
-       args.status dari client diabaikan untuk semua peran (lihat
-       createPermintaan). */
-    const status = "MENUNGGU ANALISA";
+    /* Status per item dari sisa stok nyata — args.status dari client
+       diabaikan untuk semua peran (lihat createPermintaan). Item
+       sejenis dalam satu pengajuan mengurangi sisa efektif item
+       berikutnya, supaya dua item yang masing-masing "cukup" tapi
+       jumlahnya melebihi stok tidak dua-duanya lolos analisa. */
+    const petaStok = await petaSisaStok();
+    const terpakai = new Map();
     const grupId = grupIdBaru();
     const baris = [];
     for (const it of args.items) {
@@ -2484,6 +2534,10 @@ const actions = {
         ? await masterIdUntukItem(isWakil ? { ...it, hargaSatuan: 0 } : it)
         : (it.barangId ?? null);
       const hargaWakil = isWakil ? await hargaPermintaanWakil(barangId, it.jumlah ?? null) : null;
+      const kunciStok = barangId != null ? `id:${barangId}` : `nama:${String(it.namaBarang || "").trim().toLowerCase()}`;
+      const sisaEfektif = petaStok.sisa(barangId, it.namaBarang) - (terpakai.get(kunciStok) ?? 0);
+      const status = statusAwalPermintaan(sisaEfektif, it.jumlah ?? null);
+      if (status === "MENUNGGU ANALISA") terpakai.set(kunciStok, (terpakai.get(kunciStok) ?? 0) + Number(it.jumlah ?? 0));
       baris.push({
         tanggal: args.tanggal,
         divisi,
@@ -2527,7 +2581,7 @@ const actions = {
 
   async updatePermintaan(ctx, args) {
     await requireAdmin(ctx.event);
-    const lamaRows = await db(`permintaan_barang?id=eq.${args.id}&select=id,status,pengadaan_id&limit=1`);
+    const lamaRows = await db(`permintaan_barang?id=eq.${args.id}&select=id,status,pengadaan_id,barang_id,nama_barang,jumlah&limit=1`);
     const lama = lamaRows?.[0];
     if (!lama) throw new UserError("Permintaan tidak ditemukan", 404);
     const baris = permintaanRow(args);
@@ -2558,7 +2612,28 @@ const actions = {
       if (!boleh.includes(statusBaru)) {
         throw new UserError(`Status permintaan tidak bisa diubah dari ${lama.status} ke ${statusBaru}`);
       }
-      baris.status = statusBaru;
+      /* Guard stok (Zan, 17 Des 2026): DISETUJUI hanya bila sisa stok
+         nyata cukup untuk jumlah yang diminta — tombol Setujui
+         disembunyikan di UI saat stok kosong, dan server menolak
+         juga supaya tidak bisa diakali lewat API. Tolak tetap boleh
+         kapan pun (analisa HRGA dari histori/warning). */
+      const sisa = (await petaSisaStok(args.id)).sisa(baris.barang_id, baris.nama_barang);
+      if (statusBaru === "DISETUJUI" && Number(baris.jumlah ?? 0) > sisa) {
+        throw new UserError(`Stok ${baris.nama_barang} tidak cukup untuk disetujui: sisa stok ${sisa}, diminta ${baris.jumlah}. Item tetap Diajukan (Stok Kosong) menunggu pengadaan, atau ditolak dari hasil analisa.`);
+      }
+      /* Edit item yang belum diputuskan (MENUNGGU ANALISA/DIAJUKAN)
+         dengan barang/jumlah berubah: status dihitung ulang dari
+         stok saat ini. Item DITOLAK/DISETUJUI tidak dihidupkan
+         kembali oleh edit biasa (status sama dipertahankan). */
+      const berubahBarangJumlah =
+        (baris.barang_id ?? null) !== (lama.barang_id ?? null) ||
+        String(baris.nama_barang || "").trim().toLowerCase() !== String(lama.nama_barang || "").trim().toLowerCase() ||
+        Number(baris.jumlah ?? 0) !== Number(lama.jumlah ?? 0);
+      if (statusBaru === lama.status && berubahBarangJumlah && (lama.status === "MENUNGGU ANALISA" || lama.status === "DIAJUKAN")) {
+        baris.status = statusAwalPermintaan(sisa, baris.jumlah);
+      } else {
+        baris.status = statusBaru;
+      }
     }
     await db(`permintaan_barang?id=eq.${args.id}`, {
       method: "PATCH",

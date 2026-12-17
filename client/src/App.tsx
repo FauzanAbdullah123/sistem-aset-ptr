@@ -5395,9 +5395,9 @@ function hitungStok(barang: StokBarang, transaksi: StokTransaksi[]) {
   return { masuk, keluar, sisa, nilai: sisa * (barang.hargaSatuan ?? 0), perluRestock: sisa <= barang.stokMinimum };
 }
 
-/* Label status permintaan (Teh Rifa, 14 Des 2026): permintaan baru =
-   Menunggu Analisa; DIAJUKAN = sudah acc HRGA tapi stok gudang kosong
-   (ditunda). Status pengadaan DIAJUKAN beda arti (diajukan ke Finance)
+/* Label status permintaan: stok cukup = Menunggu Analisa; stok tidak
+   cukup = DIAJUKAN (Stok Kosong) otomatis sejak dibuat (Zan, 17 Des
+   2026). Status pengadaan DIAJUKAN beda arti (diajukan ke Finance)
    jadi labelnya tetap "DIAJUKAN" — konteks permintaan diteruskan lewat
    prop `permintaan` di PillStatus. */
 function labelStatusPermintaan(status: string): string {
@@ -7362,7 +7362,7 @@ function FormPermintaanPicker({ form, barang, tambahDariPicker, tambahManual, ta
   );
 }
 
-function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { permintaan: Permintaan[]; barang: StokBarang[]; notify: (m: string) => void; pengguna: { id: number; nama: string; email: string; role: string; divisi: string | null } | null; isWakil: boolean }) {
+function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWakil }: { permintaan: Permintaan[]; barang: StokBarang[]; transaksi: StokTransaksi[]; notify: (m: string) => void; pengguna: { id: number; nama: string; email: string; role: string; divisi: string | null } | null; isWakil: boolean }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [filterDivisi, setFilterDivisi] = useState("");
@@ -7396,6 +7396,36 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
     if (!isWakil) for (const p of permintaan) { const w = peringatanPermintaanBerulang(p, permintaan); if (w) map.set(p.id, w); }
     return map;
   }, [permintaan, isWakil]);
+
+  /* Sisa stok nyata per item (Zan, 17 Des 2026) — rumus sama dengan
+     Stok Gudang. Aturan tombol HRGA:
+     - stok tidak cukup: tidak ada Setujui (item otomatis Diajukan),
+       tombol Diajukan + Tolak (Tolak untuk analisa histori/warning);
+     - stok cukup tapi tinggal sedikit (sisa, atau sisa sesudah
+       permintaan ini dipenuhi, <= stok minimum): Setujui + Diajukan
+       + Tolak, HRGA bisa memilih pengadaan daripada menghabiskan
+       stok;
+     - stok cukup dan aman: Setujui + Tolak saja.
+     Info sisa stok hanya ditampilkan ke HRGA. */
+  const masterItem = (p: Permintaan): StokBarang | undefined =>
+    p.barangId != null
+      ? barang.find((x) => x.id === p.barangId)
+      : barang.find((x) => x.namaBarang.trim().toLowerCase() === p.namaBarang.trim().toLowerCase());
+  const sisaStokItem = (p: Permintaan): number => {
+    const b = masterItem(p);
+    return b ? hitungStok(b, transaksi).sisa : 0;
+  };
+  const bisaSetujui = (p: Permintaan): boolean =>
+    (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && Number(p.jumlah ?? 0) <= sisaStokItem(p);
+  const stokMenipis = (p: Permintaan): boolean => {
+    if (!bisaSetujui(p)) return false;
+    const minimum = masterItem(p)?.stokMinimum ?? 0;
+    const sisa = sisaStokItem(p);
+    return sisa <= minimum || sisa - Number(p.jumlah ?? 0) <= minimum;
+  };
+  const tampilTombolDiajukan = (p: Permintaan): boolean =>
+    p.status === "MENUNGGU ANALISA" && (!bisaSetujui(p) || stokMenipis(p));
+  const jmlBisaSetujuiGrup = (g: GrupPermintaan): number => g.items.filter(bisaSetujui).length;
 
   /* Minggu yang sedang dilihat (Senin awal minggu) — dipakai BERSAMA
      oleh seksi Minggu Berjalan, kartu ringkasan, dan tabel grup; default
@@ -7554,9 +7584,9 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       if (items.some((it) => it.simpanKeMaster && !it.jenisBarang)) throw new Error("Pilih jenis barang untuk item yang disimpan ke master");
       const idsTerpilih = items.map((it) => it.barangId).filter((x): x is number => x != null);
       if (new Set(idsTerpilih).size !== idsTerpilih.length) throw new Error("Ada barang yang dipilih dua kali — hapus salah satunya, lalu ubah jumlahnya.");
-      /* Status TIDAK dikirim — server selalu menyimpan MENUNGGU
-         ANALISA (Teh Rifa, 14 Des 2026); pemohon tidak boleh memasang
-         status sendiri. */
+      /* Status TIDAK dikirim — server menentukan dari sisa stok
+         (Zan, 17 Des 2026); pemohon tidak boleh memasang status
+         sendiri. */
       await api.createPermintaanMulti({
         token: sesiToken(),
         tanggal: form.tanggal, divisi: form.divisi,
@@ -7572,13 +7602,25 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       const hitungBaris = (it: PermintaanItemForm) => {
         const jumlah = it.jumlah === "" ? null : Number(it.jumlah);
         const harga = isWakil || it.hargaSatuan === "" ? null : Number(it.hargaSatuan);
+        /* Optimis mengikuti aturan server (Zan, 17 Des 2026): stok
+           tidak cukup -> DIAJUKAN, cukup -> MENUNGGU ANALISA. Wakil
+           tidak memegang stok awal asli, jadi status optimisnya
+           dibiarkan dan dikoreksi refetch server. Edit item yang
+           sudah diputuskan (Ditolak/Disetujui) statusnya tetap. */
+        const master = it.barangId != null
+          ? barang.find((x) => x.id === it.barangId)
+          : barang.find((x) => x.namaBarang.trim().toLowerCase() === it.namaBarang.trim().toLowerCase());
+        const sisa = master ? hitungStok(master, transaksi).sisa : 0;
+        const statusOptimis = !isWakil && (editingId == null || form.status === "MENUNGGU ANALISA" || form.status === "DIAJUKAN")
+          ? (Number(jumlah ?? 0) > sisa ? "DIAJUKAN" as const : "MENUNGGU ANALISA" as const)
+          : form.status;
         return {
           tanggal: form.tanggal, divisi: form.divisi, pemohon: form.pemohon.trim() || null,
           barangId: it.barangId ?? null, namaBarang: it.namaBarang.trim(),
           spesifikasi: it.spesifikasi.trim() || null, jumlah,
           satuan: it.satuan.trim() || null, hargaSatuan: harga,
           total: jumlah == null || harga == null ? (jumlah == null ? 0 : null) : Math.round(jumlah * harga),
-          status: form.status,
+          status: statusOptimis,
         };
       };
       if (editingId != null) {
@@ -7641,7 +7683,11 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
      notifikasi untuk seluruh grup; cache dioptimis dulu, rollback bila
      ada yang gagal. */
   async function ubahStatusGrup(g: GrupPermintaan, status: "DISETUJUI" | "DITOLAK") {
-    const target = g.items.filter((p) => p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN");
+    /* Setujui semua hanya menyetujui item yang stoknya cukup; item
+       stok kosong dilewati dan tetap Diajukan (Zan, 17 Des 2026). */
+    const target = status === "DISETUJUI"
+      ? g.items.filter(bisaSetujui)
+      : g.items.filter((p) => p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN");
     if (target.length === 0 || ubahBanyakPending) return;
     setUbahBanyakPending(true);
     const sebelumnya = queryClient.getQueryData<Data>(["data", sesiEpoch()]);
@@ -7661,7 +7707,8 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
           total: p.total, status,
         });
       }
-      notify(status === "DISETUJUI" ? `${target.length} permintaan ${g.divisi} disetujui — stok berkurang otomatis` : `${target.length} permintaan ${g.divisi} ditolak`);
+      const dilewati = status === "DISETUJUI" ? g.items.filter((p) => (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && !bisaSetujui(p)).length : 0;
+      notify(status === "DISETUJUI" ? `${target.length} permintaan ${g.divisi} disetujui — stok berkurang otomatis${dilewati > 0 ? `; ${dilewati} item stok kosong tetap Diajukan` : ""}` : `${target.length} permintaan ${g.divisi} ditolak`);
     } catch (e) {
       if (sebelumnya) queryClient.setQueryData(["data", sesiEpoch()], sebelumnya);
       notify(e instanceof Error ? e.message : "Gagal mengubah status");
@@ -7759,7 +7806,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
       <HeaderStok
         atas="Manajemen Stok"
         judul={`Permintaan Divisi — ${permintaan.length} permintaan`}
-        deskripsi={isWakil ? "Permintaan barang divisi Anda. Permintaan baru berstatus Menunggu Analisa sampai HRGA memutuskan — divisi terkunci ke divisi akun Anda." : "Permintaan barang dari tiap divisi. HRGA menganalisa per item: Disetujui langsung mengurangi stok, Diajukan (Stok Kosong) menunggu pengadaan, atau Ditolak."}
+        deskripsi={isWakil ? "Permintaan barang divisi Anda. Item yang stoknya cukup berstatus Menunggu Analisa; item yang stok gudangnya tidak cukup otomatis Diajukan (Stok Kosong) menunggu pengadaan — divisi terkunci ke divisi akun Anda." : "Permintaan barang dari tiap divisi. Item stok kosong otomatis Diajukan (Stok Kosong) menunggu pengadaan — tidak ada tombol Setujui; HRGA tetap bisa menolak dari hasil analisa. Item stok cukup: Setujui langsung mengurangi stok, Diajukan bila stok tinggal sedikit, atau Tolak."}
         aksi={
           <>
             {!isWakil && (
@@ -8149,7 +8196,8 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                       <div className="animasi-buka space-y-3 border-t border-[var(--border)] px-4 pb-4 pt-3">
                         {!isWakil && g.menungguAnalisa + g.diajukan > 0 && (
                           <div className="flex flex-wrap gap-2">
-                            <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({g.menungguAnalisa + g.diajukan})</button>
+                            <button type="button" disabled={ubahBanyakPending || jmlBisaSetujuiGrup(g) === 0} title={jmlBisaSetujuiGrup(g) === 0 ? "Tidak ada item yang stoknya cukup untuk disetujui" : "Hanya item yang stoknya cukup; item stok kosong tetap Diajukan"} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({jmlBisaSetujuiGrup(g)})</button>
+                            {jmlBisaSetujuiGrup(g) === 0 && <span className="self-center text-xs font-semibold text-[var(--dim)]">Stok kosong — item tetap Diajukan</span>}
                             <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DITOLAK")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak semua ({g.menungguAnalisa + g.diajukan})</button>
                           </div>
                         )}
@@ -8169,14 +8217,19 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                               <span className="text-[var(--dim)]">{p.jumlah == null ? "Jumlah belum diisi" : `${p.jumlah} ${p.satuan ?? ""}`}{!isWakil && p.hargaSatuan != null ? ` × ${rupiah(p.hargaSatuan)}` : ""}</span>
                               {!isWakil && <span className="font-bold text-[var(--text)]">{p.total == null ? "—" : rupiah(p.total)}</span>}
                             </div>
+                            {!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (
+                              <p className="mt-1 text-xs font-semibold text-[var(--dim)]">Sisa stok: {sisaStokItem(p)}{stokMenipis(p) ? `, minimum ${masterItem(p)?.stokMinimum ?? 0} — stok tinggal sedikit` : ""}{Number(p.jumlah ?? 0) > sisaStokItem(p) ? ` dari ${p.jumlah} diminta — stok tidak cukup, item Diajukan menunggu pengadaan` : ""}</p>
+                            )}
                             {peringatanById.has(p.id) && (
                               <p className="mt-2 rounded-lg border border-yellow-500/50 bg-yellow-500/10 px-2.5 py-2 text-left text-xs font-semibold text-yellow-700 dark:text-yellow-300">⚠ {peringatanById.get(p.id)}</p>
                             )}
                             <div className="mt-3 flex flex-wrap justify-end gap-2">
                               {!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (
                                 <>
-                                  <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DISETUJUI" })} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui</button>
-                                  {p.status === "MENUNGGU ANALISA" && (
+                                  {bisaSetujui(p) && (
+                                    <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DISETUJUI" })} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui</button>
+                                  )}
+                                  {tampilTombolDiajukan(p) && (
                                     <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DIAJUKAN" })} className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Diajukan</button>
                                   )}
                                   <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DITOLAK" })} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak</button>
@@ -8244,7 +8297,8 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                             <td colSpan={isWakil ? 10 : 11} className="px-3 py-3">
                               {!isWakil && g.menungguAnalisa + g.diajukan > 0 && (
                                 <div className="animasi-buka mb-2 flex flex-wrap gap-2">
-                                  <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({g.menungguAnalisa + g.diajukan})</button>
+                                  <button type="button" disabled={ubahBanyakPending || jmlBisaSetujuiGrup(g) === 0} title={jmlBisaSetujuiGrup(g) === 0 ? "Tidak ada item yang stoknya cukup untuk disetujui" : "Hanya item yang stoknya cukup; item stok kosong tetap Diajukan"} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({jmlBisaSetujuiGrup(g)})</button>
+                            {jmlBisaSetujuiGrup(g) === 0 && <span className="self-center text-xs font-semibold text-[var(--dim)]">Stok kosong — item tetap Diajukan</span>}
                                   <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DITOLAK")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak semua ({g.menungguAnalisa + g.diajukan})</button>
                                 </div>
                               )}
@@ -8266,7 +8320,7 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                                   {g.items.map((p) => (
                                     <tr key={p.id} className="hover:bg-[var(--surface)]">
                                       <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{tanggalID(p.tanggal)}</td>
-                                      <td className="py-2 pr-2 font-semibold text-[var(--text)]">{p.namaBarang}{peringatanById.has(p.id) && (<span className="mt-1 block max-w-md rounded-lg border border-yellow-500/50 bg-yellow-500/10 px-2.5 py-1.5 text-left text-xs font-semibold text-yellow-700 dark:text-yellow-300">⚠ {peringatanById.get(p.id)}</span>)}</td>
+                                      <td className="py-2 pr-2 font-semibold text-[var(--text)]">{p.namaBarang}{!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (<span className="mt-0.5 block text-xs font-semibold text-[var(--dim)]">Sisa stok: {sisaStokItem(p)}{stokMenipis(p) ? `, minimum ${masterItem(p)?.stokMinimum ?? 0} — stok tinggal sedikit` : ""}{Number(p.jumlah ?? 0) > sisaStokItem(p) ? ` dari ${p.jumlah} diminta — stok tidak cukup` : ""}</span>)}{peringatanById.has(p.id) && (<span className="mt-1 block max-w-md rounded-lg border border-yellow-500/50 bg-yellow-500/10 px-2.5 py-1.5 text-left text-xs font-semibold text-yellow-700 dark:text-yellow-300">⚠ {peringatanById.get(p.id)}</span>)}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{p.diajukanOleh ?? p.pemohon ?? "—"}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{p.jumlah == null ? "—" : p.jumlah}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{p.satuan ?? "—"}</td>
@@ -8277,9 +8331,11 @@ function PermintaanView({ permintaan, barang, notify, pengguna, isWakil }: { per
                                         <div className="flex items-center justify-end gap-1.5">
                                           {!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (
                                             <>
-                                              <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DISETUJUI" })} title="Setujui (stok berkurang otomatis)" className="rounded-lg bg-green-600 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui</button>
-                                              {p.status === "MENUNGGU ANALISA" && (
-                                                <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DIAJUKAN" })} title="Acc tapi stok gudang kosong — ditunda sampai pengadaan" className="rounded-lg bg-orange-500 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Diajukan</button>
+                                              {bisaSetujui(p) && (
+                                                <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DISETUJUI" })} title="Setujui (stok berkurang otomatis)" className="rounded-lg bg-green-600 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui</button>
+                                              )}
+                                              {tampilTombolDiajukan(p) && (
+                                                <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DIAJUKAN" })} title="Ajukan pengadaan — stok kosong/tidak cukup atau tinggal sedikit" className="rounded-lg bg-orange-500 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Diajukan</button>
                                               )}
                                               <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DITOLAK" })} title="Tolak" className="rounded-lg bg-red-600 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak</button>
                                             </>
@@ -11667,7 +11723,7 @@ export function App() {
             <StokTransaksiView transaksi={data.data.stokTransaksi ?? []} barang={data.data.stokBarang ?? []} gudang={data.data.gudang ?? []} notify={setNotice} />
           )}
           {data.data && viewAktif === "stok-permintaan" && (
-            <PermintaanView permintaan={data.data.permintaan ?? []} barang={data.data.stokBarang ?? []} notify={setNotice} pengguna={pengguna} isWakil={isWakil} />
+            <PermintaanView permintaan={data.data.permintaan ?? []} barang={data.data.stokBarang ?? []} transaksi={data.data.stokTransaksi ?? []} notify={setNotice} pengguna={pengguna} isWakil={isWakil} />
           )}
           {data.data && viewAktif === "stok-summary-bulanan" && (
             <SummaryBulananView permintaan={data.data.permintaan ?? []} pengadaan={data.data.pengadaan ?? []} />
