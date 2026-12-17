@@ -371,7 +371,7 @@ input, select, textarea {
   color: var(--dim);
   font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.01em;
   text-transform: uppercase;
   border-bottom: 1px solid var(--border);
 }
@@ -1026,7 +1026,7 @@ input, select, textarea {
 }
 /* Tabel preview lebih lega: 13,5px, sel 12/14px. Cetak dikecualikan. */
 .ga-shell main table { font-size: 13.5px; }
-.ga-shell main thead th { padding: 11px 14px; font-size: 14px; letter-spacing: 0.04em; }
+.ga-shell main thead th { padding: 11px 14px; font-size: 14px; letter-spacing: 0.01em; }
 .ga-shell main tbody td:not([colspan]) { padding: 12px 14px; }
 .ga-shell main .area-cetak thead th, .ga-shell main .area-cetak tbody td { padding: revert; }
 /* Kolom isian preview: latar panel-2, radius 12. */
@@ -1764,7 +1764,7 @@ input, select, textarea {
 .ga-shell .tabel-header-tempel thead th {
   padding: 11px 14px;
   font-size: 14px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.01em;
 }
 @media print {
   .ga-shell .tabel-header-tempel { display: none; }
@@ -1871,7 +1871,7 @@ input, select, textarea {
    --font-sans seluruh aplikasi juga stack Apple yang sama).
    Satu aturan ini untuk semua judul kolom: utama, detail/rincian,
    modal, dan salinan menempel — font sama, semibold 600, kapital,
-   jarak huruf 0,04em. Ukurannya sedikit lebih besar dari isi
+   jarak huruf rapat 0,01em khas iOS (Zan, 17 Des 2026: "MA SUK" terbelah, harusnya "MASUK"). Ukurannya sedikit lebih besar dari isi
    (Zan, 17 Des 2026: "judul kolom harusnya lebih gede dibanding
    kontennya"): 14px, isi tabel 13,5px. Form cetak pengadaan
    (.area-cetak, dokumen resmi) dikecualikan. */
@@ -1881,7 +1881,7 @@ input, select, textarea {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
   font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.01em;
   text-transform: uppercase;
   line-height: 1.35;
   /* Judul kolom detail konsisten satu baris kesamping (Zan, 17 Des
