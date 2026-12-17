@@ -3470,8 +3470,12 @@ const actions = {
   async listAuditLog(ctx, args) {
     /* Riwayat Perubahan hanya Super Admin + Owner (Zan, 17 Des 2026);
        HRGA dan Wakil Divisi ditolak server. */
-    await requireSuperAdmin(ctx.event);
+    const me = await requireSuperAdmin(ctx.event);
     const filter = ["select=*", "order=created_at.desc", "limit=300"];
+    /* Akun Super Admin (Zan + Rizal) tidak dimunculkan ke Owner
+       (Zan, 17 Des 2026): baris audit pelaku Super Admin disaring
+       server-side untuk Owner; Super Admin melihat semuanya. */
+    if (me.role === "OWNER") filter.push("user_role=neq.SUPER_ADMIN");
     if (args.tanggalDari) filter.push(`created_at=gte.${args.tanggalDari}T00:00:00.000Z`);
     if (args.tanggalSampai) filter.push(`created_at=lte.${args.tanggalSampai}T23:59:59.999Z`);
     if (args.entitas) filter.push(`entitas=eq.${q(args.entitas)}`);

@@ -35,9 +35,9 @@ function saring(rows, params) {
   let hasil = [...rows];
   for (const [k, nilai] of params.entries()) {
     if (["select", "order", "limit", "or"].includes(k)) continue;
-    const m = /^(eq|gte|lte)\.(.*)$/.exec(nilai);
+    const m = /^(eq|neq|gte|lte)\.(.*)$/.exec(nilai);
     if (!m) continue;
-    hasil = hasil.filter((r) => m[1] === "eq" ? String(r[k]) === m[2] : m[1] === "gte" ? String(r[k]) >= m[2] : String(r[k]) <= m[2]);
+    hasil = hasil.filter((r) => m[1] === "eq" ? String(r[k]) === m[2] : m[1] === "neq" ? String(r[k]) !== m[2] : m[1] === "gte" ? String(r[k]) >= m[2] : String(r[k]) <= m[2]);
   }
   const limit = Number(params.get("limit"));
   return limit > 0 ? hasil.slice(0, limit) : hasil;
@@ -94,6 +94,9 @@ async function skenario(label, panggil, handler) {
   sesiEmail = "yudha@contoh.com";
   r = await panggil(handler, "listAuditLog", { token: "x" });
   cek("Owner bisa baca riwayat", r.status === 200);
+  cek("Owner tidak melihat pelaku Super Admin", r.body.result.riwayat.every((a) => a.peran !== "SUPER_ADMIN") && !JSON.stringify(r.body.result.riwayat).includes("Fauzan"), JSON.stringify(r.body.result.riwayat.map((a) => a.pengguna)));
+  r = await panggil(handler, "listPengguna", { token: "x" });
+  cek("Owner tidak melihat akun Super Admin di daftar pengguna", r.status === 200 && r.body.result.pengguna.every((u) => u.role !== "SUPER_ADMIN"), JSON.stringify(r.body.result?.pengguna?.map((u) => u.nama)));
   sesiEmail = "rifa@contoh.com";
   r = await panggil(handler, "listAuditLog", { token: "x" });
   cek("HRGA ditolak 403", r.status === 403, JSON.stringify(r.body));
