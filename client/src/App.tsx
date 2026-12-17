@@ -8723,7 +8723,8 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
             <p className="py-6 text-center text-sm text-[var(--dim)]">Belum ada permintaan.</p>
           ) : (
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[880px] text-left text-[13px]">
+              {/* Tanpa scrollbar atas, bawah saja (Zan, 17 Des 2026: rekap PENGAJUAN/ITEM/TOTAL QTY). */}
+              <table data-tanpa-scrollbar-atas="" className="w-full min-w-[880px] text-left text-[13px]">
                 <thead>
                   <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <th className="min-w-[230px] whitespace-nowrap py-2 pr-3">Minggu</th>
@@ -8762,7 +8763,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                         {terbuka && (
                           <tr className="bg-[var(--surface2)]">
                             <td colSpan={11} className="px-3 py-3">
-                              <table className="animasi-buka w-full text-left text-[13px]">
+                              <table data-tanpa-scrollbar-atas="" className="animasi-buka w-full text-left text-[13px]">
                                 <thead>
                                   <tr className="text-xs uppercase text-[var(--dim)]">
                                     <th className="py-1 pr-2">Divisi</th>

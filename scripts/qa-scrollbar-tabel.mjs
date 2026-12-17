@@ -62,6 +62,7 @@ cek("scrollbar bawah turun: padding bawah wadah overflow 14px", /\.tabel-overflo
 /* Rekap Permintaan per divisi tanpa scrollbar atas, bawah saja
    (Zan, 17 Des 2026). */
 cek("rekap per divisi tanpa scrollbar atas", /data-tanpa-scrollbar-atas="" className="w-full min-w-\[780px\]/.test(app));
+cek("rekap PENGAJUAN/ITEM/TOTAL QTY tanpa scrollbar atas", /data-tanpa-scrollbar-atas="" className="w-full min-w-\[880px\]/.test(app) && /data-tanpa-scrollbar-atas="" className="animasi-buka w-full/.test(app));
 /* Judul tempel sinkron langsung di event scroll, tidak tertinggal
    satu frame (Zan, 17 Des 2026 17:03: nama kolom detail Permintaan
    ngebug saat scroll bawah lalu scrollbar ke kanan). */
