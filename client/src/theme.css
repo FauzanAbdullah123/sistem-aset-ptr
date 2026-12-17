@@ -1356,6 +1356,19 @@ input, select, textarea {
 .ga-shell .tabel-aksi-sticky tbody tr:hover td:last-child:not([colspan]) {
   background: color-mix(in srgb, var(--aksi-header-tempel) calc(var(--aksi-tempel, 0) * 100%), var(--aksi-header));
 }
+/* Panel Aksi selebar isinya, tanpa strip kosong di kanan tombol
+   (Zan, 17 Des 2026 screenshot mode gelap: "ada bug sebelah
+   kanan" — strip gelap kosong sesudah tombol edit/hapus dan
+   garis baris putus di situ). Penyebabnya tabel w-full layout
+   auto membagi sisa lebar wadah ke kolom terakhir, jadi kolom
+   Aksi melebar jauh melampaui tombolnya. Lebar 1% + nowrap
+   membuat kolom menyusut pas selebar tombol terlebar; tepi
+   kanan tabel bersih, panel solid sampai tepi. */
+.ga-shell .tabel-aksi-sticky thead th:last-child,
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) {
+  width: 1%;
+  white-space: nowrap;
+}
 /* Baris tabel tanpa transisi warna latar: hover dan ganti mode
    langsung sewarna dengan sel Aksi yang solid, tidak ada yang
    tertinggal 150ms lalu menyesuaikan. */
@@ -1639,6 +1652,13 @@ input, select, textarea {
 }
 .ga-shell .tabel-aksi-sticky tbody tr:hover td.kolom-status {
   background: color-mix(in srgb, var(--aksi-header-tempel) calc(var(--aksi-tempel, 0) * 100%), var(--aksi-header));
+}
+/* Status juga selebar isinya (badge), supaya panel Status+Aksi
+   rapat tanpa strip kosong di antara/di kanan tombol. */
+.ga-shell .tabel-aksi-sticky thead th.kolom-status,
+.ga-shell .tabel-aksi-sticky tbody td.kolom-status {
+  width: 1%;
+  white-space: nowrap;
 }
 .ga-shell .tabel-aksi-sticky.aksi-overflow th.kolom-status,
 .ga-shell .tabel-aksi-sticky.aksi-overflow td.kolom-status {
