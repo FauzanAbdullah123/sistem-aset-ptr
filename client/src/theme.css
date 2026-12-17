@@ -1027,7 +1027,7 @@ input, select, textarea {
 }
 /* Tabel preview lebih lega: 13,5px, sel 12/14px. Cetak dikecualikan. */
 .ga-shell main table { font-size: 13.5px; }
-.ga-shell main thead th { padding: 11px 14px; font-size: 11.5px; letter-spacing: 0.06em; }
+.ga-shell main thead th { padding: 11px 14px; font-size: 14px; letter-spacing: 0.04em; }
 .ga-shell main tbody td:not([colspan]) { padding: 12px 14px; }
 .ga-shell main .area-cetak thead th, .ga-shell main .area-cetak tbody td { padding: revert; }
 /* Kolom isian preview: latar panel-2, radius 12. */
@@ -1764,8 +1764,8 @@ input, select, textarea {
 }
 .ga-shell .tabel-header-tempel thead th {
   padding: 11px 14px;
-  font-size: 11.5px;
-  letter-spacing: 0.06em;
+  font-size: 14px;
+  letter-spacing: 0.04em;
 }
 @media print {
   .ga-shell .tabel-header-tempel { display: none; }
@@ -1856,4 +1856,38 @@ input, select, textarea {
 .ga-shell .tabel-header-tempel thead th {
   color: var(--text);
   font-weight: 600;
+}
+
+/* Font judul kolom seragam persis semua datatable (Zan, 17 Des 2026:
+   "font dan ukurannya ga konsisten ya khusus untuk judul kolom nya",
+   screenshot judul tabel utama vs detail Aset). Penyebabnya aturan
+   semibold/warna teks di atas hanya kena tabel .tabel-aksi-sticky
+   (detail), tabel utama masih bold 700 warna dim dari aturan lama,
+   tabel modal di luar main 0,72rem + letter-spacing 0,04em, dan
+   tombol judul yang bisa diurutkan font-bold tracking-wide sendiri.
+   Satu aturan ini untuk semua judul kolom: utama, detail/rincian,
+   modal, dan salinan menempel — font sama, semibold 600, kapital,
+   jarak huruf 0,04em. Ukurannya sedikit lebih besar dari isi
+   (Zan, 17 Des 2026: "judul kolom harusnya lebih gede dibanding
+   kontennya"): 14px, isi tabel 13,5px. Form cetak pengadaan
+   (.area-cetak, dokumen resmi) dikecualikan. */
+.ga-shell thead th,
+.ga-shell thead th button {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.35;
+}
+.ga-shell thead th {
+  color: var(--text);
+}
+.ga-shell .area-cetak thead th,
+.ga-shell .area-cetak thead th button {
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  line-height: 1.25;
 }
