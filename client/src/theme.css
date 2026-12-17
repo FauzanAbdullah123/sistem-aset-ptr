@@ -1502,10 +1502,10 @@ input, select, textarea {
 .ga-shell .tabel-overflow-scroll::-webkit-scrollbar,
 .ga-shell .tabel-scrollbar-atas::-webkit-scrollbar { height: 14px; }
 .ga-shell .tabel-overflow-scroll::-webkit-scrollbar-corner,
-.ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-corner { background: var(--aksi-baris); }
+.ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-corner { background: var(--aksi-header); }
 .ga-shell .tabel-overflow-scroll::-webkit-scrollbar-track,
 .ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-track {
-  background: var(--aksi-baris);
+  background: var(--aksi-header);
   border-radius: 999px;
   /* Trek rata tanpa garis/bayangan dalam: scrollbar tidak boleh
      membelah atau mengubah cover/latar di belakangnya (Zan,
@@ -1520,7 +1520,7 @@ input, select, textarea {
     color-mix(in srgb, var(--accent) 72%, white),
     var(--accent) 55%,
     color-mix(in srgb, var(--accent) 82%, black));
-  border: 3px solid var(--aksi-baris);
+  border: 3px solid var(--aksi-header);
   border-radius: 999px;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 1px 4px rgb(15 42 67 / 0.3);
 }
@@ -1539,11 +1539,11 @@ input, select, textarea {
 .ga-shell[data-theme="dark"] .tabel-scrollbar-atas::-webkit-scrollbar-thumb {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 4px rgb(0 0 0 / 0.55);
 }
-/* Latar scrollbar persis sewarna navy tabel tetangganya (Zan,
-   17 Des 2026 17:19 screenshot strip belang): trek + overlay +
-   border thumb memakai token solid baris tabel yang sama
-   (--aksi-baris), bukan --surface2 tembus kaca yang ikut gradasi
-   di belakangnya sehingga stripnya belang dari baris tetangga. */
+/* Latar scrollbar navy muda sama seperti cover datatable detail
+   (Zan, 17 Des 2026 18:05: "background scrollbar bagusnya warna
+   navy muda deh sama kyk cover data table detail nya"): trek +
+   overlay + border thumb + penutup memakai token judul/cover
+   detail (--aksi-header; gelap #1d334d, terang #e7ebef). */
 /* Scrollbar di bawah judul kolom tabel overflow (Zan, 17 Des
    2026: bukan di atas header, dan harus stay tidak menghilang):
    overlay fixed tepat di bawah baris judul kolom, posisinya
@@ -1556,7 +1556,7 @@ input, select, textarea {
   z-index: 20;
   height: 15px;
   overflow-y: hidden;
-  background: var(--aksi-baris);
+  background: var(--aksi-header);
 }
 .ga-shell .tabel-scrollbar-atas-isi { height: 1px; }
 /* Penutup scrollbar bawah solid menutupi kolom Aksi, navy-nya
@@ -1585,7 +1585,7 @@ input, select, textarea {
      scrollbar tidak berpengaruh ke cover belakangnya. Kedalaman
      panel Aksi tetap dari bayangan sel Aksi sendiri di atas/
      bawah strip ini. */
-  background: var(--aksi-baris);
+  background: var(--aksi-header);
   box-shadow: none;
 }
 .ga-shell .tabel-aksi-sticky.aksi-overflow.ada-scrollbar-atas tbody > tr:first-child > td,
@@ -1626,7 +1626,7 @@ input, select, textarea {
   height: 15px;
   z-index: 21;
   pointer-events: none;
-  background: var(--aksi-baris);
+  background: var(--aksi-header);
   box-shadow: none;
 }
 @media print {

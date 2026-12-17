@@ -10,7 +10,7 @@ cek("kelas overflow dipasang ke wadah tabel", app.includes('wadah.classList.togg
 cek("semua tabel diperiksa overflow-nya", app.includes('querySelectorAll<HTMLTableElement>("table")'));
 cek("aksi sticky tetap hanya tabel aksi + overflow", app.includes('tabel.classList.contains("tabel-aksi-sticky")') && css.includes(".tabel-aksi-sticky.aksi-overflow th:last-child"));
 cek("scrollbar tebal 14px", css.includes("::-webkit-scrollbar { height: 14px; }"));
-cek("latar trek sewarna navy baris tetangga + rata tanpa bayangan membelah", /::-webkit-scrollbar-track \{[^}]*background: var\(--aksi-baris\);[^}]*box-shadow: none;/.test(css) && css.includes("::-webkit-scrollbar-corner { background: var(--aksi-baris); }"));
+cek("latar trek navy muda sewarna cover detail + rata tanpa bayangan membelah", /::-webkit-scrollbar-track \{[^}]*background: var\(--aksi-header\);[^}]*box-shadow: none;/.test(css) && css.includes("::-webkit-scrollbar-corner { background: var(--aksi-header); }"));
 cek("thumb aksen perusahaan membulat", /::-webkit-scrollbar-thumb \{[^}]*var\(--accent\)[^}]*border-radius: 999px/.test(css));
 cek("thumb hover+aktif", css.includes("::-webkit-scrollbar-thumb:hover") && css.includes("::-webkit-scrollbar-thumb:active"));
 cek("Firefox scrollbar jelas", css.includes("scrollbar-width: auto;") && css.includes("scrollbar-color: var(--accent) var(--surface2);"));
@@ -31,7 +31,7 @@ cek("scrollbar atas mode gelap + print disembunyikan", css.includes('[data-theme
 cek("penutup scrollbar dibuat untuk tabel Aksi-sticky", app.includes("tabel-scrollbar-atas-tutup") && app.includes('tabel.classList.contains("tabel-aksi-sticky")'));
 cek("penutup selebar panel Status+Aksi di tepi kanan wadah", app.includes("kotak.left + wadah.clientWidth - lebarPanel") && app.includes("th.kolom-status"));
 cek("penutup di lapisan atas scrollbar (z-21 > z-20)", /\.tabel-scrollbar-atas-tutup \{[^}]*z-index: 21;/.test(css) && /\.tabel-scrollbar-atas \{[^}]*z-index: 20;/.test(css));
-cek("cover menyatu utuh sewarna tetangga, tanpa bayangan membelah", /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-baris\);[^}]*box-shadow: none;/.test(css));
+cek("cover navy muda sewarna cover detail, tanpa bayangan membelah", /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-header\);[^}]*box-shadow: none;/.test(css));
 cek("scrollbar tidak berpengaruh ke cover: tanpa hover cover + print disembunyikan", !css.includes("tutup-hover") && !app.includes("tutup-hover") && css.includes(".ga-shell .tabel-scrollbar-atas-tutup { display: none; }"));
 cek("penutup tidak menghalangi klik", /\.tabel-scrollbar-atas-tutup \{[^}]*pointer-events: none;/.test(css));
 cek("menu Aset tanpa scrollbar atas (tabel utama + rincian unit)", (app.match(/data-tanpa-scrollbar-atas/g) ?? []).length >= 3 && app.includes('tabel.hasAttribute("data-tanpa-scrollbar-atas")'));
@@ -97,7 +97,7 @@ cek("strip+penutup bawah rincian di alur sesudah tabel, tidak menimpa tombol (Za
    2026 17:33 Kelola Pengguna): penutup mulai persis di bawah tabel,
    tingginya diukur nyata, bukan asumsi bottom-29. */
 cek("penutup bawah mulai di bawah tabel, tombol baris terakhir penuh", app.includes("const atasTutupBawah = Math.ceil(kotakTabelHeader.bottom)") && app.includes("Math.ceil(kotakBawah.bottom) - atasTutupBawah") && !app.includes("kotakBawah.bottom - 29"));
-cek("penutup bawah solid sewarna navy bawahnya (kelas penutup --aksi-baris)", css.includes("Penutup scrollbar bawah solid menutupi kolom Aksi") && /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-baris\);/.test(css));
+cek("penutup bawah solid navy muda (kelas penutup --aksi-header)", css.includes("Penutup scrollbar bawah solid menutupi kolom Aksi") && /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-header\);/.test(css));
 cek("penutup bawah yatim dibuang + sinkron pudar panel", app.includes("tutupScrollbarBawah.delete(w)") && app.includes("daftarTutup(tabel, tutupBawah)") && app.includes("daftarTutup(tabel, tutupFlowEl)"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);
