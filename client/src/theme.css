@@ -1026,7 +1026,7 @@ input, select, textarea {
 }
 /* Tabel preview lebih lega: 13,5px, sel 12/14px. Cetak dikecualikan. */
 .ga-shell main table { font-size: 13.5px; }
-.ga-shell main thead th { padding: 11px 14px; font-size: 14px; letter-spacing: normal; }
+.ga-shell main thead th { padding: 11px 14px; font-size: 14px; letter-spacing: -0.02em; }
 .ga-shell main tbody td:not([colspan]) { padding: 12px 14px; }
 .ga-shell main .area-cetak thead th, .ga-shell main .area-cetak tbody td { padding: revert; }
 /* Kolom isian preview: latar panel-2, radius 12. */
@@ -1770,7 +1770,7 @@ input, select, textarea {
 .ga-shell .tabel-header-tempel thead th {
   padding: 11px 14px;
   font-size: 14px;
-  letter-spacing: normal;
+  letter-spacing: -0.02em;
 }
 @media print {
   .ga-shell .tabel-header-tempel { display: none; }
@@ -1884,10 +1884,14 @@ input, select, textarea {
 .ga-shell thead th,
 .ga-shell thead th button,
 .ga-shell thead th span {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
   font-size: 14px;
   font-weight: 600;
-  letter-spacing: normal;
+  /* Rapat sedikit (-0,02em): di perangkat Zan pasangan huruf A-S
+     pada "MASUK" terlihat misah walau letter-spacing normal —
+     celah segitiga sisi miring A. Rapat khas iOS menutupnya
+     (Zan, 17 Des 2026: "kenapa masih misah MA sama SUK nya"). */
+  letter-spacing: -0.02em;
   word-spacing: normal;
   font-kerning: normal;
   text-transform: uppercase;
