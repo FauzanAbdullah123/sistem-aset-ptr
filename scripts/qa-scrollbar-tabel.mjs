@@ -56,5 +56,11 @@ cek("saat detail nempel scrollbar atas tabel lain disembunyikan", /if \(pemenang
 cek("sticky judul CSS hanya tabel di dalam sel detail", css.includes("td .tabel-aksi-sticky thead th {") && !/^\.ga-shell \.tabel-aksi-sticky thead th \{\n  position: sticky;/m.test(css));
 cek("salinan judul tempel dilewati loop (tidak dapat scrollbar sendiri)", app.includes('tabel.closest(".tabel-header-tempel")) return'));
 cek("overlay judul overflow hidden !important", /\.tabel-header-tempel \{[^}]*overflow: hidden !important;/.test(css));
+/* Scrollbar bawah lebih ke bawah, tidak menempel isi (Zan, 17 Des
+   2026 16:59 Kelola Pengguna): ruang napas bawah wadah scroll. */
+cek("scrollbar bawah turun: padding bawah wadah overflow 14px", /\.tabel-overflow-scroll \{ padding-bottom: 14px; \}/.test(css));
+/* Rekap Permintaan per divisi tanpa scrollbar atas, bawah saja
+   (Zan, 17 Des 2026). */
+cek("rekap per divisi tanpa scrollbar atas", /data-tanpa-scrollbar-atas="" className="w-full min-w-\[780px\]/.test(app));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

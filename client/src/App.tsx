@@ -8464,7 +8464,8 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
           </div>
           <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">Permintaan tiap divisi pada minggu yang dipilih ({labelMinggu(mingguRekap)}). Divisi yang belum mengajukan minggu itu ditandai supaya HRGA langsung tahu.</p>
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[780px] text-left text-[13px]">
+            {/* Tanpa scrollbar atas, bawah saja (Zan, 17 Des 2026). */}
+            <table data-tanpa-scrollbar-atas="" className="w-full min-w-[780px] text-left text-[13px]">
               <thead>
                 <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                   <th className="w-[252px] py-2 pr-3">Divisi</th>

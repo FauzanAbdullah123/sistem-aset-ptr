@@ -1434,6 +1434,12 @@ input, select, textarea {
    kilau kaca, cukup besar untuk dilihat dan diseret. Hanya wadah
    tabel yang benar-benar overflow (kelas dari useAksiStickyOverflow);
    tabel yang muat tidak berubah. */
+/* Scrollbar bawah lebih ke bawah lagi, tidak menempel isi tabel
+   (Zan, 17 Des 2026 16:59, Kelola Pengguna): ruang napas di bawah
+   tabel di dalam wadah scroll, jadi scrollbar native duduk di
+   bawah ruang itu, terpisah dari baris terakhir. Berlaku semua
+   tabel utama yang overflow (pola sama). */
+.ga-shell .tabel-overflow-scroll { padding-bottom: 14px; }
 .ga-shell .tabel-overflow-scroll,
 .ga-shell .tabel-scrollbar-atas {
   /* Stay menetap (Zan, 17 Des 2026: "scrollbar-nya masih
