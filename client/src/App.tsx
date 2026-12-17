@@ -108,7 +108,6 @@ function useAksiStickyOverflow() {
       });
       return tempel;
     };
-    const barisHoverTutup = new WeakMap<HTMLElement, Element>();
     const wadahOverlay = new Set<Element>();
     const ro = new ResizeObserver(() => jadwalkan());
     function periksa() {
@@ -309,7 +308,7 @@ function useAksiStickyOverflow() {
              (memudar mengikuti --aksi-tempel, halus saat mentok
              kanan) duduk di lapisan atas scrollbar, jadi garisnya
              berhenti tertutup di belakang Aksi seperti ada
-             kedalaman. Warna mengikuti hover baris pertama. */
+             kedalaman. */
           const kolomAksi = tabel.classList.contains("tabel-aksi-sticky")
             ? tabel.tHead?.rows[0]?.lastElementChild as HTMLElement | undefined
             : undefined;
@@ -331,14 +330,10 @@ function useAksiStickyOverflow() {
             tutup.style.width = `${lebarPanel}px`;
             tutup.style.display = atas.style.display;
             tutup.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
-            const barisPertama = tabel.tBodies[0]?.rows[0];
-            if (barisPertama && barisHoverTutup.get(tutup) !== barisPertama) {
-              barisHoverTutup.set(tutup, barisPertama);
-              const t = tutup;
-              barisPertama.onmouseenter = () => t.classList.add("tutup-hover");
-              barisPertama.onmouseleave = () => t.classList.remove("tutup-hover");
-              tutup.classList.toggle("tutup-hover", barisPertama.matches(":hover"));
-            }
+            /* Cover tidak ikut hover baris pertama: scrollbar tidak
+               boleh berpengaruh ke cover belakangnya (Zan, 17 Des
+               2026 17:26) — warnanya tetap solid sewarna tetangga,
+               tidak terbelah strip navy muda. */
           } else if (tutup) {
             tutup.remove();
             tutupScrollbar.delete(wadah);

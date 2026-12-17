@@ -1506,9 +1506,13 @@ input, select, textarea {
 .ga-shell .tabel-overflow-scroll::-webkit-scrollbar-track,
 .ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-track {
   background: var(--aksi-baris);
-  border-top: 1px solid var(--aksi-baris);
   border-radius: 999px;
-  box-shadow: inset 0 1px 3px rgb(15 42 67 / 0.18);
+  /* Trek rata tanpa garis/bayangan dalam: scrollbar tidak boleh
+     membelah atau mengubah cover/latar di belakangnya (Zan,
+     17 Des 2026 17:26 screenshot TANGGAL: "cover belakangnya yg
+     navy muda nya jangan belah gini" + "jangan gara-gara
+     scrollbar jadi berpengaruh ke cover belakang itu"). */
+  box-shadow: none;
 }
 .ga-shell .tabel-overflow-scroll::-webkit-scrollbar-thumb,
 .ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-thumb {
@@ -1530,10 +1534,6 @@ input, select, textarea {
 .ga-shell .tabel-overflow-scroll::-webkit-scrollbar-thumb:active,
 .ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-thumb:active {
   background: var(--accent);
-}
-.ga-shell[data-theme="dark"] .tabel-overflow-scroll::-webkit-scrollbar-track,
-.ga-shell[data-theme="dark"] .tabel-scrollbar-atas::-webkit-scrollbar-track {
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.55);
 }
 .ga-shell[data-theme="dark"] .tabel-overflow-scroll::-webkit-scrollbar-thumb,
 .ga-shell[data-theme="dark"] .tabel-scrollbar-atas::-webkit-scrollbar-thumb {
@@ -1578,20 +1578,15 @@ input, select, textarea {
   z-index: 21;
   height: 15px;
   pointer-events: none;
+  /* Cover belakang menyatu utuh sewarna tetangganya, tidak
+     terbelah strip (Zan, 17 Des 2026 17:26): latar solid
+     --aksi-baris yang sama dengan trek + baris tetangga, TANPA
+     bayangan kedalaman dan TANPA berubah warna saat hover —
+     scrollbar tidak berpengaruh ke cover belakangnya. Kedalaman
+     panel Aksi tetap dari bayangan sel Aksi sendiri di atas/
+     bawah strip ini. */
   background: var(--aksi-baris);
-  box-shadow:
-    -22px 0 34px -14px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.45)),
-    -6px 0 14px -6px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.34)),
-    inset 1px 0 0 rgb(255 255 255 / calc(var(--aksi-tempel, 1) * 0.75));
-}
-.ga-shell[data-theme="dark"] .tabel-scrollbar-atas-tutup {
-  box-shadow:
-    -22px 0 34px -14px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.72)),
-    -6px 0 14px -6px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.58)),
-    inset 1px 0 0 rgb(255 255 255 / calc(var(--aksi-tempel, 1) * 0.22));
-}
-.ga-shell .tabel-scrollbar-atas-tutup.tutup-hover {
-  background: var(--aksi-header);
+  box-shadow: none;
 }
 .ga-shell .tabel-aksi-sticky.aksi-overflow.ada-scrollbar-atas tbody > tr:first-child > td,
 .ga-shell table.ada-scrollbar-atas tbody > tr:first-child > td {
