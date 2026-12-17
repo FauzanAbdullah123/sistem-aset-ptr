@@ -1468,3 +1468,45 @@ input, select, textarea {
   .ga-shell .tabel-scrollbar-atas { display: none; }
   .ga-shell .tabel-scrollbar-atas-tutup { display: none; }
 }
+
+/* Tombol aksi satu keluarga warna (Zan, 17 Des 2026 screenshot Kelola
+   Pengguna mode gelap: edit/Reset/Nonaktifkan/hapus belang tingkat
+   gelapnya). Penyebabnya latar --surface tembus kaca: warna tombol
+   ikut gradasi di belakangnya, jadi beda posisi beda gelap. Tombol
+   outline sekarang latar SOLID satu tingkat yang sama di semua
+   tabel/kartu, terang maupun gelap; hapus tetap aksen merah tapi
+   tingkat terangnya sejajar keluarga yang sama. */
+.ga-shell {
+  --aksi-btn-bg: #ffffff;
+  --aksi-btn-bg-hover: #eef3f8;
+  --aksi-btn-border: #d7e0ea;
+  --aksi-hapus-bg: #fdf1f1;
+  --aksi-hapus-bg-hover: #fbe3e3;
+  --aksi-hapus-border: #f3c2c2;
+  --aksi-hapus-text: #b91c1c;
+}
+.ga-shell[data-theme="dark"] {
+  --aksi-btn-bg: #1d3d5c;
+  --aksi-btn-bg-hover: #26496e;
+  --aksi-btn-border: rgb(255 255 255 / 0.2);
+  --aksi-hapus-bg: #3f2431;
+  --aksi-hapus-bg-hover: #4d2c3a;
+  --aksi-hapus-border: rgb(248 113 113 / 0.4);
+  --aksi-hapus-text: #fca5a5;
+}
+.ga-shell button[class*="bg-[var(--surface)]"] {
+  background-color: var(--aksi-btn-bg);
+  border-color: var(--aksi-btn-border);
+}
+.ga-shell button[class*="bg-[var(--surface)]"]:not(:disabled):hover {
+  background-color: var(--aksi-btn-bg-hover);
+}
+.ga-shell button[class*="bg-red-50"] {
+  background-color: var(--aksi-hapus-bg);
+  border-color: var(--aksi-hapus-border);
+  color: var(--aksi-hapus-text);
+}
+.ga-shell button[class*="bg-red-50"]:not(:disabled):hover {
+  background-color: var(--aksi-hapus-bg-hover);
+  border-color: var(--aksi-hapus-border);
+}
