@@ -8938,7 +8938,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                     const terbuka = mingguRingkasanTerbuka.has(r.senin);
                     return (
                       <Fragment key={r.senin}>
-                        <tr onClick={() => toggleMingguRingkasan(r.senin)} className="cursor-pointer hover:bg-[var(--surface2)]">
+                        <tr onClick={() => toggleMingguRingkasan(r.senin)} aria-expanded={terbuka} className={`cursor-pointer hover:bg-[var(--surface2)] ${terbuka ? "baris-aktif" : ""}`}>
                           <td className="min-w-[230px] whitespace-nowrap py-2.5 pr-3 font-bold text-[var(--text)]">{labelMinggu(r.senin)}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.jmlPengajuan}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.jmlItem}</td>
@@ -8950,7 +8950,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.dalamPengadaan}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right font-bold text-[var(--text)]">{rupiah(r.totalNilai)}</td>
                           <td className="py-2.5 text-right">
-                            <ChevronDown size={18} aria-hidden className={`inline-block text-[var(--dim)] transition-transform ${terbuka ? "rotate-180" : ""}`} />
+                            <ChevronDown size={18} aria-hidden className={`inline-block ${terbuka ? "text-[var(--accent)]" : "text-[var(--dim)]"} transition-transform ${terbuka ? "rotate-180" : ""}`} />
                           </td>
                         </tr>
                         {terbuka && (
@@ -9209,7 +9209,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
               {grupHalaman.map((g) => {
                 const terbuka = grupTerbuka.has(g.kunci);
                 return (
-                  <div key={g.kunci} className="rounded-2xl border border-[var(--border)] bg-[var(--surface2)]">
+                  <div key={g.kunci} className={`rounded-2xl border ${terbuka ? "kartu-aktif" : "border-[var(--border)] bg-[var(--surface2)]"}`}>
                     <button type="button" onClick={() => toggleGrup(g.kunci)} aria-expanded={terbuka} className="flex w-full items-start justify-between gap-2 p-4 text-left">
                       <span className="min-w-0">
                         <span className="block font-bold text-[var(--text)]">{g.divisi}</span>
@@ -9218,7 +9218,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                       </span>
                       <span className="shrink-0 text-right">
                         {!isWakil && <span className="block font-bold text-[var(--text)]">{rupiah(g.totalNilai)}</span>}
-                        <ChevronDown size={18} aria-hidden className={`ml-auto mt-1 text-[var(--dim)] transition-transform ${terbuka ? "rotate-180" : ""}`} />
+                        <ChevronDown size={18} aria-hidden className={`ml-auto mt-1 ${terbuka ? "text-[var(--accent)]" : "text-[var(--dim)]"} transition-transform ${terbuka ? "rotate-180" : ""}`} />
                       </span>
                     </button>
                     {terbuka && (
@@ -9301,7 +9301,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                     const terbuka = grupTerbuka.has(g.kunci);
                     return (
                       <Fragment key={g.kunci}>
-                        <tr className="cursor-pointer hover:bg-[var(--surface2)]" onClick={() => toggleGrup(g.kunci)}>
+                        <tr className={`cursor-pointer hover:bg-[var(--surface2)] ${terbuka ? "baris-aktif" : ""}`} aria-expanded={terbuka} onClick={() => toggleGrup(g.kunci)}>
                           <td className="py-2.5 pr-2">
                             <span className="block font-bold text-[var(--text)]">{g.divisi}</span>
                             <span className="block text-xs text-[var(--dim)]">{g.jmlPengajuan} pengajuan</span>
@@ -9318,7 +9318,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.dalamPengadaan}</td>
                           {!isWakil && <td className="whitespace-nowrap py-2.5 pr-2 text-right font-bold text-[var(--text)]">{rupiah(g.totalNilai)}</td>}
                           <td className="py-2.5 text-right">
-                            <ChevronDown size={18} aria-hidden className={`inline-block text-[var(--dim)] transition-transform ${terbuka ? "rotate-180" : ""}`} />
+                            <ChevronDown size={18} aria-hidden className={`inline-block ${terbuka ? "text-[var(--accent)]" : "text-[var(--dim)]"} transition-transform ${terbuka ? "rotate-180" : ""}`} />
                           </td>
                         </tr>
                         {terbuka && (
@@ -13431,7 +13431,8 @@ export function App() {
                             return (
                               <Fragment key={g.kunci}>
                                 <tr
-                                  className={`cursor-pointer hover:bg-[var(--surface2)] ${semua || sebagian ? "bg-orange-50 dark:bg-orange-950/40" : ""}`}
+                                  className={`cursor-pointer hover:bg-[var(--surface2)] ${terbuka ? "baris-aktif" : semua || sebagian ? "bg-orange-50 dark:bg-orange-950/40" : ""}`}
+                                  aria-expanded={terbuka}
                                   onClick={() => toggleGrupUnit(g.kunci)}
                                 >
                                   <td className="py-2.5 pr-2" onClick={(e) => e.stopPropagation()}>
@@ -13478,7 +13479,7 @@ export function App() {
                                     )}
                                   </td>
                                   <td className="py-2.5 text-right">
-                                    <ChevronDown size={18} aria-hidden className={`inline-block text-[var(--dim)] transition-transform ${terbuka ? "rotate-180" : ""}`} />
+                                    <ChevronDown size={18} aria-hidden className={`inline-block ${terbuka ? "text-[var(--accent)]" : "text-[var(--dim)]"} transition-transform ${terbuka ? "rotate-180" : ""}`} />
                                   </td>
                                 </tr>
                                 {terbuka && (
@@ -13549,7 +13550,7 @@ export function App() {
                         const sebagian = grupSebagianTerpilih(g);
                         return (
                           <li key={g.kunci}>
-                            <div className={`flex items-center gap-2 rounded-xl border p-3 ${semua || sebagian ? "border-[var(--accent)] bg-orange-50 dark:bg-orange-950/40" : "border-[var(--border)] bg-[var(--surface2)]"}`}>
+                            <div className={`flex items-center gap-2 rounded-xl border p-3 ${terbuka ? "kartu-aktif" : semua || sebagian ? "border-[var(--accent)] bg-orange-50 dark:bg-orange-950/40" : "border-[var(--border)] bg-[var(--surface2)]"}`}>
                               <input
                                 type="checkbox"
                                 aria-label={`Pilih grup ${w.nama} (${qty} unit) untuk di-print atau dihapus`}
@@ -13591,7 +13592,7 @@ export function App() {
                                     <span className="max-w-24 text-right text-[11px] font-semibold leading-tight text-[var(--text)]">{kondisi.teks}</span>
                                   )}
                                 </span>
-                                <ChevronDown size={18} aria-hidden className={`shrink-0 text-[var(--dim)] transition-transform ${terbuka ? "rotate-180" : ""}`} />
+                                <ChevronDown size={18} aria-hidden className={`shrink-0 ${terbuka ? "text-[var(--accent)]" : "text-[var(--dim)]"} transition-transform ${terbuka ? "rotate-180" : ""}`} />
                               </button>
                             </div>
                             {terbuka && (

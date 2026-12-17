@@ -2107,3 +2107,25 @@ input, select, textarea {
   .ga-shell.tema-berpindah *::before,
   .ga-shell.tema-berpindah *::after { transition: none !important; }
 }
+
+/* Baris grup aktif dipilih (Zan, 17 Des 2026 18:21: "tandain
+   datatable yg di klik lagi aktif itu sedang dipilih, bebas
+   tandainnya pake warna orange atau navy"). Baris yang detailnya
+   terbuka ditandai latar oranye lembut + garis aksen oranye di
+   tepi kiri, chevron oranye; tanda hilang saat detail ditutup.
+   Berlaku baris grup Ringkasan Semua Minggu, Permintaan, dan
+   Aset, plus kartu grup di HP (.kartu-aktif). */
+.ga-shell tbody tr.baris-aktif > td {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+.ga-shell tbody tr.baris-aktif:hover > td {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+}
+.ga-shell tbody tr.baris-aktif > td:first-child {
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+.ga-shell .kartu-aktif {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow: inset 4px 0 0 var(--accent);
+}
