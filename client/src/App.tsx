@@ -1618,7 +1618,7 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
   const labelCls = "mt-4 block text-sm font-semibold text-[var(--text)]";
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--navy)] lg:flex-row">
+    <div className="login-kaca flex min-h-dvh flex-col bg-[var(--navy)] lg:flex-row">
       {/* Panel brand: logo garis listrik besar gaya NHC + caption kecil
           abu-abu di bawahnya (sesuai desain yang disetujui Zan, 9 Des
           2026, 23:37 WIB). Background tetap navy, tidak diubah. */}
@@ -1629,14 +1629,14 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
         <p className="mt-7 text-center text-2xl font-extrabold tracking-tight text-white">
           Sistem Manajemen GA
         </p>
-        <div className="mt-1.5 text-[15px] uppercase tracking-[0.14em] text-[#504d53]">
+        <div className="mt-1.5 text-[15px] uppercase tracking-[0.14em] text-[#aebfd0]">
           PT Pintu Tiga Raharja
         </div>
       </div>
       <div className="flex items-center justify-center px-4 pb-10 lg:w-[600px] lg:px-12 lg:pb-0 lg:pr-32">
         <form
           onSubmit={submit}
-          className="animasi-panel-modal w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl"
+          className="kaca-login animasi-panel-modal w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl"
         >
           <h2 className="mt-1 text-xl font-bold text-[var(--text)]">
             {mode === "daftar" ? "Daftar Akun" : "Masuk"}
@@ -4780,7 +4780,7 @@ function DashboardView({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map((c) => (
           <div key={c.label} className="min-w-0 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
-            <span className={`inline-flex h-11 w-11 items-center justify-center rounded-2xl ${c.chip}`}>{c.icon}</span>
+            <span className={`chip-ikon-kaca inline-flex h-11 w-11 items-center justify-center rounded-2xl ${c.chip}`}>{c.icon}</span>
             {/* text-lg di HP: "Rp19.300.000" muat tanpa terpotong jadi "Rp19.300.0…" */}
             <p className="mt-2.5 truncate text-lg font-extrabold text-[var(--text)] sm:text-2xl">{c.value}</p>
             <p className="text-xs font-bold text-[var(--text)]">{c.label}</p>
@@ -11691,7 +11691,7 @@ export function App() {
        clip (bukan hidden) supaya sticky header tetap jalan. */
     <div className="ga-shell min-h-dvh overflow-x-clip bg-[var(--bg)] text-[var(--text)] lg:flex" data-theme={tema === "gelap" ? "dark" : "light"}>
       {/* Sidebar desktop */}
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[var(--navy)] text-white lg:flex">
+      <aside className="kaca-sidebar sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[var(--navy)] text-white lg:flex">
         <div className="flex items-center gap-2.5 px-5 py-5">
           <LogoPtr className="h-10 w-10" />
           <div>
@@ -11710,7 +11710,7 @@ export function App() {
             (mekanisme keluar() yang sama, purge cache sesi). Di HP
             tombol drawer + logo tetap; sidebar, drawer, dan menu
             bawah tidak dihapus. Sticky, tidak menutupi konten. */}
-        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
+        <header className="kaca-navbar sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 pb-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-6 lg:py-3">
             <div className="flex min-w-0 items-center gap-2">
               <button
@@ -12441,7 +12441,7 @@ export function App() {
         {/* Nav bawah mobile */}
         <nav
           aria-label="Menu utama"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface)] pb-safe lg:hidden"
+          className="kaca-navbawah fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface)] pb-safe lg:hidden"
         >
           {/* grid-cols-5: 5 menu × sel sama lebar — jumlah kolom harus
               sama dengan jumlah tombol supaya tetap center (pelajaran
@@ -12472,7 +12472,7 @@ export function App() {
       {drawerTerbuka && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu utama">
           <div className={`${drawerKeluar ? "animasi-backdrop-keluar" : "animasi-backdrop"} absolute inset-0 bg-black/50`} onClick={tutupDrawer} />
-          <div className={`${drawerKeluar ? "animasi-drawer-keluar" : "animasi-drawer"} absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[var(--navy)] text-white shadow-2xl`}>
+          <div className={`${drawerKeluar ? "animasi-drawer-keluar" : "animasi-drawer"} kaca-drawer absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[var(--navy)] text-white shadow-2xl`}>
             <div className="flex items-center justify-between gap-2 px-5 py-4">
               <div className="flex min-w-0 items-center gap-3">
                 <LogoPtr className="h-10 w-10 shrink-0" />

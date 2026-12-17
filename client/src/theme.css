@@ -450,6 +450,202 @@ input, select, textarea {
 /* Scrollbar ramping di area konten/sidebar. */
 .ga-shell * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 
+/* Tema Apple Liquid Glass (Zan, 17 Des 2026): sesudah melihat preview
+   Space, Zan memilih tema Apple untuk aplikasi live, termasuk halaman
+   login — dengan syarat ikon-ikon (aset/KPI/menu/status) dan logo PTR
+   listrik TIDAK dihapus. Lapisan visual saja: sidebar, navbar, kartu,
+   modal, drawer, menu bawah, dan panel login jadi kaca transparan
+   (blur + saturasi, tepi terang specular, bayangan melayang) di atas
+   gradasi halus navy-oranye perusahaan. Isi tabel/form cukup solid,
+   teks kontras aman terang+gelap, hover tombol 180ms dan footer modal
+   solid dari perbaikan sebelumnya tidak regresi. Satu commit supaya
+   bisa di-revert utuh bila tidak cocok. */
+.ga-shell {
+  --surface: rgb(255 255 255 / 0.68);
+  --surface2: rgb(247 249 251 / 0.55);
+  --border: rgb(15 42 67 / 0.14);
+  background:
+    radial-gradient(720px 420px at 88% -6%, rgb(245 130 31 / 0.20), transparent 62%),
+    radial-gradient(820px 520px at -12% 8%, rgb(22 57 92 / 0.20), transparent 60%),
+    linear-gradient(160deg, #e9eff6 0%, #f4f7fa 46%, #eef2f7 100%);
+  background-attachment: fixed;
+}
+.ga-shell[data-theme="dark"] {
+  --surface: rgb(26 50 75 / 0.62);
+  --surface2: rgb(17 36 55 / 0.55);
+  --border: rgb(255 255 255 / 0.15);
+  background:
+    radial-gradient(720px 420px at 88% -6%, rgb(245 130 31 / 0.16), transparent 62%),
+    radial-gradient(820px 520px at -12% 8%, rgb(46 96 150 / 0.28), transparent 60%),
+    linear-gradient(160deg, #0a1828 0%, #0d1e33 48%, #0a1726 100%);
+  background-attachment: fixed;
+}
+/* Sudut lebih membulat khas Apple. */
+.ga-shell .rounded-3xl { border-radius: 1.25rem; }
+.ga-shell .rounded-2xl { border-radius: 1rem; }
+@media (min-width: 640px) {
+  .ga-shell .sm\:rounded-3xl { border-radius: 1.25rem; }
+}
+/* Kartu/panel: kaca dengan tepi terang specular + bayangan melayang
+   lembut. Tabel di dalamnya tetap terbaca karena permukaan cukup
+   pekat dan header/baris hover memakai surface2. */
+.ga-shell main .rounded-2xl,
+.ga-shell main .rounded-3xl {
+  -webkit-backdrop-filter: blur(14px) saturate(1.55);
+  backdrop-filter: blur(14px) saturate(1.55);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    inset 0 0 0 1px rgb(255 255 255 / 0.22),
+    0 12px 32px rgb(15 42 67 / 0.10);
+}
+.ga-shell[data-theme="dark"] main .rounded-2xl,
+.ga-shell[data-theme="dark"] main .rounded-3xl {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    inset 0 0 0 1px rgb(255 255 255 / 0.07),
+    0 12px 32px rgb(0 0 0 / 0.28);
+}
+/* Header dashboard navy jadi kaca navy bergradasi halus (bukan datar
+   lagi, tapi tetap identitas perusahaan; teks putih kontras aman). */
+.ga-shell section[class*="bg-gradient"] {
+  background-image: linear-gradient(135deg, rgb(24 60 96 / 0.88), rgb(13 36 60 / 0.86) 58%, rgb(122 54 8 / 0.72));
+  background-color: transparent;
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 14px 36px rgb(10 28 46 / 0.22);
+}
+/* Sidebar + drawer: kaca navy, ikon menu tetap tampil apa adanya. */
+.kaca-sidebar, .kaca-drawer {
+  background-image: linear-gradient(165deg, rgb(22 56 90 / 0.86), rgb(10 29 48 / 0.84) 62%, rgb(14 38 62 / 0.88));
+  background-color: transparent;
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow:
+    inset -1px 0 0 rgb(255 255 255 / 0.16),
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    12px 0 36px rgb(10 28 46 / 0.16);
+}
+/* Navbar atas + menu bawah HP: kaca terang/gelap mengikuti mode. */
+.kaca-navbar, .kaca-navbawah {
+  background-color: rgb(255 255 255 / 0.55);
+  -webkit-backdrop-filter: blur(18px) saturate(1.65);
+  backdrop-filter: blur(18px) saturate(1.65);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 8px 28px rgb(15 42 67 / 0.08);
+}
+.ga-shell[data-theme="dark"] .kaca-navbar,
+.ga-shell[data-theme="dark"] .kaca-navbawah {
+  background-color: rgb(14 30 48 / 0.58);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 8px 28px rgb(0 0 0 / 0.3);
+}
+/* Panel modal: kaca lebih pekat supaya form tetap fokus terbaca;
+   backdrop tetap blur tipis 4px sesuai koreksi Zan. */
+.ga-shell .animasi-panel-modal,
+.ga-shell .animasi-panel-keluar {
+  background-color: rgb(255 255 255 / 0.87);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  backdrop-filter: blur(22px) saturate(1.6);
+  border: 1px solid rgb(255 255 255 / 0.65);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.8),
+    0 24px 64px rgb(10 28 46 / 0.28);
+}
+.ga-shell[data-theme="dark"] .animasi-panel-modal,
+.ga-shell[data-theme="dark"] .animasi-panel-keluar {
+  background-color: rgb(21 42 64 / 0.89);
+  border-color: rgb(255 255 255 / 0.18);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 24px 64px rgb(0 0 0 / 0.45);
+}
+/* Footer tombol sticky modal TETAP solid (perbaikan f2a350b): isi form
+   tidak boleh mengintip lewat footer yang sekarang berkaca. */
+.ga-shell .sticky.bottom-0 {
+  background-color: rgb(252 253 254 / 0.97);
+}
+.ga-shell[data-theme="dark"] .sticky.bottom-0 {
+  background-color: rgb(19 39 60 / 0.97);
+}
+/* Chip ikon KPI: ikon tetap, hanya diberi rasa kaca (tepi terang +
+   bayangan lembut); warna chip/status tidak diubah. */
+.chip-ikon-kaca {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    inset 0 0 0 1px rgb(255 255 255 / 0.28),
+    0 6px 16px rgb(15 42 67 / 0.14);
+}
+.ga-shell[data-theme="dark"] .chip-ikon-kaca {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 0 0 1px rgb(255 255 255 / 0.1),
+    0 6px 16px rgb(0 0 0 / 0.3);
+}
+/* Kolom isian: kaca tipis dengan cekungan lembut, teks tetap pekat. */
+.ga-shell input, .ga-shell select, .ga-shell textarea {
+  box-shadow: inset 0 1px 2px rgb(15 42 67 / 0.06);
+}
+/* Halaman login tema Apple (Zan, 17 Des 2026): latar gradasi navy-
+   oranye halus + panel form berkaca. Logo PTR listrik tidak diubah
+   sama sekali; teks/form/aturan sesi tetap. */
+.login-kaca {
+  background:
+    radial-gradient(760px 460px at 12% 0%, rgb(245 130 31 / 0.22), transparent 60%),
+    radial-gradient(900px 560px at 96% 92%, rgb(46 96 150 / 0.38), transparent 62%),
+    linear-gradient(155deg, #122f4d 0%, #0c2239 52%, #081a2e 100%);
+}
+.kaca-login {
+  background-color: rgb(255 255 255 / 0.82);
+  -webkit-backdrop-filter: blur(22px) saturate(1.65);
+  backdrop-filter: blur(22px) saturate(1.65);
+  border: 1px solid rgb(255 255 255 / 0.65);
+  border-radius: 1.25rem;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.85),
+    0 28px 72px rgb(0 0 0 / 0.38);
+}
+@media (prefers-color-scheme: dark) {
+  .kaca-login {
+    background-color: rgb(19 39 60 / 0.78);
+    border-color: rgb(255 255 255 / 0.2);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.22),
+      0 28px 72px rgb(0 0 0 / 0.5);
+  }
+}
+/* Form cetak pengadaan dokumen resmi: tetap solid putih, tanpa kaca. */
+.ga-shell .area-cetak {
+  background: #ffffff;
+  color: #12263a;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+/* Fallback: browser tanpa backdrop-filter / pengguna minta
+   reduced-transparency -> permukaan solid seperti sebelumnya. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ga-shell { --surface: #ffffff; --surface2: #f7f9fb; --border: #dbe2ea; }
+  .ga-shell[data-theme="dark"] { --surface: #152a3f; --surface2: #10202f; --border: #2a435c; }
+  .kaca-sidebar, .kaca-drawer { background-color: var(--navy); background-image: none; }
+  .kaca-navbar, .kaca-navbawah { background-color: var(--surface); }
+  .ga-shell .animasi-panel-modal, .ga-shell .animasi-panel-keluar { background-color: var(--surface); }
+  .kaca-login { background-color: var(--surface); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ga-shell { --surface: #ffffff; --surface2: #f7f9fb; --border: #dbe2ea; }
+  .ga-shell[data-theme="dark"] { --surface: #152a3f; --surface2: #10202f; --border: #2a435c; }
+  .ga-shell main .rounded-2xl, .ga-shell main .rounded-3xl,
+  .kaca-sidebar, .kaca-drawer, .kaca-navbar, .kaca-navbawah,
+  .ga-shell .animasi-panel-modal, .ga-shell .animasi-panel-keluar, .kaca-login {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .kaca-sidebar, .kaca-drawer { background-color: var(--navy); background-image: none; }
+  .kaca-navbar, .kaca-navbawah { background-color: var(--surface); }
+  .ga-shell .animasi-panel-modal, .ga-shell .animasi-panel-keluar { background-color: var(--surface); }
+  .kaca-login { background-color: var(--surface); }
+}
+
 /* Cetak Form Pengajuan ATK (menu Pengadaan, Zan 10 Des 2026): saat
    window.print() dipanggil, yang tercetak HANYA formnya (area-cetak),
    bukan sidebar/menu aplikasi. Kertas A4. */
