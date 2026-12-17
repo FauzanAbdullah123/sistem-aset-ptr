@@ -130,7 +130,7 @@ const html = `<!doctype html>
 <html lang="id">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light dark" />
     <meta name="description" content="Sistem Manajemen GA — PT Pintu Tiga Raharja" />
     <link rel="icon" type="${favicon.mime}" href="/${favicon.nama}" />

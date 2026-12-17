@@ -2126,6 +2126,33 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  /* Mobile + keyboard (Zan, 17 Des 2026 17:12 WIB): form jangan
+     ketutup keyboard saat field diisi. Tinggi wadah login mengikuti
+     visual viewport selama keyboard terbuka (selisih besar dari
+     layout viewport), area logo menyusut lewat kelas
+     login-keyboard, dan field aktif digulir ke tengah area terlihat. */
+  const [tinggiKeyboard, setTinggiKeyboard] = useState<number | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const perbarui = () => {
+      const selisih = window.innerHeight - vv.height;
+      setTinggiKeyboard(window.innerWidth < 1024 && selisih > 120 ? Math.round(vv.height) : null);
+    };
+    perbarui();
+    vv.addEventListener("resize", perbarui);
+    vv.addEventListener("scroll", perbarui);
+    window.addEventListener("resize", perbarui);
+    return () => {
+      vv.removeEventListener("resize", perbarui);
+      vv.removeEventListener("scroll", perbarui);
+      window.removeEventListener("resize", perbarui);
+    };
+  }, []);
+  function fieldFokus(e: { currentTarget: HTMLInputElement }) {
+    const el = e.currentTarget;
+    window.setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 320);
+  }
 
   const login = useMutation({
     mutationFn: () => api.login({ email: email.trim(), password }),
@@ -2151,24 +2178,27 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
   const labelCls = "mt-4 block text-sm font-semibold text-[var(--text)]";
 
   return (
-    <div className="login-kaca flex min-h-dvh flex-col lg:flex-row">
+    <div
+      className={`login-kaca flex min-h-dvh flex-col lg:flex-row ${tinggiKeyboard ? "login-keyboard" : ""}`}
+      style={tinggiKeyboard ? { height: tinggiKeyboard, minHeight: 0 } : undefined}
+    >
       {/* Tata semula (Zan, 17 Des 2026 13:20 WIB: "logo PTR mah
           tetep gede di pinggir"): logo PTR listrik tetap gede di
           panel kiri seperti login lama, judul di bawahnya, panel
           form kaca halus di kanan. Latar polos gradasi tipis di
           atas saja, tanpa bola warna. Simbol tidak diganti/dihapus. */}
-      <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6 pb-4 pt-10 lg:px-10 lg:py-10">
+      <div className="login-logo-area relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6 pb-4 pt-10 lg:px-10 lg:py-10">
         <div className="relative w-[min(62vw,240px)] sm:w-[280px] lg:w-[min(72%,440px)]" title="PT Pintu Tiga Raharja">
           <LogoListrik className="h-auto w-full" />
         </div>
-        <p className="mt-7 text-center text-2xl font-extrabold tracking-tight text-white">
+        <p className="login-judul mt-7 text-center text-2xl font-extrabold tracking-tight text-white">
           Sistem Manajemen GA
         </p>
-        <div className="mt-1.5 text-center text-[15px] uppercase tracking-[0.14em] text-[#aebfd0]">
+        <div className="login-subjudul mt-1.5 text-center text-[15px] uppercase tracking-[0.14em] text-[#bcd2e8]">
           PT Pintu Tiga Raharja
         </div>
       </div>
-      <div className="flex items-center justify-center px-4 pb-10 pt-6 lg:w-[600px] lg:px-12 lg:pb-0 lg:pr-32 lg:pt-0">
+      <div className="login-form-area flex items-center justify-center px-4 pb-10 pt-6 lg:w-[600px] lg:px-12 lg:pb-0 lg:pr-32 lg:pt-0">
       <form
         onSubmit={submit}
         className="kaca-login animasi-panel-modal w-full max-w-sm rounded-3xl bg-[var(--surface)] p-6 shadow-2xl sm:p-7"
@@ -2193,6 +2223,7 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="email"
+          onFocus={fieldFokus}
           placeholder="nama@email.com"
           className={inputCls}
         />
@@ -2207,6 +2238,7 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="current-password"
+          onFocus={fieldFokus}
           placeholder="••••••••"
           className={inputCls}
         />
@@ -4367,7 +4399,7 @@ function MonitoringServiceView({
                 <table className="w-full min-w-[420px] text-left text-[13px]">
                   <thead>
                     <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
-                      <th className="py-2 pr-2">Periode</th>
+                      <th className="min-w-[230px] whitespace-nowrap py-2 pr-3">Periode</th>
                       <th className="py-2 pr-2 text-right">Baris Service</th>
                       <th className="py-2 pr-2 text-right">Unit Diservis</th>
                       <th className="py-2 text-right">Total Biaya</th>
@@ -8613,10 +8645,10 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
             <p className="py-6 text-center text-sm text-[var(--dim)]">Belum ada permintaan.</p>
           ) : (
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left text-[13px]">
+              <table className="w-full min-w-[880px] text-left text-[13px]">
                 <thead>
                   <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
-                    <th className="py-2 pr-2">Minggu</th>
+                    <th className="min-w-[230px] whitespace-nowrap py-2 pr-3">Minggu</th>
                     <th className="py-2 pr-2 text-right">Pengajuan</th>
                     <th className="py-2 pr-2 text-right">Item</th>
                     <th className="py-2 pr-2 text-right">Total Qty</th>
@@ -8635,7 +8667,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                     return (
                       <Fragment key={r.senin}>
                         <tr onClick={() => toggleMingguRingkasan(r.senin)} className="cursor-pointer hover:bg-[var(--surface2)]">
-                          <td className="py-2.5 pr-2 font-bold text-[var(--text)]">{labelMinggu(r.senin)}</td>
+                          <td className="min-w-[230px] whitespace-nowrap py-2.5 pr-3 font-bold text-[var(--text)]">{labelMinggu(r.senin)}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.jmlPengajuan}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.jmlItem}</td>
                           <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.totalQty}</td>
@@ -8969,7 +9001,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                 <thead>
                   <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <th className="py-2 pr-2">Divisi</th>
-                    <th className="py-2 pr-2">Minggu</th>
+                    <th className="min-w-[230px] whitespace-nowrap py-2 pr-3">Minggu</th>
                     <th className="py-2 pr-2 text-right">Item</th>
                     <th className="py-2 pr-2 text-right">Total Qty</th>
                     <th className="py-2 pr-2 text-right">Menunggu Analisa</th>
@@ -8991,7 +9023,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                             <span className="block font-bold text-[var(--text)]">{g.divisi}</span>
                             <span className="block text-xs text-[var(--dim)]">{g.jmlPengajuan} pengajuan</span>
                           </td>
-                          <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{labelMinggu(g.senin)}</td>
+                          <td className="min-w-[230px] whitespace-nowrap py-2.5 pr-3 text-[var(--text)]">{labelMinggu(g.senin)}</td>
                           <td className="py-2.5 pr-2 text-center">
                             <span className="inline-flex min-w-9 items-center justify-center rounded-full bg-[var(--accent)] px-2 py-1 text-sm font-extrabold text-white">{g.items.length}</span>
                           </td>
@@ -9280,7 +9312,7 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
                         className={`cursor-pointer hover:bg-[var(--surface2)] ${aktif ? "bg-[var(--surface2)]" : ""}`}
                       >
                         <td className="py-2.5 pr-2 font-bold text-[var(--text)]">{g.divisi}</td>
-                        <td className="py-2.5 pr-2 text-[var(--text)]">{g.periodeLabel}</td>
+                        <td className="min-w-[230px] whitespace-nowrap py-2.5 pr-3 text-[var(--text)]">{g.periodeLabel}</td>
                         <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.baris}</td>
                         <td className="whitespace-nowrap py-2.5 text-right font-bold text-[var(--text)]">{rupiah(g.total)}</td>
                       </tr>
