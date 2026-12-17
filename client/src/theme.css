@@ -1320,9 +1320,9 @@ input, select, textarea {
   --aksi-baris-tempel: #edf3fa;
 }
 .ga-shell[data-theme="dark"] {
-  --aksi-header: #2c3038;
+  --aksi-header: #1d334d;
   --aksi-baris: #0e192d;
-  --aksi-header-tempel: #383e49;
+  --aksi-header-tempel: #27415f;
   --aksi-baris-tempel: #132740;
 }
 /* Panel Aksi SOLID kuat, tidak pernah transparan (Zan, 17 Des
@@ -1825,7 +1825,7 @@ input, select, textarea {
    2026: "warna kolomnya yang lebih solid, bukan cuma teksnya" +
    "latar judul kolom abu solid kayak iOS"). Token --aksi-header
    di atas digelapkan jadi abu solid (terang #e7ebef, gelap
-   #2c3038 abu netral iOS) sehingga baris judul jelas terpisah dari isi; teks
+   #1d334d abu-navy iOS menyatu shell gelap, bukan abu netral norak (Zan, 17 Des 2026: yang estetik)) sehingga baris judul jelas terpisah dari isi; teks
    judul semibold wajar warna teks utama (Zan, 17 Des 2026: jangan
    terlalu tebal), bukan dim tipis kayak isi. */
 .ga-shell .tabel-aksi-sticky thead th,
