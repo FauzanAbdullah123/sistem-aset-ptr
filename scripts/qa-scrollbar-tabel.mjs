@@ -44,7 +44,7 @@ cek("rincian bersarang terdeteksi dari wadah scroll leluhur", app.includes("over
 cek("scrollbar bawah rincian selalu saat overflow", app.includes("buatOverlayRincian(scrollbarRincianBawah)") && app.includes('tabel.classList.add("ada-scrollbar-bawah")'));
 cek("scrollbar atas rincian di bawah judul kolom, hanya >=5 baris", app.includes("buatOverlayRincian(scrollbarRincianAtas)") && app.includes("bawahHeader") && app.includes("if (!tanpaAtas)"));
 cek("overlay rincian sinkron dua arah dengan wadah luar", app.includes("wadahScroll.scrollLeft = el!.scrollLeft") && app.includes("el.scrollLeft = wadahRincian!.scrollLeft"));
-cek("strip bawah rincian dicadangkan baris terakhir", css.includes("table.ada-scrollbar-bawah tbody > tr:last-child > td"));
+cek("strip bawah rincian dicadangkan margin bawah tabel", /table\.ada-scrollbar-bawah \{\s*margin-bottom: 19px;/.test(css));
 cek("overlay rincian yatim dibuang", app.includes("tabelRincianOverlay"));
 /* Judul menempel hanya detail berdata banyak, satu scrollbar atas
    (Zan, 17 Des 2026 16:20: 2 scroll saling menimpa, judul utama
@@ -73,7 +73,11 @@ cek("lebar kolom salinan tidak diukur ulang tiap frame", app.includes("salinan.d
 /* Penutup scrollbar bawah solid menutupi Aksi, navy sama dengan
    bawahnya (Zan, 17 Des 2026 17:20). */
 cek("penutup bawah dibuat untuk tabel utama + rincian", app.includes("tutupScrollbarBawah") && app.includes("tutupRincianBawah") && app.includes("tabel-scrollbar-bawah-tutup"));
-cek("penutup bawah di strip scrollbar bawah selebar panel Aksi", app.includes("kotakTabel.bottom - 15") && app.includes("kotakBawah.left + wadah.clientWidth - lebarPanelBawah"));
+cek("penutup bawah di strip scrollbar bawah selebar panel Aksi", app.includes("kotakBawah.left + wadah.clientWidth - lebarPanelBawah"));
+/* Strip bawah rincian Permintaan tidak menimpa baris/tombol
+   terakhir (Zan, 17 Des 2026 17:37): strip + penutupnya persis
+   di bawah tabel rincian, bukan bottom-15 di dalam tabel. */
+cek("strip+penutup bawah rincian persis di bawah tabel, tidak menimpa tombol", (app.match(/kotakTabel\.bottom \+ 2/g) ?? []).length >= 2 && !app.includes("kotakTabel.bottom - 15"));
 /* Tombol baris terakhir tidak kepotong penutup bawah (Zan, 17 Des
    2026 17:33 Kelola Pengguna): penutup mulai persis di bawah tabel,
    tingginya diukur nyata, bukan asumsi bottom-29. */

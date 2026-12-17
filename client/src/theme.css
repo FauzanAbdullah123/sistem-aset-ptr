@@ -1590,10 +1590,15 @@ input, select, textarea {
   padding-top: 1.75rem;
 }
 /* Scrollbar bawah tabel rincian bersarang (Zan, 17 Des 2026):
-   overlay yang sama gayanya, stripnya dicadangkan padding bawah
-   baris terakhir rincian supaya tidak menutupi isi. */
-.ga-shell table.ada-scrollbar-bawah tbody > tr:last-child > td {
-  padding-bottom: 1.75rem;
+   overlay yang sama gayanya, stripnya duduk PERSIS di bawah
+   tabel rincian (bukan di dalam bawah tabel menimpa baris
+   terakhir — Zan 17:37 screenshot Permintaan stripnya ngaco
+   menimpa tombol edit/hapus baris Materai). Ruang strip
+   dicadangkan margin bawah tabel; margin tidak mengubah rect
+   tabel, jadi posisi overlay benar sejak frame pertama dan
+   baris terakhir tampil normal tanpa padding cadangan. */
+.ga-shell table.ada-scrollbar-bawah {
+  margin-bottom: 19px;
 }
 @media print {
   .ga-shell .tabel-overflow-scroll { scrollbar-width: none; }

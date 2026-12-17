@@ -459,10 +459,22 @@ function useAksiStickyOverflow() {
               el.scrollLeft = wadahRincian!.scrollLeft;
             }
           };
-          /* Bawah: selalu, tepat di bawah rincian (strip dicadangkan
-             padding bawah baris terakhir). */
+          /* Bawah: selalu, PERSIS di bawah rincian, tidak pernah
+             naik menimpa baris/tombol terakhir (Zan, 17 Des 2026
+             17:37 screenshot Permintaan: stripnya masih ngaco
+             menimpa bawah baris Materai + tombol edit/hapus).
+             Rumus lama (bawah tabel dikurangi 15) menaruh strip DI
+             DALAM bawah tabel mengandalkan padding cadangan baris
+             terakhir; kotakTabel diukur sebelum kelas cadangan
+             ditambah, jadi saat tabel memanjang stripnya tertinggal
+             di posisi lama menimpa tombol — beda dengan tabel
+             utama yang penutupnya sudah dipindah ke bawah tabel
+             (17:33 Kelola Pengguna). Sekarang strip di bawah tabel
+             sepenuhnya dan ruangnya dicadangkan margin bawah tabel
+             (theme.css), yang tidak mengubah rect tabel, jadi
+             posisinya benar sejak frame pertama. */
           tabel.classList.add("ada-scrollbar-bawah");
-          aturOverlay(buatOverlayRincian(scrollbarRincianBawah), kotakTabel.bottom - 15);
+          aturOverlay(buatOverlayRincian(scrollbarRincianBawah), kotakTabel.bottom + 2);
           /* Penutup solid scrollbar bawah rincian di area Aksi,
              sewarna navy bawahnya (Zan, 17 Des 2026 17:20). */
           const kolomAksiRincianBawah = tabel.classList.contains("tabel-aksi-sticky")
@@ -479,7 +491,7 @@ function useAksiStickyOverflow() {
             }
             const lebarPanelRincianBawah = kolomAksiRincianBawah.offsetWidth;
             tutupRincianBawahEl.style.left = `${kotakWadah.left + wadahRincian.clientWidth - lebarPanelRincianBawah}px`;
-            tutupRincianBawahEl.style.top = `${kotakTabel.bottom - 15}px`;
+            tutupRincianBawahEl.style.top = `${kotakTabel.bottom + 2}px`;
             tutupRincianBawahEl.style.width = `${lebarPanelRincianBawah}px`;
             tutupRincianBawahEl.style.display = terlihat ? "" : "none";
             tutupRincianBawahEl.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
