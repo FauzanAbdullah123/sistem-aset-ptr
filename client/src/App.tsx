@@ -4728,6 +4728,8 @@ function DashboardView({
   const hariIni = new Date().toLocaleDateString("id-ID", {
     weekday: "long", day: "numeric", month: "long", year: "numeric",
   });
+  const jam = new Date().getHours();
+  const sapaan = jam < 11 ? "Selamat pagi" : jam < 15 ? "Selamat siang" : jam < 19 ? "Selamat sore" : "Selamat malam";
   const cards = [
     { icon: <Boxes size={22} />, label: "Total Unit Aset", value: String(stats?.totalUnit ?? 0), sub: `${stats?.jumlahDivisi ?? 0} divisi terdaftar`, chip: "bg-orange-100 text-orange-600 dark:bg-orange-950" },
     { icon: <Wallet size={22} />, label: "Total Harga Beli", value: rupiah(stats?.totalHargaBeli ?? 0), sub: `Harga pasar ${rupiah(stats?.totalHargaPasar ?? 0)}`, chip: "bg-emerald-100 text-emerald-600 dark:bg-emerald-950" },
@@ -4741,7 +4743,7 @@ function DashboardView({
           <p className="text-xs font-semibold uppercase tracking-wider text-orange-300">{hariIni}</p>
           <LogoPtr className="h-14 w-14 sm:h-16 sm:w-16" />
         </div>
-        <h2 className="mt-1 text-2xl font-extrabold leading-tight sm:text-3xl">Selamat datang, {user}</h2>
+        <h2 className="mt-1 text-2xl font-extrabold leading-tight sm:text-3xl">{sapaan}, {user}</h2>
         <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate-200">
           Ringkasan aset PT Pintu Tiga Raharja per hari ini: {stats?.totalUnit ?? 0} unit pada{" "}
           {stats?.jumlahDivisi ?? 0} divisi, {stats?.berfoto ?? 0} unit telah dilengkapi foto.
