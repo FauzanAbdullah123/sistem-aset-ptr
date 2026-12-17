@@ -12423,11 +12423,11 @@ export function App() {
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu utama">
           <div className={`${drawerKeluar ? "animasi-backdrop-keluar" : "animasi-backdrop"} absolute inset-0 bg-black/50`} onClick={tutupDrawer} />
           <div className={`${drawerKeluar ? "animasi-drawer-keluar" : "animasi-drawer"} kaca-drawer absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[var(--navy)] text-white shadow-2xl`}>
-            <div className="flex items-center justify-between gap-2 px-5 py-4">
-              <div className="flex min-w-0 items-center gap-3">
-                <LogoPtr className="h-10 w-10 shrink-0" />
-                <div className="min-w-0">
-                  <p className="whitespace-nowrap text-sm font-extrabold leading-tight">Sistem Manajemen GA</p>
+            <div className="flex items-center justify-between gap-2 px-4 py-4">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <LogoPtr className="h-9 w-9 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-extrabold leading-tight">Sistem Manajemen GA</p>
                   <p className="truncate text-xs text-slate-300">PT Pintu Tiga Raharja</p>
                 </div>
               </div>
