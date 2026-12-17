@@ -646,6 +646,346 @@ input, select, textarea {
   .kaca-login { background-color: var(--surface); }
 }
 
+/* Penyamaan ke preview Space Liquid Glass (Zan, 17 Des 2026 13:02 WIB:
+   "kenapa beda sama yg di preview space?"). Penyebab bedanya: preview
+   dibangun replika dari nol dengan tokennya sendiri (sidebar kaca
+   TERANG teks gelap, navbar melayang, latar hangat, radius 20px, font
+   sistem Apple), sedangkan live kemarin lapisan kaca di atas aplikasi
+   lama yang mempertahankan sidebar navy gelap, navbar menempel penuh,
+   hero navy, radius 14-16px, dan font Plus Jakarta Sans. Blok ini
+   memakai token preview persis: palet, gradasi latar, transparansi,
+   blur+saturasi, radius, bayangan, dan tipografi. Ikon, logo PTR,
+   menu, fitur, dan logika tidak disentuh. */
+.ga-shell {
+  --text: #152238;
+  --dim: #43536e;
+  --surface: rgb(255 255 255 / 0.86);
+  --surface2: rgb(244 247 251 / 0.9);
+  --border: rgb(21 34 56 / 0.12);
+  --accent: #c65302; /* oranye preview digelapkan sangat tipis: putih di atasnya 4,53:1 */
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background:
+    radial-gradient(1100px 620px at 88% -10%, rgb(224 111 10 / 0.20), transparent 60%),
+    radial-gradient(900px 700px at -12% 108%, rgb(18 49 94 / 0.28), transparent 62%),
+    radial-gradient(700px 500px at 55% 115%, rgb(224 111 10 / 0.10), transparent 60%),
+    linear-gradient(160deg, #dfe8f4 0%, #eef1f6 46%, #f6ece1 100%);
+  background-attachment: fixed;
+}
+.ga-shell[data-theme="dark"] {
+  --text: #eef2f9;
+  --dim: #c3cede;
+  --surface: rgb(15 26 46 / 0.88);
+  --surface2: rgb(21 35 58 / 0.92);
+  --border: rgb(238 242 249 / 0.14);
+  --accent: #d97a1e;
+  background:
+    radial-gradient(1100px 620px at 88% -10%, rgb(224 111 10 / 0.16), transparent 60%),
+    radial-gradient(900px 700px at -12% 108%, rgb(38 84 150 / 0.35), transparent 62%),
+    radial-gradient(700px 500px at 55% 115%, rgb(224 111 10 / 0.08), transparent 60%),
+    linear-gradient(160deg, #0a1730 0%, #0d1c38 52%, #14233f 100%);
+  background-attachment: fixed;
+}
+/* Radius preview: panel/kartu 20px, tombol 12px. */
+.ga-shell .rounded-3xl, .ga-shell .rounded-2xl { border-radius: 1.25rem; }
+@media (min-width: 640px) {
+  .ga-shell .sm\:rounded-3xl { border-radius: 1.25rem; }
+}
+.ga-shell button.rounded-lg, .ga-shell button.rounded-xl { border-radius: 0.75rem; }
+/* Kartu/panel preview: blur 14 saturate 140, tepi terang, bayangan
+   melayang dua lapis. */
+.ga-shell main .rounded-2xl, .ga-shell main .rounded-3xl {
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-color: rgb(255 255 255 / 0.75);
+  box-shadow: 0 10px 30px rgb(11 33 66 / 0.12), 0 2px 6px rgb(11 33 66 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.85);
+}
+.ga-shell[data-theme="dark"] main .rounded-2xl,
+.ga-shell[data-theme="dark"] main .rounded-3xl {
+  border-color: rgb(255 255 255 / 0.16);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.38), 0 2px 6px rgb(0 0 0 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+/* Kartu KPI terangkat tipis saat hover seperti preview. */
+.ga-shell main .grid > .rounded-3xl, .ga-shell main .grid > .rounded-2xl {
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ga-shell main .grid > .rounded-3xl:hover,
+  .ga-shell main .grid > .rounded-2xl:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 34px rgb(11 33 66 / 0.16), 0 3px 8px rgb(11 33 66 / 0.10),
+      inset 0 1px 0 rgb(255 255 255 / 0.85);
+  }
+}
+/* Hero dashboard: preview sapaannya polos di atas latar, live hero
+   navy besar. Disamakan jadi kaca kuat terang teks gelap (gelap:
+   kaca navy teks terang), tombol di dalamnya mengikuti preview. */
+.ga-shell section[class*="bg-gradient"] {
+  background-image: none;
+  background-color: rgb(255 255 255 / 0.68);
+  -webkit-backdrop-filter: blur(26px) saturate(1.8);
+  backdrop-filter: blur(26px) saturate(1.8);
+  border: 1px solid rgb(255 255 255 / 0.75);
+  box-shadow: 0 10px 30px rgb(11 33 66 / 0.12), 0 2px 6px rgb(11 33 66 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.85);
+  color: #152238;
+}
+.ga-shell section[class*="bg-gradient"] .text-slate-200 { color: #43536e; }
+.ga-shell section[class*="bg-gradient"] .text-orange-300 { color: #ad5205; }
+.ga-shell section[class*="bg-gradient"] button.bg-white {
+  background-color: #12315e; color: #ffffff;
+}
+.ga-shell section[class*="bg-gradient"] button[class*="border-white"] {
+  background-color: rgb(255 255 255 / 0.65); color: #152238;
+  border-color: rgb(21 34 56 / 0.12);
+}
+.ga-shell[data-theme="dark"] section[class*="bg-gradient"] {
+  background-color: rgb(22 37 63 / 0.72);
+  border-color: rgb(255 255 255 / 0.16);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.38), 0 2px 6px rgb(0 0 0 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.22);
+  color: #eef2f9;
+}
+.ga-shell[data-theme="dark"] section[class*="bg-gradient"] .text-slate-200 { color: #c3cede; }
+.ga-shell[data-theme="dark"] section[class*="bg-gradient"] .text-orange-300 { color: #f5a65b; }
+.ga-shell[data-theme="dark"] section[class*="bg-gradient"] button.bg-white {
+  background-color: #2f5da3; color: #ffffff;
+}
+.ga-shell[data-theme="dark"] section[class*="bg-gradient"] button[class*="border-white"] {
+  background-color: rgb(255 255 255 / 0.09); color: #eef2f9;
+  border-color: rgb(238 242 249 / 0.14);
+}
+/* Sidebar + drawer preview: kaca terang teks gelap di mode terang
+   (bukan navy), kaca navy transparan di mode gelap; menu aktif pil
+   navy (terang) / biru transparan (gelap). Logo PTR tetap tampil. */
+.kaca-sidebar, .kaca-drawer {
+  background-image: none;
+  background-color: rgb(255 255 255 / 0.52);
+  -webkit-backdrop-filter: blur(20px) saturate(1.7);
+  backdrop-filter: blur(20px) saturate(1.7);
+  border-right: 1px solid rgb(255 255 255 / 0.75);
+  border-radius: 0 26px 26px 0;
+  box-shadow: 0 10px 30px rgb(11 33 66 / 0.12), 0 2px 6px rgb(11 33 66 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.85);
+  color: #152238;
+}
+.kaca-sidebar { width: 264px; }
+.kaca-sidebar > div p.text-sm, .kaca-drawer > div p.text-sm { font-size: 17px; letter-spacing: -0.01em; }
+.kaca-drawer button[aria-label="Tutup menu"] {
+  color: #152238; border-color: rgb(21 34 56 / 0.12);
+  background-color: rgb(255 255 255 / 0.65);
+}
+.ga-shell[data-theme="dark"] .kaca-drawer button[aria-label="Tutup menu"] {
+  color: #eef2f9; border-color: rgb(238 242 249 / 0.14);
+  background-color: rgb(255 255 255 / 0.09);
+}
+.ga-shell[data-theme="dark"] .kaca-sidebar,
+.ga-shell[data-theme="dark"] .kaca-drawer {
+  background-color: rgb(19 32 56 / 0.55);
+  border-right-color: rgb(255 255 255 / 0.16);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.38), 0 2px 6px rgb(0 0 0 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.22);
+  color: #eef2f9;
+}
+.kaca-sidebar .text-slate-300, .kaca-drawer .text-slate-300 { color: #43536e; }
+.ga-shell[data-theme="dark"] .kaca-sidebar .text-slate-300,
+.ga-shell[data-theme="dark"] .kaca-drawer .text-slate-300 { color: #c3cede; }
+/* Judul grup menu: label kecil preview, tetap bisa dilipat. */
+.kaca-sidebar nav button[aria-expanded], .kaca-drawer nav button[aria-expanded] {
+  color: #5d6f8a; font-size: 11px; font-weight: 700; letter-spacing: 0.09em;
+  border-radius: 10px; padding: 6px 11px;
+}
+.kaca-sidebar nav button[aria-expanded]:hover,
+.kaca-drawer nav button[aria-expanded]:hover {
+  background-color: rgb(255 255 255 / 0.65); color: #152238;
+}
+.ga-shell[data-theme="dark"] .kaca-sidebar nav button[aria-expanded],
+.ga-shell[data-theme="dark"] .kaca-drawer nav button[aria-expanded] { color: #9fb0c7; }
+.ga-shell[data-theme="dark"] .kaca-sidebar nav button[aria-expanded]:hover,
+.ga-shell[data-theme="dark"] .kaca-drawer nav button[aria-expanded]:hover {
+  background-color: rgb(255 255 255 / 0.09); color: #eef2f9;
+}
+/* Item menu preview: 14px medium, radius 13, hover kaca terang. */
+.kaca-sidebar nav button:not([aria-expanded]),
+.kaca-drawer nav button:not([aria-expanded]) {
+  color: #152238; font-size: 14px; font-weight: 500;
+  border-radius: 13px; padding: 9px 11px; gap: 11px;
+}
+.kaca-sidebar nav button:not([aria-expanded]):hover,
+.kaca-drawer nav button:not([aria-expanded]):hover {
+  background-color: rgb(255 255 255 / 0.65); color: #152238;
+  box-shadow: 0 4px 12px rgb(11 33 66 / 0.10);
+}
+.kaca-sidebar nav button[aria-current="page"],
+.kaca-drawer nav button[aria-current="page"] {
+  background-color: rgb(18 49 94 / 0.92); color: #ffffff;
+  box-shadow: 0 6px 16px rgb(11 33 66 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+.kaca-sidebar nav button[aria-current="page"]:hover,
+.kaca-drawer nav button[aria-current="page"]:hover {
+  background-color: rgb(18 49 94 / 0.92); color: #ffffff;
+}
+.ga-shell[data-theme="dark"] .kaca-sidebar nav button:not([aria-expanded]),
+.ga-shell[data-theme="dark"] .kaca-drawer nav button:not([aria-expanded]) { color: #eef2f9; }
+.ga-shell[data-theme="dark"] .kaca-sidebar nav button:not([aria-expanded]):hover,
+.ga-shell[data-theme="dark"] .kaca-drawer nav button:not([aria-expanded]):hover {
+  background-color: rgb(255 255 255 / 0.09); color: #eef2f9;
+}
+.ga-shell[data-theme="dark"] .kaca-sidebar nav button[aria-current="page"],
+.ga-shell[data-theme="dark"] .kaca-drawer nav button[aria-current="page"] {
+  background-color: rgb(88 148 235 / 0.28); color: #ffffff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+.ga-shell[data-theme="dark"] .kaca-sidebar nav button[aria-current="page"]:hover,
+.ga-shell[data-theme="dark"] .kaca-drawer nav button[aria-current="page"]:hover {
+  background-color: rgb(88 148 235 / 0.28); color: #ffffff;
+}
+/* Navbar preview: melayang dengan margin, radius 20, kaca kuat. */
+.kaca-navbar {
+  margin: 12px 20px 0; top: 12px;
+  border: 1px solid rgb(255 255 255 / 0.75); border-radius: 20px;
+  background-color: rgb(255 255 255 / 0.68);
+  -webkit-backdrop-filter: blur(26px) saturate(1.8);
+  backdrop-filter: blur(26px) saturate(1.8);
+  box-shadow: 0 10px 30px rgb(11 33 66 / 0.12), 0 2px 6px rgb(11 33 66 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.85);
+}
+.ga-shell[data-theme="dark"] .kaca-navbar {
+  border-color: rgb(255 255 255 / 0.16);
+  background-color: rgb(22 37 63 / 0.72);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.38), 0 2px 6px rgb(0 0 0 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+.kaca-navbar > div { padding: 10px 14px; }
+.kaca-navbar p.text-base { font-size: 19px; letter-spacing: -0.01em; }
+.kaca-navbar button[aria-haspopup="menu"] { border-radius: 999px; }
+.kaca-navbar button[aria-haspopup="menu"] span.rounded-full {
+  background-image: linear-gradient(140deg, #12315e, #2c5ea8);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4);
+}
+@media (max-width: 639px) {
+  .kaca-navbar { margin: 10px 12px 0; top: 10px; }
+}
+/* Menu bawah HP preview: melayang radius 22, aktif pil navy. */
+.kaca-navbawah {
+  left: 10px; right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  border: 1px solid rgb(255 255 255 / 0.75); border-radius: 22px;
+  padding: 7px 6px;
+  background-color: rgb(255 255 255 / 0.68);
+  -webkit-backdrop-filter: blur(26px) saturate(1.8);
+  backdrop-filter: blur(26px) saturate(1.8);
+  box-shadow: 0 10px 30px rgb(11 33 66 / 0.12), 0 2px 6px rgb(11 33 66 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.85);
+}
+.ga-shell[data-theme="dark"] .kaca-navbawah {
+  border-color: rgb(255 255 255 / 0.16);
+  background-color: rgb(22 37 63 / 0.72);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.38), 0 2px 6px rgb(0 0 0 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+.kaca-navbawah button { border-radius: 15px; }
+.kaca-navbawah button[aria-current="page"] {
+  background-color: rgb(18 49 94 / 0.92); color: #ffffff;
+}
+.ga-shell[data-theme="dark"] .kaca-navbawah button[aria-current="page"] {
+  background-color: rgb(88 148 235 / 0.28); color: #ffffff;
+}
+/* Konten preview: padding 20, lebar maks 1180. */
+.ga-shell main { max-width: 1180px; padding: 20px 20px 40px; }
+@media (max-width: 639px) {
+  .ga-shell main { padding: 16px 12px 132px; }
+}
+/* Tabel preview lebih lega: 13,5px, sel 12/14px. Cetak dikecualikan. */
+.ga-shell main table { font-size: 13.5px; }
+.ga-shell main thead th { padding: 11px 14px; font-size: 11.5px; letter-spacing: 0.06em; }
+.ga-shell main tbody td:not([colspan]) { padding: 12px 14px; }
+.ga-shell main .area-cetak thead th, .ga-shell main .area-cetak tbody td { padding: revert; }
+/* Kolom isian preview: latar panel-2, radius 12. */
+.ga-shell input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.ga-shell select, .ga-shell textarea {
+  background-color: var(--surface2); border-radius: 12px;
+}
+/* Modal preview: radius 24, permukaan .94/.95, backdrop gelap .38
+   blur tipis 4px (koreksi Zan). Footer sticky tetap solid senada. */
+.ga-shell .animasi-panel-modal, .ga-shell .animasi-panel-keluar {
+  background-color: rgb(250 251 253 / 0.94);
+  border: 1px solid rgb(255 255 255 / 0.75); border-radius: 24px;
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  backdrop-filter: blur(22px) saturate(1.6);
+  box-shadow: 0 14px 34px rgb(11 33 66 / 0.16), 0 3px 8px rgb(11 33 66 / 0.10),
+    inset 0 1px 0 rgb(255 255 255 / 0.85);
+}
+.ga-shell[data-theme="dark"] .animasi-panel-modal,
+.ga-shell[data-theme="dark"] .animasi-panel-keluar {
+  background-color: rgb(12 23 43 / 0.95);
+  border-color: rgb(255 255 255 / 0.16);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.46), 0 3px 8px rgb(0 0 0 / 0.34),
+    inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+.ga-shell .sticky.bottom-0 { background-color: rgb(250 251 253 / 0.98); }
+.ga-shell[data-theme="dark"] .sticky.bottom-0 { background-color: rgb(12 23 43 / 0.98); }
+.animasi-backdrop, .animasi-backdrop-keluar { background-color: rgb(9 20 38 / 0.38); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .animasi-backdrop, .animasi-backdrop-keluar {
+    background-color: rgb(9 20 38 / 0.38);
+    -webkit-backdrop-filter: blur(4px) saturate(1.2);
+    backdrop-filter: blur(4px) saturate(1.2);
+  }
+}
+/* Login: panel senada modal preview, logo PTR listrik tetap. */
+.kaca-login {
+  background-color: rgb(250 251 253 / 0.94); border-radius: 24px;
+  border-color: rgb(255 255 255 / 0.75);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.34), inset 0 1px 0 rgb(255 255 255 / 0.85);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .kaca-login {
+    background-color: rgb(12 23 43 / 0.95);
+    border-color: rgb(255 255 255 / 0.16);
+    box-shadow: 0 14px 34px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.22);
+  }
+}
+/* Fallback penyamaan: tanpa backdrop-filter / reduced-transparency
+   permukaan solid senada preview, teks tetap berpasangan aman. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ga-shell { --surface: #ffffff; --surface2: #f4f7fb; }
+  .ga-shell[data-theme="dark"] { --surface: #0f1a2e; --surface2: #15233a; }
+  .kaca-sidebar, .kaca-drawer, .kaca-navbar, .kaca-navbawah { background-color: #f7fafc; }
+  .ga-shell[data-theme="dark"] .kaca-sidebar, .ga-shell[data-theme="dark"] .kaca-drawer,
+  .ga-shell[data-theme="dark"] .kaca-navbar, .ga-shell[data-theme="dark"] .kaca-navbawah { background-color: #132038; }
+  .ga-shell section[class*="bg-gradient"] { background-color: #f2f6fb; }
+  .ga-shell[data-theme="dark"] section[class*="bg-gradient"] { background-color: #16253f; }
+  .ga-shell .animasi-panel-modal, .ga-shell .animasi-panel-keluar, .kaca-login { background-color: #fafbfd; }
+  .ga-shell[data-theme="dark"] .animasi-panel-modal,
+  .ga-shell[data-theme="dark"] .animasi-panel-keluar { background-color: #0c172b; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ga-shell { --surface: #ffffff; --surface2: #f4f7fb; }
+  .ga-shell[data-theme="dark"] { --surface: #0f1a2e; --surface2: #15233a; }
+  .kaca-sidebar, .kaca-drawer, .kaca-navbar, .kaca-navbawah,
+  .ga-shell section[class*="bg-gradient"],
+  .ga-shell main .rounded-2xl, .ga-shell main .rounded-3xl,
+  .ga-shell .animasi-panel-modal, .ga-shell .animasi-panel-keluar, .kaca-login {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .kaca-sidebar, .kaca-drawer, .kaca-navbar, .kaca-navbawah { background-color: #f7fafc; }
+  .ga-shell[data-theme="dark"] .kaca-sidebar, .ga-shell[data-theme="dark"] .kaca-drawer,
+  .ga-shell[data-theme="dark"] .kaca-navbar, .ga-shell[data-theme="dark"] .kaca-navbawah { background-color: #132038; }
+  .ga-shell section[class*="bg-gradient"] { background-color: #f2f6fb; }
+  .ga-shell[data-theme="dark"] section[class*="bg-gradient"] { background-color: #16253f; }
+  .ga-shell .animasi-panel-modal, .ga-shell .animasi-panel-keluar, .kaca-login { background-color: #fafbfd; }
+  .ga-shell[data-theme="dark"] .animasi-panel-modal,
+  .ga-shell[data-theme="dark"] .animasi-panel-keluar { background-color: #0c172b; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ga-shell main .grid > .rounded-3xl, .ga-shell main .grid > .rounded-2xl { transition: none; }
+  .ga-shell main .grid > .rounded-3xl:hover,
+  .ga-shell main .grid > .rounded-2xl:hover { transform: none; }
+}
+
 /* Cetak Form Pengajuan ATK (menu Pengadaan, Zan 10 Des 2026): saat
    window.print() dipanggil, yang tercetak HANYA formnya (area-cetak),
    bukan sidebar/menu aplikasi. Kertas A4. */
