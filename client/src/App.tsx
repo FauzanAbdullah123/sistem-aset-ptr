@@ -97,8 +97,12 @@ function useAksiStickyOverflow() {
            wadahnya bukan kontainer scroll, jadi tidak dapat overlay
            yang posisinya/sinkronnya salah. */
         const bisaScroll = ["auto", "scroll"].includes(getComputedStyle(wadah).overflowX);
-        const tanpaAtas = tabel.hasAttribute("data-tanpa-scrollbar-atas");
+        /* Isi kurang dari 5 baris: jangan ada scrollbar atas
+           (Zan, 17 Des 2026); scrollbar bawah tetap bila overflow. */
+        const barisCukup = (tabel.tBodies[0]?.rows.length ?? 0) >= 5;
+        const tanpaAtas = tabel.hasAttribute("data-tanpa-scrollbar-atas") || !barisCukup;
         let atas = scrollbarAtas.get(wadah) ?? null;
+        tabel.classList.toggle("ada-scrollbar-atas", overflow && bisaScroll && !tanpaAtas);
         if (overflow && bisaScroll && !tanpaAtas && wadah.clientWidth > 0) {
           if (!atas) {
             atas = document.createElement("div");

@@ -1381,8 +1381,15 @@ input, select, textarea {
    tabel yang muat tidak berubah. */
 .ga-shell .tabel-overflow-scroll,
 .ga-shell .tabel-scrollbar-atas {
+  /* Stay menetap (Zan, 17 Des 2026: "scrollbar-nya masih
+     ngilang-ngilang"): overflow-x scroll (bukan auto) memaksa
+     scrollbar klasik selalu tampil, dan scrollbar-color harus
+     auto — properti standar itu di Chromium mematikan gaya
+     ::-webkit-scrollbar di bawah dan mengembalikan scrollbar
+     overlay yang auto-hide. */
+  overflow-x: scroll !important;
   scrollbar-width: auto;
-  scrollbar-color: var(--accent) var(--surface2);
+  scrollbar-color: auto;
 }
 .ga-shell .tabel-overflow-scroll::-webkit-scrollbar,
 .ga-shell .tabel-scrollbar-atas::-webkit-scrollbar { height: 14px; }
@@ -1433,7 +1440,6 @@ input, select, textarea {
   position: fixed;
   z-index: 20;
   height: 15px;
-  overflow-x: auto;
   overflow-y: hidden;
   background: var(--surface2);
 }
@@ -1459,7 +1465,7 @@ input, select, textarea {
 .ga-shell .tabel-scrollbar-atas-tutup.tutup-hover {
   background: var(--aksi-header);
 }
-.ga-shell .tabel-aksi-sticky.aksi-overflow tbody > tr:first-child > td {
+.ga-shell .tabel-aksi-sticky.aksi-overflow.ada-scrollbar-atas tbody > tr:first-child > td {
   padding-top: 1.75rem;
 }
 @media print {
