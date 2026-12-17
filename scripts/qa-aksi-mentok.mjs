@@ -47,5 +47,11 @@ cek("ikon edit daftar master oranye perusahaan (aksen)",
   /aria-label=\{`Edit \$\{m\.name\}`\}[\s\S]*?text-\[var\(--accent\)\]/.test(app));
 cek("aksen oranye terang+gelap terdefinisi",
   css.includes("--accent: #c65302;") && css.includes("--accent: #d97a1e;"));
+cek("tombol Aksi rata kanan seragam antarbaris (tidak pasengsol)",
+  /td:last-child:not\(\[colspan\]\) > div \{[^}]*justify-content: flex-end;[^}]*gap: 6px;[^}]*flex-wrap: nowrap;/.test(css));
+cek("tombol Aksi tinggi seragam, ikon kotak tetap, teks lebar minimum seragam",
+  /td:last-child:not\(\[colspan\]\) button,[\s\S]*?height: 34px;/.test(css) &&
+  /button:has\(> svg:only-child\)[\s\S]*?width: 34px;/.test(css) &&
+  /button:not\(:has\(> svg:only-child\)\) \{[^}]*min-width: 84px;/.test(css));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

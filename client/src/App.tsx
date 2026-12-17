@@ -6005,14 +6005,14 @@ function ModalForm({ judul, onClose, lebar = "md", children }: { judul: string; 
 /* Tombol aksi kecil di tabel (edit/hapus). */
 function BtnEdit({ onClick, label }: { onClick: () => void; label: string }) {
   return (
-    <button type="button" onClick={onClick} aria-label={label} title={label} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--accent)] ${btnOutline}`}>
+    <button type="button" onClick={onClick} aria-label={label} title={label} className={`inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)] ${btnOutline}`}>
       <Pencil size={15} />
     </button>
   );
 }
 function BtnHapus({ onClick, label }: { onClick: () => void; label: string }) {
   return (
-    <button type="button" onClick={onClick} aria-label={label} title={label} className="rounded-lg border border-red-200 bg-red-50 p-2 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+    <button type="button" onClick={onClick} aria-label={label} title={label} className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
       <Trash2 size={15} />
     </button>
   );

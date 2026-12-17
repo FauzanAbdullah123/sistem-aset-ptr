@@ -1741,3 +1741,48 @@ input, select, textarea {
 @media print {
   .ga-shell .tabel-header-tempel { display: none; }
 }
+
+/* Tombol Aksi sejajar rata antarbaris, jangan pasengsol (Zan, 17 Des
+   2026 screenshot tombol edit/hapus/Tolak tidak rata). Penyebabnya
+   wadah tombol sebagian rata kiri sebagian rata kanan dan lebar
+   tombol teks beda-beda, jadi baris yang punya tombol ekstra
+   (Tolak/Reset/Nonaktifkan) menggeser posisi edit/hapus dibanding
+   baris lain. Sekarang semua datatable: wadah tombol rata kanan,
+   jarak seragam, tinggi seragam, tombol ikon kotak tetap, tombol
+   teks lebar minimum seragam — edit/hapus selalu di posisi yang
+   sama dari tepi kanan di setiap baris, panel melayang tetap rapat
+   selebar baris terlebar. */
+.ga-shell .tabel-aksi-sticky thead th:last-child {
+  text-align: right;
+  padding-right: 12px;
+}
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) {
+  padding-right: 12px;
+  vertical-align: middle;
+}
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) > div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) button,
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) > div > span {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) button:has(> svg:only-child),
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) > div > span:has(> svg:only-child) {
+  width: 34px;
+  padding: 0;
+}
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) button:not(:has(> svg:only-child)) {
+  min-width: 84px;
+  padding-inline: 12px;
+}
