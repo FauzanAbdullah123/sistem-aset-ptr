@@ -1788,12 +1788,23 @@ const inputCls =
 /* Kelas tombol bersama (Zan, 9 Des 2026): semua tombol terasa hidup saat
    hover/aktif. Tailwind v4 preflight membuat kursor tombol jadi default,
    jadi cursor-pointer ditulis eksplisit. */
+/* Hover profesional (Zan, 17 Des 2026): semua tombol terangkat sangat
+   tipis (-1px) + bayangan lembut 180-200ms, ditekan kembali turun.
+   Tanpa bounce/scale/glow. Aturan globalnya di theme.css (.ga-shell
+   button) supaya tombol tanpa kelas bersama ini pun ikut; kelas di
+   sini menambah warna hover yang berpasangan aman kontrasnya. */
 const btnAksi =
-  "cursor-pointer transition-colors duration-150 hover:brightness-105 active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2";
+  "cursor-pointer transition duration-200 ease-out hover:-translate-y-px hover:shadow-lg active:translate-y-0 active:shadow-sm active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none";
 const btnOutline =
-  "cursor-pointer transition-colors duration-150 hover:border-[var(--accent)] hover:bg-[var(--surface2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2";
+  "cursor-pointer transition duration-200 ease-out hover:-translate-y-px hover:border-[var(--accent)] hover:bg-[var(--surface2)] hover:shadow-lg active:translate-y-0 active:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none";
+/* Varian outline di latar navy (header halaman, drawer): hover TIDAK
+   boleh memakai --surface2 yang terang — teks putih di atasnya hilang
+   (laporan Zan, 17 Des 2026). Hover cukup putih transparan di atas
+   navy, teks tetap putih. */
+const btnOutlineNavy =
+  "cursor-pointer transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/10 hover:text-white hover:shadow-lg active:translate-y-0 active:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none";
 const btnTeks =
-  "cursor-pointer transition-colors duration-150 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "cursor-pointer transition duration-200 ease-out hover:-translate-y-px active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:hover:translate-y-0";
 /* Panel modal konfirmasi hapus bersama (Zan, 13 Des 2026): padding dalam
    lega supaya judul, teks, dan tombol tidak mepet tepi. Padding bawah
    memakai max() agar safe-area HP tidak menimpa ruang bawah panel. */
@@ -3776,7 +3787,7 @@ function MonitoringServiceView({
           Klik plat untuk membuka Kartu Service unit itu.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button onClick={() => void eksporExcelMonitoring(unit)} disabled={unit.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+          <button onClick={() => void eksporExcelMonitoring(unit)} disabled={unit.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
             <FileSpreadsheet size={16} /> Ekspor Excel
           </button>
         </div>
@@ -4567,7 +4578,7 @@ function MasterView({ masters, gudang, barang, notify }: { masters: Master[]; gu
             aria-selected={tab === c}
             onClick={() => { setTab(c); setTambahTerbuka(false); setEditing(null); setName(""); setError(""); }}
             className={`rounded-full px-3.5 py-2 text-sm font-bold ${
-              tab === c ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)]"
+              tab === c ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--text)]"
             } ${btnAksi}`}
           >
             {CATEGORY_LABEL[c]} ({masters.filter((m) => m.category === c).length})
@@ -4579,7 +4590,7 @@ function MasterView({ masters, gudang, barang, notify }: { masters: Master[]; gu
           aria-selected={tab === "gudang"}
           onClick={() => { setTab("gudang"); setTambahTerbuka(false); setEditing(null); setName(""); setError(""); }}
           className={`rounded-full px-3.5 py-2 text-sm font-bold ${
-            tab === "gudang" ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)]"
+            tab === "gudang" ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--text)]"
           } ${btnAksi}`}
         >
           Gudang ({gudang.length})
@@ -4590,7 +4601,7 @@ function MasterView({ masters, gudang, barang, notify }: { masters: Master[]; gu
           aria-selected={tab === "barang-stok"}
           onClick={() => { setTab("barang-stok"); setTambahTerbuka(false); setEditing(null); setName(""); setError(""); }}
           className={`rounded-full px-3.5 py-2 text-sm font-bold ${
-            tab === "barang-stok" ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)]"
+            tab === "barang-stok" ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--text)]"
           } ${btnAksi}`}
         >
           Barang Stok ({barang.length})
@@ -4757,7 +4768,7 @@ function DashboardView({
           <button onClick={() => onGo("tambah")} className={`flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[var(--navy)] shadow ${btnAksi}`}>
             <Plus size={17} /> Tambah Aset
           </button>
-          <button onClick={() => onGo("aset")} className={`flex items-center gap-2 rounded-xl border border-white/40 px-4 py-2.5 text-sm font-bold text-white ${btnOutline}`}>
+          <button onClick={() => onGo("aset")} className={`flex items-center gap-2 rounded-xl border border-white/40 px-4 py-2.5 text-sm font-bold text-white ${btnOutlineNavy}`}>
             <ClipboardList size={17} /> Daftar Aset
           </button>
         </div>
@@ -5360,11 +5371,11 @@ function MenuGrup({
                     key={n.view}
                     onClick={() => { go(n.view); onNavigasi?.(); }}
                     aria-current={view === n.view ? "page" : undefined}
-                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold ${
-                      view === n.view ? "bg-white/10 text-white shadow-[inset_3px_0_0_var(--accent)]" : "text-slate-300 hover:bg-white/5 hover:text-white"
+                    className={`group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold ${
+                      view === n.view ? "bg-white/10 text-white shadow-[inset_3px_0_0_var(--accent)] hover:bg-white/15" : "text-slate-300 hover:bg-white/10 hover:text-white"
                     } ${btnAksi}`}
                   >
-                    {n.icon} {n.label}
+                    <span aria-hidden className="shrink-0 transition-transform duration-200 ease-out group-hover:translate-x-0.5">{n.icon}</span> {n.label}
                   </button>
                 ))}
               </div>
@@ -5757,7 +5768,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
         deskripsi={`Sisa stok dihitung otomatis (stok awal + masuk − keluar). ${perluRestock} item perlu restock.`}
         aksi={
           <>
-            <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+            <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
             <button onClick={() => { setEditingId(null); setError(""); setForm({ kodeBarang: "", jenisBarang: "", namaBarang: "", satuan: "Pcs", hargaSatuan: "", stokAwal: "0", stokMinimum: "0", keterangan: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
@@ -6372,7 +6383,7 @@ function StokGudangView({ gudang, notify, atas = "Manajemen Stok" }: { gudang: S
         deskripsi="Master gudang tempat barang ATK disimpan. Setiap transaksi keluar/masuk menunjuk ke salah satu gudang ini."
         aksi={
           <>
-            <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+            <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
             <button onClick={() => { setEditingId(null); setError(""); setForm({ kode: "", nama: "", lokasi: "", penanggungJawab: "", keterangan: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
@@ -6744,7 +6755,7 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
         deskripsi="MASUK menambah stok (pembelian), KELUAR mengurangi stok (pemakaian/permintaan yang disetujui). Sisa di Stok Gudang mengikuti transaksi ini."
         aksi={
           <>
-            <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+            <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
             <button onClick={() => { setEditingId(null); setError(""); setSatuanManual(false); setKatalogCari(""); setForm({ tanggal: new Date().toISOString().slice(0, 10), jenis: "MASUK", namaBarang: "", noNota: "", jumlah: "", satuan: "Pcs", hargaSatuan: "", supplier: "", gudangId: gudang.length === 1 ? String(gudang[0].id) : "", divisi: "", dicatatOleh: "", keterangan: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
@@ -7974,7 +7985,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
         aksi={
           <>
             {!isWakil && (
-              <button onClick={() => void ekspor()} disabled={dasar.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+              <button onClick={() => void ekspor()} disabled={dasar.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
                 <FileSpreadsheet size={16} /> Ekspor Excel
               </button>
             )}
@@ -8360,7 +8371,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                       <div className="animasi-buka space-y-3 border-t border-[var(--border)] px-4 pb-4 pt-3">
                         {!isWakil && g.menungguAnalisa + g.diajukan > 0 && (
                           <div className="flex flex-wrap gap-2">
-                            <button type="button" disabled={ubahBanyakPending || jmlBisaSetujuiGrup(g) === 0} title={jmlBisaSetujuiGrup(g) === 0 ? "Tidak ada item yang stoknya cukup untuk disetujui" : "Hanya item yang stoknya cukup; item stok kosong tetap Diajukan"} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({jmlBisaSetujuiGrup(g)})</button>
+                            <button type="button" disabled={ubahBanyakPending || jmlBisaSetujuiGrup(g) === 0} title={jmlBisaSetujuiGrup(g) === 0 ? "Tidak ada item yang stoknya cukup untuk disetujui" : "Hanya item yang stoknya cukup; item stok kosong tetap Diajukan"} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({jmlBisaSetujuiGrup(g)})</button>
                             {jmlBisaSetujuiGrup(g) === 0 && <span className="self-center text-xs font-semibold text-[var(--dim)]">Stok kosong — item tetap Diajukan</span>}
                             <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DITOLAK")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak semua ({g.menungguAnalisa + g.diajukan})</button>
                           </div>
@@ -8391,10 +8402,10 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                               {!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (
                                 <>
                                   {bisaSetujui(p) && (
-                                    <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DISETUJUI" })} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui</button>
+                                    <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DISETUJUI" })} className="rounded-lg bg-green-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui</button>
                                   )}
                                   {tampilTombolDiajukan(p) && (
-                                    <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DIAJUKAN" })} className="rounded-lg bg-orange-500 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Diajukan</button>
+                                    <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DIAJUKAN" })} className="rounded-lg bg-orange-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Diajukan</button>
                                   )}
                                   <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DITOLAK" })} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak</button>
                                 </>
@@ -8461,7 +8472,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                             <td colSpan={isWakil ? 10 : 11} className="px-3 py-3">
                               {!isWakil && g.menungguAnalisa + g.diajukan > 0 && (
                                 <div className="animasi-buka mb-2 flex flex-wrap gap-2">
-                                  <button type="button" disabled={ubahBanyakPending || jmlBisaSetujuiGrup(g) === 0} title={jmlBisaSetujuiGrup(g) === 0 ? "Tidak ada item yang stoknya cukup untuk disetujui" : "Hanya item yang stoknya cukup; item stok kosong tetap Diajukan"} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({jmlBisaSetujuiGrup(g)})</button>
+                                  <button type="button" disabled={ubahBanyakPending || jmlBisaSetujuiGrup(g) === 0} title={jmlBisaSetujuiGrup(g) === 0 ? "Tidak ada item yang stoknya cukup untuk disetujui" : "Hanya item yang stoknya cukup; item stok kosong tetap Diajukan"} onClick={() => void ubahStatusGrup(g, "DISETUJUI")} className="rounded-lg bg-green-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui semua ({jmlBisaSetujuiGrup(g)})</button>
                             {jmlBisaSetujuiGrup(g) === 0 && <span className="self-center text-xs font-semibold text-[var(--dim)]">Stok kosong — item tetap Diajukan</span>}
                                   <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DITOLAK")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak semua ({g.menungguAnalisa + g.diajukan})</button>
                                 </div>
@@ -8496,10 +8507,10 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                                           {!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (
                                             <>
                                               {bisaSetujui(p) && (
-                                                <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DISETUJUI" })} title="Setujui (stok berkurang otomatis)" className="rounded-lg bg-green-600 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui</button>
+                                                <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DISETUJUI" })} title="Setujui (stok berkurang otomatis)" className="rounded-lg bg-green-700 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Setujui</button>
                                               )}
                                               {tampilTombolDiajukan(p) && (
-                                                <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DIAJUKAN" })} title="Ajukan pengadaan — stok kosong/tidak cukup atau tinggal sedikit" className="rounded-lg bg-orange-500 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Diajukan</button>
+                                                <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DIAJUKAN" })} title="Ajukan pengadaan — stok kosong/tidak cukup atau tinggal sedikit" className="rounded-lg bg-orange-700 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Diajukan</button>
                                               )}
                                               <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ p, status: "DITOLAK" })} title="Tolak" className="rounded-lg bg-red-600 px-2.5 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak</button>
                                             </>
@@ -8649,7 +8660,7 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
           ? "Total biaya permintaan yang disetujui tiap divisi per bulan — dihitung dari data permintaan, sama seperti Ringkasan Bulanan di file Excel."
           : "Total biaya permintaan yang disetujui tiap divisi per minggu (Senin–Minggu) — dihitung dari data permintaan, sama seperti Ringkasan Mingguan di file Excel."}
         aksi={
-          <button onClick={() => void ekspor()} disabled={grup.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+          <button onClick={() => void ekspor()} disabled={grup.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
             <FileSpreadsheet size={16} /> Ekspor Excel
           </button>
         }
@@ -9709,7 +9720,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
         deskripsi="Pengadaan barang dengan alur persetujuan 2 langkah: Diajukan (Staff) → Disetujui (Manager/Finance). Persetujuan terjadi saat foto form yang sudah ditandatangani Finance diunggah di detail dan lolos validasi otomatis. Form pengadaan bisa dicetak A4 dari halaman detail."
         aksi={
           <>
-            <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+            <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
             <button onClick={bukaGabung} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
@@ -12432,11 +12443,11 @@ export function App() {
                 key={n.view}
                 onClick={() => go(n.view)}
                 aria-current={viewAktif === n.view ? "page" : undefined}
-                className={`flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2.5 text-[10px] font-bold ${
-                  viewAktif === n.view ? "text-[var(--accent)]" : "text-[var(--dim)]"
+                className={`group flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2.5 text-[10px] font-bold ${
+                  viewAktif === n.view ? "text-[var(--accent)]" : "text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]"
                 } ${btnTeks}`}
               >
-                {n.icon}
+                <span aria-hidden className="shrink-0 transition-transform duration-200 ease-out group-hover:-translate-y-px">{n.icon}</span>
                 <span className="w-full truncate text-center">{n.short}</span>
               </button>
             ))}
@@ -12462,7 +12473,7 @@ export function App() {
               <button
                 aria-label="Tutup menu"
                 onClick={tutupDrawer}
-                className={`shrink-0 rounded-lg border border-white/20 p-2 ${btnOutline}`}
+                className={`shrink-0 rounded-lg border border-white/20 p-2 text-white ${btnOutlineNavy}`}
               >
                 <X size={17} />
               </button>
