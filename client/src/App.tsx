@@ -12495,26 +12495,43 @@ export function App() {
             {(geserNav !== null || bawahTampil.indexOf(viewAktif) >= 0) && (
               <span
                 aria-hidden
-                className={`pil-navbawah ${geserNav ? "pil-navbawah-geser" : ""}`}
+                className={`pil-navbawah ${geserNav ? "pil-navbawah-geser lensa-navbawah" : ""}`}
                 style={{
                   width: `${100 / bawahTampil.length}%`,
-                  transform: `translateX(${(geserNav ? geserNav.posisi : bawahTampil.indexOf(viewAktif)) * 100}%) scaleX(${1 + (geserNav?.regang ?? 0)}) scaleY(${1 - (geserNav?.regang ?? 0) * 0.35})`,
+                  /* Saat digeser pil jadi lensa oval besar ala iOS:
+                     scaleX/scaleY membesarkan gelembung kaca melewati
+                     tinggi bar, regang kecepatan menambah regangan air. */
+                  transform: geserNav
+                    ? `translateX(${geserNav.posisi * 100}%) scaleX(${1.42 + geserNav.regang}) scaleY(${1.5 - geserNav.regang * 0.35})`
+                    : `translateX(${bawahTampil.indexOf(viewAktif) * 100}%)`,
                 }}
               />
             )}
             {bawahTampil.map((v) => navTampil.find((x) => x.view === v)!).map((n, i) => {
               const tersorot = geserNav ? Math.round(geserNav.posisi) === i : viewAktif === n.view;
+              /* Kedekatan ikon ke pusat lensa (1 = tepat di bawah lensa,
+                 0 = sel tetangga): menggerakkan fill + pembesaran ikon
+                 mengikuti posisi lensa, bukan lompat antar menu. */
+              const dekatLensa = geserNav ? Math.max(0, 1 - Math.abs(geserNav.posisi - i)) : 0;
               return (
               <button
                 key={n.view}
                 onClick={() => { if (abaikanKlikNavRef.current) { abaikanKlikNavRef.current = false; return; } go(n.view); }}
                 aria-current={viewAktif === n.view ? "page" : undefined}
+                style={geserNav ? {
+                  color: `color-mix(in srgb, var(--aksen-lensa) ${Math.round(dekatLensa * 100)}%, var(--dim))`,
+                  ["--isi-ikon" as string]: dekatLensa.toFixed(3),
+                } as React.CSSProperties : undefined}
                 className={`group relative z-10 flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2.5 text-[10px] font-bold ${
-                  tersorot ? "text-white" : "text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]"
+                  tersorot && !geserNav ? "text-white" : "text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]"
                 } ${btnTeks}`}
               >
-                <span aria-hidden className={`shrink-0 transition-transform duration-200 ease-out group-hover:-translate-y-px ${geserNav && tersorot ? "scale-110" : ""}`}>{n.icon}</span>
-                <span className="w-full truncate text-center">{n.short}</span>
+                <span
+                  aria-hidden
+                  className="navbawah-ikon shrink-0"
+                  style={geserNav ? { transform: `translateY(${(-3 * dekatLensa).toFixed(2)}px) scale(${(1 + 0.5 * dekatLensa).toFixed(3)})` } : undefined}
+                >{n.icon}</span>
+                <span className="w-full truncate text-center" style={geserNav ? { opacity: 0.55 + 0.45 * dekatLensa } : undefined}>{n.short}</span>
               </button>
               );
             })}

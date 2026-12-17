@@ -27,5 +27,16 @@ cek("nav hilang scroll bawah ambang 28", app.includes("st.kumulatif > 28"));
 cek("nav tampil scroll atas ambang 14", app.includes("st.kumulatif < -14"));
 cek("selalu tampil di atas/modal/geser", app.includes("y < 80") && app.includes("aria-modal") && app.includes("geserNavRef.current?.bergerak"));
 cek("CSS nav meluncur hilang", css.includes(".navbawah-sembunyi"));
+/* Lensa kaca iOS dari video referensi Zan (17 Des 2026). */
+const dekat = (posisi, i) => Math.max(0, 1 - Math.abs(posisi - i));
+cek("ikon tepat di bawah lensa terisi penuh", dekat(2, 2) === 1);
+cek("ikon tetangga tidak terisi", dekat(2, 1) === 0 && dekat(2, 3) === 0);
+cek("fill mengikuti posisi lensa (setengah jalan)", dekat(2.5, 2) === 0.5 && dekat(2.5, 3) === 0.5);
+cek("App.tsx memakai kelas lensa saat geser", app.includes("lensa-navbawah") && app.includes("--isi-ikon"));
+cek("ikon membesar di bawah lensa", app.includes("1 + 0.5 * dekatLensa"));
+cek("CSS lensa backdrop blur+saturasi+brightness", /\.lensa-navbawah \{[^}]*backdrop-filter: blur\(5px\) saturate\(1\.9\) brightness\(1\.14\)/.test(css));
+cek("CSS lensa fringe warna tepi", css.includes("inset 2px 0 4px rgb(255 90 90") && css.includes("inset -2px 0 4px rgb(80 160 255"));
+cek("CSS ikon fill mengikuti --isi-ikon", css.includes("fill-opacity: var(--isi-ikon, 0)"));
+cek("aksen lensa terang+gelap", css.includes("--aksen-lensa: #c2410c") && css.includes("--aksen-lensa: #fdba74"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);
