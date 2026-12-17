@@ -63,6 +63,46 @@ function useAksiStickyOverflow() {
            kelas pada wadah overflow mengaktifkan scrollbar tebal
            kontras di theme.css; tabel yang muat tampil normal. */
         wadah.classList.toggle("tabel-overflow-scroll", overflow);
+        /* Scrollbar yang sama juga di bagian atas tabel (Zan, 17 Des
+           2026: "buatin juga scrollbar nya di bagian atas"): elemen
+           geser tersendiri tepat di atas wadah, lebar isinya sama
+           dengan lebar tabel, tersinkron dua arah dengan posisi
+           scroll wadah. Hanya tabel overflow; yang muat (termasuk
+           tabel desktop yang disembunyikan di HP, clientWidth 0)
+           tidak dapat scrollbar atas. */
+        let atas = wadah.previousElementSibling as HTMLElement | null;
+        if (!atas?.classList.contains("tabel-scrollbar-atas")) atas = null;
+        if (overflow && wadah.clientWidth > 0) {
+          if (!atas) {
+            atas = document.createElement("div");
+            atas.className = "tabel-scrollbar-atas";
+            atas.setAttribute("aria-hidden", "true");
+            const isi = document.createElement("div");
+            isi.className = "tabel-scrollbar-atas-isi";
+            atas.appendChild(isi);
+            /* Margin atas wadah pindah ke scrollbar atas supaya
+               jarak ke konten di atasnya tidak dobel. */
+            atas.style.marginTop = getComputedStyle(wadah).marginTop;
+            wadah.dataset.marginAtasAsli = wadah.style.marginTop;
+            wadah.style.marginTop = "4px";
+            wadah.parentElement?.insertBefore(atas, wadah);
+            atas.addEventListener("scroll", () => {
+              if (Math.abs(wadah.scrollLeft - atas!.scrollLeft) > 0.5) {
+                wadah.scrollLeft = atas!.scrollLeft;
+              }
+            }, { passive: true });
+          }
+          const isi = atas.firstElementChild as HTMLElement;
+          const lebar = `${wadah.scrollWidth}px`;
+          if (isi.style.width !== lebar) isi.style.width = lebar;
+          if (Math.abs(atas.scrollLeft - wadah.scrollLeft) > 0.5) {
+            atas.scrollLeft = wadah.scrollLeft;
+          }
+        } else if (atas) {
+          atas.remove();
+          wadah.style.marginTop = wadah.dataset.marginAtasAsli ?? "";
+          delete wadah.dataset.marginAtasAsli;
+        }
       });
     }
     function jadwalkan() {

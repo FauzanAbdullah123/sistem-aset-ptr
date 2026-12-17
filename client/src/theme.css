@@ -1359,18 +1359,22 @@ input, select, textarea {
    kilau kaca, cukup besar untuk dilihat dan diseret. Hanya wadah
    tabel yang benar-benar overflow (kelas dari useAksiStickyOverflow);
    tabel yang muat tidak berubah. */
-.ga-shell .tabel-overflow-scroll {
+.ga-shell .tabel-overflow-scroll,
+.ga-shell .tabel-scrollbar-atas {
   scrollbar-width: auto;
   scrollbar-color: var(--accent) var(--surface2);
 }
-.ga-shell .tabel-overflow-scroll::-webkit-scrollbar { height: 14px; }
-.ga-shell .tabel-overflow-scroll::-webkit-scrollbar-track {
+.ga-shell .tabel-overflow-scroll::-webkit-scrollbar,
+.ga-shell .tabel-scrollbar-atas::-webkit-scrollbar { height: 14px; }
+.ga-shell .tabel-overflow-scroll::-webkit-scrollbar-track,
+.ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-track {
   background: var(--surface2);
   border-top: 1px solid var(--border);
   border-radius: 999px;
   box-shadow: inset 0 1px 3px rgb(15 42 67 / 0.18);
 }
-.ga-shell .tabel-overflow-scroll::-webkit-scrollbar-thumb {
+.ga-shell .tabel-overflow-scroll::-webkit-scrollbar-thumb,
+.ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg,
     color-mix(in srgb, var(--accent) 72%, white),
     var(--accent) 55%,
@@ -1379,22 +1383,35 @@ input, select, textarea {
   border-radius: 999px;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 1px 4px rgb(15 42 67 / 0.3);
 }
-.ga-shell .tabel-overflow-scroll::-webkit-scrollbar-thumb:hover {
+.ga-shell .tabel-overflow-scroll::-webkit-scrollbar-thumb:hover,
+.ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(180deg,
     color-mix(in srgb, var(--accent) 60%, white),
     color-mix(in srgb, var(--accent) 92%, white) 55%,
     var(--accent));
 }
-.ga-shell .tabel-overflow-scroll::-webkit-scrollbar-thumb:active {
+.ga-shell .tabel-overflow-scroll::-webkit-scrollbar-thumb:active,
+.ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-thumb:active {
   background: var(--accent);
 }
-.ga-shell[data-theme="dark"] .tabel-overflow-scroll::-webkit-scrollbar-track {
+.ga-shell[data-theme="dark"] .tabel-overflow-scroll::-webkit-scrollbar-track,
+.ga-shell[data-theme="dark"] .tabel-scrollbar-atas::-webkit-scrollbar-track {
   box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.55);
 }
-.ga-shell[data-theme="dark"] .tabel-overflow-scroll::-webkit-scrollbar-thumb {
+.ga-shell[data-theme="dark"] .tabel-overflow-scroll::-webkit-scrollbar-thumb,
+.ga-shell[data-theme="dark"] .tabel-scrollbar-atas::-webkit-scrollbar-thumb {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 4px rgb(0 0 0 / 0.55);
 }
+/* Scrollbar atas tabel overflow (Zan, 17 Des 2026): elemen geser
+   di atas wadah tabel, isinya selebar tabel; gaya scrollbar-nya
+   sama persis dengan yang bawah (selector digabung di atas). */
+.ga-shell .tabel-scrollbar-atas {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.ga-shell .tabel-scrollbar-atas-isi { height: 1px; }
 @media print {
   .ga-shell .tabel-overflow-scroll { scrollbar-width: none; }
   .ga-shell .tabel-overflow-scroll::-webkit-scrollbar { display: none; }
+  .ga-shell .tabel-scrollbar-atas { display: none; }
 }
