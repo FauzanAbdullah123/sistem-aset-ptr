@@ -37,6 +37,12 @@ function useAksiStickyOverflow() {
     const teramati = new Set<Element>();
     const scrollbarAtas = new WeakMap<Element, HTMLElement>();
     const tutupScrollbar = new WeakMap<Element, HTMLElement>();
+    /* Overlay scrollbar tabel rincian bersarang, dikunci per tabel
+       (beberapa rincian bisa terbuka sekaligus dalam satu wadah). */
+    const scrollbarRincianAtas = new WeakMap<Element, HTMLElement>();
+    const scrollbarRincianBawah = new WeakMap<Element, HTMLElement>();
+    const tutupRincian = new WeakMap<Element, HTMLElement>();
+    const tabelRincianOverlay = new Set<Element>();
     const barisHoverTutup = new WeakMap<HTMLElement, Element>();
     const wadahOverlay = new Set<Element>();
     const ro = new ResizeObserver(() => jadwalkan());
@@ -52,6 +58,17 @@ function useAksiStickyOverflow() {
           tutupScrollbar.get(w)?.remove();
           tutupScrollbar.delete(w);
           wadahOverlay.delete(w);
+        }
+      });
+      tabelRincianOverlay.forEach((t) => {
+        if (!t.isConnected) {
+          scrollbarRincianAtas.get(t)?.remove();
+          scrollbarRincianAtas.delete(t);
+          scrollbarRincianBawah.get(t)?.remove();
+          scrollbarRincianBawah.delete(t);
+          tutupRincian.get(t)?.remove();
+          tutupRincian.delete(t);
+          tabelRincianOverlay.delete(t);
         }
       });
       document.querySelectorAll<HTMLTableElement>("table").forEach((tabel) => {
@@ -192,6 +209,112 @@ function useAksiStickyOverflow() {
           tutupScrollbar.get(wadah)?.remove();
           tutupScrollbar.delete(wadah);
           wadahOverlay.delete(wadah);
+        }
+        /* Tabel rincian yang dibuka DI DALAM datatable (Zan, 17 Des
+           2026: "ketika dibuka table di dalam data table juga
+           harusnya ada scrollbar" + "scrollbar tabel rincian atas
+           bawah ya, sinkron" + "kecuali yang di bawah 5 baris"):
+           induknya sel, bukan wadah scroll, jadi scrollbar native
+           wadah luar ada jauh di bawah tabel utama dan tidak
+           terlihat dari rincian. Rincian yang meleber dapat overlay
+           scrollbar sendiri yang stay: BAWAH selalu, ATAS tepat di
+           bawah judul kolomnya hanya bila isi >= 5 baris (dan menu
+           Aset tetap tanpa atas). Keduanya tersinkron dua arah
+           dengan wadah scroll luar, lebar terlihatnya selebar wadah,
+           panel Aksi melayang + mentok kanan menyatu tetap dari
+           aturan umum di atas, scrollbar lewat di belakang Aksi. */
+        const bersarang = !bisaScroll;
+        let wadahRincian: HTMLElement | null = null;
+        if (bersarang) {
+          wadahRincian = wadah.parentElement;
+          while (wadahRincian && !["auto", "scroll"].includes(getComputedStyle(wadahRincian).overflowX)) {
+            wadahRincian = wadahRincian.parentElement;
+          }
+        }
+        const overflowRincian = !!wadahRincian
+          && wadahRincian.scrollWidth > wadahRincian.clientWidth + 1
+          && tabel.getBoundingClientRect().width > wadahRincian.clientWidth - 24;
+        const buatOverlayRincian = (peta: WeakMap<Element, HTMLElement>) => {
+          let el = peta.get(tabel) ?? null;
+          if (!el) {
+            el = document.createElement("div");
+            el.className = "tabel-scrollbar-atas tabel-scrollbar-rincian";
+            el.setAttribute("aria-hidden", "true");
+            const isi = document.createElement("div");
+            isi.className = "tabel-scrollbar-atas-isi";
+            el.appendChild(isi);
+            (document.querySelector(".ga-shell") ?? document.body).appendChild(el);
+            peta.set(tabel, el);
+            tabelRincianOverlay.add(tabel);
+            const wadahScroll = wadahRincian!;
+            el.addEventListener("scroll", () => {
+              if (Math.abs(wadahScroll.scrollLeft - el!.scrollLeft) > 0.5) {
+                wadahScroll.scrollLeft = el!.scrollLeft;
+              }
+            }, { passive: true });
+          }
+          return el;
+        };
+        const hapusOverlayRincian = (peta: WeakMap<Element, HTMLElement>) => {
+          peta.get(tabel)?.remove();
+          peta.delete(tabel);
+        };
+        if (overflowRincian && wadahRincian && wadahRincian.clientWidth > 0) {
+          const kotakWadah = wadahRincian.getBoundingClientRect();
+          const kotakTabel = tabel.getBoundingClientRect();
+          const terlihat = kotakTabel.bottom > 0 && kotakTabel.top < window.innerHeight;
+          const aturOverlay = (el: HTMLElement, atasPx: number) => {
+            const isi = el.firstElementChild as HTMLElement;
+            const lebar = `${wadahRincian!.scrollWidth}px`;
+            if (isi.style.width !== lebar) isi.style.width = lebar;
+            el.style.left = `${kotakWadah.left}px`;
+            el.style.top = `${atasPx}px`;
+            el.style.width = `${wadahRincian!.clientWidth}px`;
+            el.style.display = terlihat ? "" : "none";
+            if (Math.abs(el.scrollLeft - wadahRincian!.scrollLeft) > 0.5) {
+              el.scrollLeft = wadahRincian!.scrollLeft;
+            }
+          };
+          /* Bawah: selalu, tepat di bawah rincian (strip dicadangkan
+             padding bawah baris terakhir). */
+          tabel.classList.add("ada-scrollbar-bawah");
+          aturOverlay(buatOverlayRincian(scrollbarRincianBawah), kotakTabel.bottom - 15);
+          /* Atas: di bawah judul kolom, hanya isi >= 5 baris. */
+          if (!tanpaAtas) {
+            tabel.classList.add("ada-scrollbar-atas");
+            const atasRincian = buatOverlayRincian(scrollbarRincianAtas);
+            const bawahHeader = tabel.tHead?.getBoundingClientRect().bottom ?? kotakTabel.top;
+            aturOverlay(atasRincian, bawahHeader);
+            const kolomAksi = tabel.classList.contains("tabel-aksi-sticky")
+              ? tabel.tHead?.rows[0]?.lastElementChild as HTMLElement | undefined
+              : undefined;
+            let tutup = tutupRincian.get(tabel) ?? null;
+            if (kolomAksi) {
+              if (!tutup) {
+                tutup = document.createElement("div");
+                tutup.className = "tabel-scrollbar-atas-tutup";
+                tutup.setAttribute("aria-hidden", "true");
+                (document.querySelector(".ga-shell") ?? document.body).appendChild(tutup);
+                tutupRincian.set(tabel, tutup);
+              }
+              tutup.style.left = `${kotakWadah.left + wadahRincian.clientWidth - kolomAksi.offsetWidth}px`;
+              tutup.style.top = `${bawahHeader}px`;
+              tutup.style.width = `${kolomAksi.offsetWidth}px`;
+              tutup.style.display = atasRincian.style.display;
+              tutup.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
+            } else if (tutup) {
+              tutup.remove();
+              tutupRincian.delete(tabel);
+            }
+          } else {
+            hapusOverlayRincian(scrollbarRincianAtas);
+            hapusOverlayRincian(tutupRincian);
+          }
+        } else if (bersarang) {
+          tabel.classList.remove("ada-scrollbar-bawah");
+          hapusOverlayRincian(scrollbarRincianAtas);
+          hapusOverlayRincian(scrollbarRincianBawah);
+          hapusOverlayRincian(tutupRincian);
         }
       });
     }

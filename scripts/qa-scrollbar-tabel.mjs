@@ -38,5 +38,13 @@ cek("menu Aset tanpa scrollbar atas (tabel utama + rincian unit)", (app.match(/d
 cek("scrollbar bawah Aset tetap (kelas overflow wadah tidak dikecualikan)", app.includes('wadah.classList.toggle("tabel-overflow-scroll", overflow)') && !app.includes("tanpaAtas && wadah.classList"));
 cek("overlay hanya wadah yang benar-benar bisa scroll", app.includes('getComputedStyle(wadah).overflowX') && app.includes("overflow && bisaScroll && !tanpaAtas"));
 cek("overlay yatim pindah menu dibuang", app.includes("wadahOverlay") && app.includes("!w.isConnected"));
+/* Scrollbar tabel rincian bersarang atas+bawah sinkron, <5 baris
+   bawah saja (Zan, 17 Des 2026). */
+cek("rincian bersarang terdeteksi dari wadah scroll leluhur", app.includes("overflowRincian") && app.includes("wadahRincian"));
+cek("scrollbar bawah rincian selalu saat overflow", app.includes("buatOverlayRincian(scrollbarRincianBawah)") && app.includes('tabel.classList.add("ada-scrollbar-bawah")'));
+cek("scrollbar atas rincian di bawah judul kolom, hanya >=5 baris", app.includes("buatOverlayRincian(scrollbarRincianAtas)") && app.includes("bawahHeader") && app.includes("if (!tanpaAtas)"));
+cek("overlay rincian sinkron dua arah dengan wadah luar", app.includes("wadahScroll.scrollLeft = el!.scrollLeft") && app.includes("el.scrollLeft = wadahRincian!.scrollLeft"));
+cek("strip bawah rincian dicadangkan baris terakhir", css.includes("table.ada-scrollbar-bawah tbody > tr:last-child > td"));
+cek("overlay rincian yatim dibuang", app.includes("tabelRincianOverlay"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

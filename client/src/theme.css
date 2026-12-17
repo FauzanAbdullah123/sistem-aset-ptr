@@ -1496,8 +1496,15 @@ input, select, textarea {
 .ga-shell .tabel-scrollbar-atas-tutup.tutup-hover {
   background: var(--aksi-header);
 }
-.ga-shell .tabel-aksi-sticky.aksi-overflow.ada-scrollbar-atas tbody > tr:first-child > td {
+.ga-shell .tabel-aksi-sticky.aksi-overflow.ada-scrollbar-atas tbody > tr:first-child > td,
+.ga-shell table.ada-scrollbar-atas tbody > tr:first-child > td {
   padding-top: 1.75rem;
+}
+/* Scrollbar bawah tabel rincian bersarang (Zan, 17 Des 2026):
+   overlay yang sama gayanya, stripnya dicadangkan padding bawah
+   baris terakhir rincian supaya tidak menutupi isi. */
+.ga-shell table.ada-scrollbar-bawah tbody > tr:last-child > td {
+  padding-bottom: 1.75rem;
 }
 @media print {
   .ga-shell .tabel-overflow-scroll { scrollbar-width: none; }
