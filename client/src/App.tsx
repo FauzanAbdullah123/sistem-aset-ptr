@@ -10971,23 +10971,6 @@ export function App() {
         <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu utama">
           <MenuGrup nav={navTampil} view={viewAktif} go={go} grupTerbuka={grupTerbuka} toggleGrup={toggleGrup} />
         </nav>
-        <div className="border-t border-white/10 px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-extrabold text-white">
-              {user.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("")}
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold">Halo, {user}</p>
-              <p className="text-xs text-slate-300">{pengguna ? labelPeran(pengguna.role, pengguna.divisi) : "Memuat…"}</p>
-            </div>
-          </div>
-          <button
-            onClick={keluar}
-            className={`mt-1 flex items-center gap-2 text-sm font-semibold text-slate-300 ${btnTeks}`}
-          >
-            <LogOut size={15} /> Keluar
-          </button>
-        </div>
       </aside>
 
       <div className="min-w-0 flex-1">
@@ -11759,23 +11742,6 @@ export function App() {
             <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu utama">
               <MenuGrup nav={navTampil} view={viewAktif} go={go} grupTerbuka={grupTerbuka} toggleGrup={toggleGrup} onNavigasi={tutupDrawer} />
             </nav>
-            <div className="border-t border-white/10 px-6 py-4">
-              <div className="flex items-center gap-2.5">
-                <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-extrabold text-white">
-                  {user.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("")}
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold">Halo, {user}</p>
-                  <p className="text-xs text-slate-300">{pengguna ? labelPeran(pengguna.role, pengguna.divisi) : "Memuat…"}</p>
-                </div>
-              </div>
-              <button
-                onClick={keluar}
-                className={`mt-1 flex items-center gap-2 text-sm font-semibold text-slate-300 ${btnTeks}`}
-              >
-                <LogOut size={15} /> Keluar
-              </button>
-            </div>
           </div>
         </div>
       )}
