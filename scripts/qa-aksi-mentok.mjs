@@ -15,7 +15,7 @@ cek("scroll wadah ditangkap capture+passive", app.includes('document.addEventLis
 cek("listener scroll dibersihkan", app.includes('document.removeEventListener("scroll", jadwalkan, { capture: true })'));
 cek("sticky tetap hanya tabel overflow", css.includes(".tabel-aksi-sticky.aksi-overflow th:last-child"));
 cek("tanpa backdrop-filter di kolom Aksi (sumber glitch navy gelap)", !/tabel-aksi-sticky[^}]*backdrop-filter/.test(css));
-cek("latar judul kolom abu solid ala iOS per mode, gelap langsung benar", css.includes("--aksi-header: #2a3648;") && css.includes("--aksi-baris: #0e192d;"));
+cek("latar judul kolom abu solid ala iOS per mode, gelap langsung benar", css.includes("--aksi-header: #2c3038;") && css.includes("--aksi-baris: #0e192d;"));
 cek("latar Aksi solid kuat alpha 1, campuran dua warna solid (tidak transparan)", (css.match(/color-mix\(in srgb, var\(--aksi-(header|baris)-tempel\) calc\(var\(--aksi-tempel, 0\) \* 100%\), var\(--aksi-(header|baris)\)\)/g)||[]).length>=3 && !/--aksi-(header|baris)[^}]*transparent/.test(css));
 cek("sel tetangga solid token sama, mentok persis sewarna", css.includes(".tabel-aksi-sticky thead th {\n  background: var(--aksi-header);") && css.includes(".tabel-aksi-sticky tbody td {\n  background: var(--aksi-baris);"));
 cek("sel Aksi tanpa transisi warna tertunda", /\.tabel-aksi-sticky tbody td:last-child:not\(\[colspan\]\) \{[^}]*transition: none;/.test(css));
