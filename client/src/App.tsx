@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 /* ExcelJS (±925KB) + recharts (±330KB) dimuat lazy (latency, Zan
@@ -2447,6 +2448,7 @@ function AssetDetail({
       : []),
   ];
   return (
+    <PortalKeShell>
     <div className="animasi-backdrop fixed inset-0 z-40 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Detail aset ${asset.kode}`}>
       <div className="animasi-panel-modal max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-[var(--surface)] p-5 pb-safe sm:max-w-lg sm:rounded-3xl">
         <div className="flex items-start justify-between gap-3">
@@ -2635,6 +2637,7 @@ function AssetDetail({
         )}
       </div>
     </div>
+    </PortalKeShell>
   );
 }
 
@@ -2740,7 +2743,7 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
         merk: form.merk.trim(),
         jenisKendaraan: form.jenisKendaraan.trim(),
         kategori: form.kategori || undefined,
-        divisi: form.jenis === "KELUAR" ? form.divisi.trim() || undefined : undefined,
+        divisi: form.divisi.trim() || undefined,
         tahun: form.tahun === "" ? null : Number(form.tahun),
         noRangka: form.noRangka.trim() || undefined,
         noMesin: form.noMesin.trim() || undefined,
@@ -3248,6 +3251,7 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
       </div>
 
       {hapusTarget && (
+        <PortalKeShell>
         <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus kendaraan ${hapusTarget.nomorPolisi}`}>
           <div className={panelKonfirmasiHapus}>
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
@@ -3264,6 +3268,7 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
             </div>
           </div>
         </div>
+        </PortalKeShell>
       )}
     </div>
   );
@@ -4369,6 +4374,7 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
       </div>
 
       {hapusTarget && (
+        <PortalKeShell>
         <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label="Konfirmasi hapus item service">
           <div className={panelKonfirmasiHapus}>
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
@@ -4386,6 +4392,7 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
             </div>
           </div>
         </div>
+        </PortalKeShell>
       )}
     </div>
   );
@@ -5425,9 +5432,27 @@ function KartuRingkasan({ icon, label, value }: { icon: ReactNode; label: string
   );
 }
 
+/* Portal dialog ke root .ga-shell (Zan, 17 Des 2026): kartu kaca
+   Liquid Glass memakai backdrop-filter, dan leluhur ber-backdrop-filter
+   menjadi containing block bagi keturunan position:fixed — modal yang
+   dirender di dalam kartu jadi terikat ke kotak kartu (panelnya bisa
+   jatuh di luar layar, backdrop saja yang kelihatan; kejadian di Data
+   Master tab Nama Aset). Semua dialog fixed WAJIB lewat portal ini
+   supaya inset-0 selalu berarti viewport, tapi tetap di dalam
+   .ga-shell agar variabel tema terang/gelap ikut. */
+function PortalKeShell({ children }: { children: ReactNode }) {
+  const [target, setTarget] = useState<Element | null>(null);
+  useLayoutEffect(() => {
+    setTarget(document.querySelector(".ga-shell") ?? document.body);
+  }, []);
+  if (!target) return null;
+  return createPortal(children, target);
+}
+
 /* Modal konfirmasi hapus generik untuk halaman Stok. */
 function ModalHapusStok({ judul, isi, pending, onYa, onBatal }: { judul: string; isi: ReactNode; pending: boolean; onYa: () => void; onBatal: () => void }) {
   return (
+    <PortalKeShell>
     <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={judul}>
       <div className={panelKonfirmasiHapus}>
         <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
@@ -5442,6 +5467,7 @@ function ModalHapusStok({ judul, isi, pending, onYa, onBatal }: { judul: string;
         </div>
       </div>
     </div>
+    </PortalKeShell>
   );
 }
 
@@ -5486,6 +5512,7 @@ function ModalForm({ judul, onClose, lebar = "md", children }: { judul: string; 
     return () => { document.body.style.overflow = lama; };
   }, []);
   return (
+    <PortalKeShell>
     <div className={`${keluar ? "animasi-backdrop-keluar" : "animasi-backdrop"} fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center sm:p-4`} role="dialog" aria-modal="true" aria-label={judul} onClick={tutupHalus}>
       <div
         className={`${keluar ? "animasi-panel-keluar" : "animasi-panel-modal"} flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-[var(--surface)] pb-safe shadow-2xl sm:rounded-3xl ${LEBAR_MODAL[lebar]}`}
@@ -5508,6 +5535,7 @@ function ModalForm({ judul, onClose, lebar = "md", children }: { judul: string; 
         </div>
       </div>
     </div>
+    </PortalKeShell>
   );
 }
 
@@ -12389,6 +12417,7 @@ export function App() {
           (collapsible), supaya Monitoring Service & Dashboard Kendaraan
           juga bisa dibuka dari HP. */}
       {drawerTerbuka && (
+        <PortalKeShell>
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu utama">
           <div className={`${drawerKeluar ? "animasi-backdrop-keluar" : "animasi-backdrop"} absolute inset-0 bg-black/50`} onClick={tutupDrawer} />
           <div className={`${drawerKeluar ? "animasi-drawer-keluar" : "animasi-drawer"} kaca-drawer absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[var(--navy)] text-white shadow-2xl`}>
@@ -12413,9 +12442,11 @@ export function App() {
             </nav>
           </div>
         </div>
+        </PortalKeShell>
       )}
 
       {hapusTarget && (
+        <PortalKeShell>
         <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus ${hapusTarget.kode}`}>
           <div className={panelKonfirmasiHapus}>
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
@@ -12432,9 +12463,11 @@ export function App() {
             </div>
           </div>
         </div>
+        </PortalKeShell>
       )}
 
       {konfirmasiHapusTerpilih && asetTerpilih.length > 0 && (
+        <PortalKeShell>
         <div className="animasi-backdrop fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-label={`Konfirmasi hapus ${asetTerpilih.length} aset terpilih`}>
           <div className={panelKonfirmasiHapus}>
             <h2 className="flex items-center gap-2 text-lg font-extrabold text-[var(--text)]">
@@ -12462,6 +12495,7 @@ export function App() {
             </div>
           </div>
         </div>
+        </PortalKeShell>
       )}
 
       {detail && (
@@ -12479,6 +12513,7 @@ export function App() {
           hilang tiba-tiba. Aktivitas apa pun (termasuk klik tombol
           ini) mereset timer; diabaikan -> logout di menit ke-20. */}
       {peringatanIdle && (
+        <PortalKeShell>
         <div className="animasi-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" role="alertdialog" aria-modal="true" aria-label="Sesi akan berakhir">
           <div className="animasi-panel-modal w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl">
             <h2 className="text-lg font-extrabold text-[var(--text)]">Sesi akan berakhir</h2>
@@ -12496,6 +12531,7 @@ export function App() {
             </button>
           </div>
         </div>
+        </PortalKeShell>
       )}
     </div>
   );
