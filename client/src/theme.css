@@ -1383,8 +1383,16 @@ input, select, textarea {
 .ga-shell .tabel-aksi-sticky tbody tr:hover td {
   background: var(--aksi-header);
 }
+/* Judul AKSI latarnya persis sama abu judul kolom tetangganya
+   (Zan, 17 Des 2026 17:15 screenshot: "ini harusnya warna nya
+   ga gini deh harusnya sama kyk yg tetangga nya"). Sebelumnya
+   saat panel melayang judul AKSI dicampur warna tempel yang
+   lebih terang, jadi belang dari tetangganya. Sekarang token
+   header yang sama di semua keadaan: melayang, mentok kanan,
+   terang, gelap, termasuk salinan judul menempel (kelas tabel
+   yang sama). Kedalaman melayang tetap dari bayangan panel. */
 .ga-shell .tabel-aksi-sticky thead th:last-child {
-  background: color-mix(in srgb, var(--aksi-header-tempel) calc(var(--aksi-tempel, 0) * 100%), var(--aksi-header));
+  background: var(--aksi-header);
   transition: none;
 }
 .ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) {

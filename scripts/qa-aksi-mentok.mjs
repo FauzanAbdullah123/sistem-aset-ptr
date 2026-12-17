@@ -60,6 +60,9 @@ cek("Kelola Pengguna grid kolom tetap + slot kosong, rata antarbaris",
 cek("Yang nempel hanya Aksi, Status semua tabel normal (tanpa data-status-nempel)",
   !app.includes("data-status-nempel") &&
   app.includes('tabel.classList.remove("ada-kolom-status")'));
+cek("judul AKSI latar persis abu tetangganya, tanpa campuran warna tempel (Zan 17:15)",
+  /\.tabel-aksi-sticky thead th:last-child \{\s*background: var\(--aksi-header\);/.test(css) &&
+  !/thead th:last-child \{[^}]*--aksi-header-tempel/.test(css));
 cek("teks judul kolom semibold kontras, bukan dim tipis",
   /\.tabel-aksi-sticky thead th,[\s\S]*?color: var\(--text\);[\s\S]*?font-weight: 600;/.test(css) &&
   css.includes("--aksi-header: #e7ebef;"));
