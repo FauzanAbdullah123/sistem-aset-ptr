@@ -1503,12 +1503,30 @@ input, select, textarea {
   --aksi-hapus-bg-hover: #4d2c3a;
   --aksi-hapus-border: rgb(248 113 113 / 0.4);
 }
-.ga-shell button[class*="bg-[var(--surface)]"] {
+/* Edit/Reset/Nonaktifkan persis satu warna (Zan, 17 Des 2026:
+   masih terasa beda-beda birunya). Ketiganya kelas yang sama, tapi
+   yang disabled kena opacity-40 dari kelasnya sehingga birunya
+   tercampur latar baris dan terlihat beda. Sekarang latar+border
+   dikunci token yang sama untuk semua keadaan termasuk disabled
+   dan span edit-nonaktif; yang meredup hanya teks/ikonnya. */
+.ga-shell button[class*="bg-[var(--surface)]"],
+.ga-shell span[class*="bg-[var(--surface)]"] {
   background-color: var(--aksi-btn-bg);
   border-color: var(--aksi-btn-border);
 }
 .ga-shell button[class*="bg-[var(--surface)]"]:not(:disabled):hover {
   background-color: var(--aksi-btn-bg-hover);
+  border-color: var(--aksi-btn-border);
+}
+.ga-shell button[class*="bg-[var(--surface)]"]:disabled {
+  opacity: 1;
+  background-color: var(--aksi-btn-bg);
+  border-color: var(--aksi-btn-border);
+  color: var(--dim);
+}
+.ga-shell span[class*="bg-[var(--surface)]"] {
+  opacity: 1;
+  color: var(--dim);
 }
 .ga-shell button[class*="bg-red-50"] {
   background-color: var(--aksi-hapus-bg);

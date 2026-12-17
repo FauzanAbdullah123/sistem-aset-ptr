@@ -33,5 +33,12 @@ cek("garis baris Aksi hilang saat menempel, muncul saat mentok (1 - tempel)",
   (css.match(/border-bottom: 1px solid color-mix\(in srgb, var\(--border\) calc\(\(1 - var\(--aksi-tempel, 0\)\) \* 100%\), transparent\);/g) || []).length === 2);
 cek("garis Aksi lama yang selalu menyambung sudah tidak ada",
   !/tabel-aksi-sticky[^{]*\{[^}]*border-bottom: 1px solid var\(--border\);/.test(css));
+cek("edit/Reset/Nonaktifkan satu token latar+border persis",
+  css.includes("--aksi-btn-bg: #1d3d5c;") && css.includes("--aksi-btn-bg: #ffffff;") &&
+  /button\[class\*="bg-\[var\(--surface\)\]"\][\s\S]*?background-color: var\(--aksi-btn-bg\);[\s\S]*?border-color: var\(--aksi-btn-border\);/.test(css));
+cek("tombol aksi disabled tidak kena opacity (biru tidak tercampur latar)",
+  /button\[class\*="bg-\[var\(--surface\)\]"\]:disabled \{[^}]*opacity: 1;[^}]*background-color: var\(--aksi-btn-bg\);/.test(css));
+cek("hapus aksen merah sejajar tingkatnya terang+gelap",
+  css.includes("--aksi-hapus-bg: #3f2431;") && css.includes("--aksi-hapus-bg: #fdf1f1;"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);
