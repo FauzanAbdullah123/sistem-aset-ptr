@@ -8757,8 +8757,17 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                         </tr>
                         {terbuka && (
                           <tr className="bg-[var(--surface2)]">
-                            <td colSpan={11} className="px-3 py-3">
-                              <table data-tanpa-scrollbar-atas="" className="animasi-buka w-full text-left text-[13px]">
+                            <td colSpan={11} className="py-3 pl-6 pr-3 sm:pl-10">
+                              {/* Tabel bersarang (Zan, 17 Des 2026): rincian
+                                  per divisi dibedakan jelas dari tabel induk —
+                                  menjorok ke dalam, kartu berbingkai dengan
+                                  garis aksen kiri dan label rincian. */}
+                              <div className="animasi-buka overflow-hidden rounded-xl border border-[var(--border)] border-l-4 border-l-[var(--accent)] bg-[var(--surface)] shadow-sm">
+                                <p className="border-b border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--dim)]">
+                                  Rincian per divisi — {labelMinggu(r.senin)}
+                                </p>
+                                <div className="overflow-x-auto px-3 pb-1">
+                              <table data-tanpa-scrollbar-atas="" className="w-full text-left text-[13px]">
                                 <thead>
                                   <tr className="text-xs uppercase text-[var(--dim)]">
                                     <th className="py-1 pr-2">Divisi</th>
@@ -8790,6 +8799,8 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                                   ))}
                                 </tbody>
                               </table>
+                                </div>
+                              </div>
                               <button type="button" onClick={() => { setMingguRekap(r.senin); document.getElementById("tabel-permintaan-grup")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className={`mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--accent)] ${btnOutline}`}>Lihat minggu ini di tabel ↓</button>
                             </td>
                           </tr>
