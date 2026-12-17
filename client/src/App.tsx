@@ -8545,7 +8545,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                               <p className="mt-1 text-xs font-semibold text-[var(--dim)]">Sisa stok: {sisaStokItem(p)}{stokMenipis(p) ? `, minimum ${masterItem(p)?.stokMinimum ?? 0} — stok tinggal sedikit` : ""}{Number(p.jumlah ?? 0) > sisaStokItem(p) ? ` dari ${p.jumlah} diminta — stok tidak cukup, item Diajukan menunggu pengadaan` : ""}</p>
                             )}
                             {peringatanById.has(p.id) && (
-                              <p className="mt-2 rounded-lg border border-yellow-500/50 bg-yellow-500/10 px-2.5 py-2 text-left text-xs font-semibold text-yellow-700 dark:text-yellow-300">⚠ {peringatanById.get(p.id)}</p>
+                              <p className="mt-2 w-full rounded-xl border border-yellow-500/50 bg-yellow-500/10 px-3 py-2.5 text-left text-xs font-semibold leading-relaxed text-yellow-700 dark:text-yellow-300">⚠ {peringatanById.get(p.id)}</p>
                             )}
                             <div className="mt-3 flex flex-wrap justify-end gap-2">
                               {!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (
@@ -8630,7 +8630,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                                 <thead>
                                   <tr className="text-xs uppercase tracking-wide text-[var(--dim)]">
                                     <th className="py-1 pr-2">Tanggal</th>
-                                    <th className="py-1 pr-2">Barang</th>
+                                    <th className="min-w-[300px] py-1 pr-3">Barang</th>
                                     <th className="py-1 pr-2">Pemohon</th>
                                     <th className="py-1 pr-2 text-right">Jumlah</th>
                                     <th className="py-1 pr-2">Satuan</th>
@@ -8644,7 +8644,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                                   {g.items.map((p) => (
                                     <tr key={p.id} className="hover:bg-[var(--surface)]">
                                       <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{tanggalID(p.tanggal)}</td>
-                                      <td className="py-2 pr-2 font-semibold text-[var(--text)]">{p.namaBarang}{!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (<span className="mt-0.5 block text-xs font-semibold text-[var(--dim)]">Sisa stok: {sisaStokItem(p)}{stokMenipis(p) ? `, minimum ${masterItem(p)?.stokMinimum ?? 0} — stok tinggal sedikit` : ""}{Number(p.jumlah ?? 0) > sisaStokItem(p) ? ` dari ${p.jumlah} diminta — stok tidak cukup` : ""}</span>)}{peringatanById.has(p.id) && (<span className="mt-1 block max-w-md rounded-lg border border-yellow-500/50 bg-yellow-500/10 px-2.5 py-1.5 text-left text-xs font-semibold text-yellow-700 dark:text-yellow-300">⚠ {peringatanById.get(p.id)}</span>)}</td>
+                                      <td className="min-w-[300px] py-2 pr-3 align-top font-semibold text-[var(--text)]">{p.namaBarang}{!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (<span className="mt-0.5 block text-xs font-semibold leading-relaxed text-[var(--dim)]">Sisa stok: {sisaStokItem(p)}{stokMenipis(p) ? `, minimum ${masterItem(p)?.stokMinimum ?? 0} — stok tinggal sedikit` : ""}{Number(p.jumlah ?? 0) > sisaStokItem(p) ? ` dari ${p.jumlah} diminta — stok tidak cukup` : ""}</span>)}{peringatanById.has(p.id) && (<span className="mt-2 block w-full rounded-xl border border-yellow-500/50 bg-yellow-500/10 px-3 py-2.5 text-left text-xs font-semibold leading-relaxed text-yellow-700 dark:text-yellow-300">⚠ {peringatanById.get(p.id)}</span>)}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{p.diajukanOleh ?? p.pemohon ?? "—"}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{p.jumlah == null ? "—" : p.jumlah}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-[var(--text)]">{p.satuan ?? "—"}</td>
