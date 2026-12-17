@@ -41,10 +41,10 @@ cek("overlay yatim pindah menu dibuang", app.includes("wadahOverlay") && app.inc
 /* Scrollbar tabel rincian bersarang atas+bawah sinkron, <5 baris
    bawah saja (Zan, 17 Des 2026). */
 cek("rincian bersarang terdeteksi dari wadah scroll leluhur", app.includes("overflowRincian") && app.includes("wadahRincian"));
-cek("scrollbar bawah rincian selalu saat overflow", app.includes("buatOverlayRincian(scrollbarRincianBawah)") && app.includes('tabel.classList.add("ada-scrollbar-bawah")'));
+cek("scrollbar bawah rincian selalu saat overflow, strip di alur dokumen", app.includes("tabel-scrollbar-rincian-bawah-wrap") && app.includes('tabel.classList.add("ada-scrollbar-bawah")'));
 cek("scrollbar atas rincian di bawah judul kolom, hanya >=5 baris", app.includes("buatOverlayRincian(scrollbarRincianAtas)") && app.includes("bawahHeader") && app.includes("if (!tanpaAtas)"));
 cek("overlay rincian sinkron dua arah dengan wadah luar", app.includes("wadahScroll.scrollLeft = el!.scrollLeft") && app.includes("el.scrollLeft = wadahRincian!.scrollLeft"));
-cek("strip bawah rincian dicadangkan margin bawah tabel", /table\.ada-scrollbar-bawah \{\s*margin-bottom: 19px;/.test(css));
+cek("strip bawah rincian sticky kiri di alur, bukan overlay fixed", /\.tabel-scrollbar-rincian-bawah-wrap \{[^}]*position: sticky;[^}]*left: 0;/.test(css) && /\.tabel-scrollbar-rincian-flow \{[^}]*position: relative;/.test(css));
 cek("overlay rincian yatim dibuang", app.includes("tabelRincianOverlay"));
 /* Judul menempel hanya detail berdata banyak, satu scrollbar atas
    (Zan, 17 Des 2026 16:20: 2 scroll saling menimpa, judul utama
@@ -77,12 +77,12 @@ cek("penutup bawah di strip scrollbar bawah selebar panel Aksi", app.includes("k
 /* Strip bawah rincian Permintaan tidak menimpa baris/tombol
    terakhir (Zan, 17 Des 2026 17:37): strip + penutupnya persis
    di bawah tabel rincian, bukan bottom-15 di dalam tabel. */
-cek("strip+penutup bawah rincian persis di bawah tabel, tidak menimpa tombol", (app.match(/kotakTabel\.bottom \+ 2/g) ?? []).length >= 2 && !app.includes("kotakTabel.bottom - 15"));
+cek("strip+penutup bawah rincian di alur sesudah tabel, tidak menimpa tombol (Zan 17:43 Penjepit Pita)", app.includes("tabel.after(bungkusBawah)") && !app.includes("kotakTabel.bottom + 2") && !app.includes("kotakTabel.bottom - 15"));
 /* Tombol baris terakhir tidak kepotong penutup bawah (Zan, 17 Des
    2026 17:33 Kelola Pengguna): penutup mulai persis di bawah tabel,
    tingginya diukur nyata, bukan asumsi bottom-29. */
 cek("penutup bawah mulai di bawah tabel, tombol baris terakhir penuh", app.includes("const atasTutupBawah = Math.ceil(kotakTabelHeader.bottom)") && app.includes("Math.ceil(kotakBawah.bottom) - atasTutupBawah") && !app.includes("kotakBawah.bottom - 29"));
 cek("penutup bawah solid sewarna navy bawahnya (kelas penutup --aksi-baris)", css.includes("Penutup scrollbar bawah solid menutupi kolom Aksi") && /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-baris\);/.test(css));
-cek("penutup bawah yatim dibuang + sinkron pudar panel", app.includes("tutupScrollbarBawah.delete(w)") && app.includes("daftarTutup(tabel, tutupBawah)") && app.includes("daftarTutup(tabel, tutupRincianBawahEl)"));
+cek("penutup bawah yatim dibuang + sinkron pudar panel", app.includes("tutupScrollbarBawah.delete(w)") && app.includes("daftarTutup(tabel, tutupBawah)") && app.includes("daftarTutup(tabel, tutupFlowEl)"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

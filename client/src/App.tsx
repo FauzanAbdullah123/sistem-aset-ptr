@@ -192,13 +192,27 @@ function useAksiStickyOverflow() {
           }
           daftarSinkron(sinkronAksi, wadahAksi, tabel);
           aturTempelAksi(tabel, wadahAksi);
-          /* Yang nempel/melayang hanya Aksi di semua tabel
-             (Zan, 17 Des 2026 16:46: status Permintaan tidak
-             jadi menempel, yang menempel aksinya saja). Kolom
-             Status tampil normal di tempatnya; bersihkan sisa
-             penanda lama bila ada. */
-          tabel.classList.remove("ada-kolom-status");
-          tabel.querySelectorAll(".kolom-status").forEach((el) => el.classList.remove("kolom-status"));
+          /* Status Permintaan nempel lagi bareng Aksi (Zan,
+             17 Des 2026 17:43: "statusnya dibikin nempel lagi").
+             Hanya tabel bertanda data-status-nempel (detail
+             Permintaan); Status tabel lain tampil normal.
+             Lebar Aksi jadi offset kanan Status. */
+          const kepala = Array.from(tabel.tHead?.rows[0]?.cells ?? []);
+          const idxStatus = kepala.findIndex((th) => /^status$/i.test((th.textContent ?? "").trim()));
+          const adaStatus = tabel.hasAttribute("data-status-nempel")
+            && idxStatus >= 0 && idxStatus < kepala.length - 1;
+          tabel.classList.toggle("ada-kolom-status", adaStatus);
+          if (!adaStatus) {
+            tabel.querySelectorAll(".kolom-status").forEach((el) => el.classList.remove("kolom-status"));
+          }
+          if (adaStatus) {
+            tabel.style.setProperty("--lebar-aksi", `${kepala[kepala.length - 1].offsetWidth}px`);
+            kepala[idxStatus].classList.add("kolom-status");
+            tabel.querySelectorAll<HTMLTableRowElement>("tbody > tr").forEach((baris) => {
+              const sel = Array.from(baris.cells).find((c) => c.cellIndex === idxStatus && !c.hasAttribute("colspan"));
+              sel?.classList.add("kolom-status");
+            });
+          }
         }
         /* Scrollbar horizontal dibuat jelas (Zan, 17 Des 2026:
            bukan tombol Geser, scrolling-nya yang diperjelas):
@@ -474,32 +488,79 @@ function useAksiStickyOverflow() {
              (theme.css), yang tidak mengubah rect tabel, jadi
              posisinya benar sejak frame pertama. */
           tabel.classList.add("ada-scrollbar-bawah");
-          aturOverlay(buatOverlayRincian(scrollbarRincianBawah), kotakTabel.bottom + 2);
-          /* Penutup solid scrollbar bawah rincian di area Aksi,
-             sewarna navy bawahnya (Zan, 17 Des 2026 17:20). */
+          /* Strip bawah rincian SEKARANG DI ALUR DOKUMEN, bukan
+             overlay fixed (Zan, 17 Des 2026 17:43 screenshot
+             Penjepit Pita: tombol masih kepotong strip walau
+             overlay fixed sudah di bawah tabel + margin cadangan
+             dan bundle live terverifikasi versi itu; QA headless
+             tidak menangkap kondisi perangkat Windows-nya).
+             Overlay fixed bergantung posisi viewport yang dihitung
+             ulang per frame — di perangkat Zan stripnya tetap
+             menimpa baris terakhir. Strip di alur sesudah tabel
+             secara fisik tidak bisa menimpa baris/tombol: ruangnya
+             sendiri di bawah tabel, ikut gulir vertikal halaman,
+             sticky kiri supaya tetap terlihat saat wadah luar
+             digeser horizontal, tersinkron dua arah. */
+          let bungkusBawah = scrollbarRincianBawah.get(tabel) ?? null;
+          if (!bungkusBawah || !bungkusBawah.isConnected) {
+            bungkusBawah = document.createElement("div");
+            bungkusBawah.className = "tabel-scrollbar-rincian-bawah-wrap";
+            bungkusBawah.setAttribute("aria-hidden", "true");
+            const strip = document.createElement("div");
+            strip.className = "tabel-scrollbar-atas tabel-scrollbar-rincian-flow";
+            const isiStrip = document.createElement("div");
+            isiStrip.className = "tabel-scrollbar-atas-isi";
+            strip.appendChild(isiStrip);
+            const tutupFlow = document.createElement("div");
+            tutupFlow.className = "tabel-scrollbar-rincian-bawah-tutup-flow";
+            bungkusBawah.appendChild(strip);
+            bungkusBawah.appendChild(tutupFlow);
+            tabel.after(bungkusBawah);
+            scrollbarRincianBawah.set(tabel, bungkusBawah);
+            tabelRincianOverlay.add(tabel);
+            const wadahScrollBawah = wadahRincian;
+            strip.addEventListener("scroll", () => {
+              if (Math.abs(wadahScrollBawah.scrollLeft - strip.scrollLeft) > 0.5) {
+                wadahScrollBawah.scrollLeft = strip.scrollLeft;
+              }
+            }, { passive: true });
+          }
+          if (bungkusBawah.previousElementSibling !== tabel) tabel.after(bungkusBawah);
+          const stripBawah = bungkusBawah.firstElementChild as HTMLElement;
+          const tutupFlowEl = bungkusBawah.lastElementChild as HTMLElement;
+          daftarSinkron(sinkronScrollbar, wadahRincian, stripBawah);
+          const isiBawah = stripBawah.firstElementChild as HTMLElement;
+          const lebarIsiBawah = `${wadahRincian.scrollWidth}px`;
+          if (isiBawah.style.width !== lebarIsiBawah) isiBawah.style.width = lebarIsiBawah;
+          /* Lebar strip = lebar terlihat wadah; margin kiri negatif
+             sebesar inset tabel di dalam sel supaya strip mulai
+             persis di tepi kiri wadah dan penutupnya rata panel
+             Status+Aksi di tepi kanan. */
+          const insetTabel = Math.max(0, kotakTabel.left - kotakWadah.left + wadahRincian.scrollLeft);
+          bungkusBawah.style.width = `${wadahRincian.clientWidth}px`;
+          bungkusBawah.style.marginLeft = `${-insetTabel}px`;
+          if (Math.abs(stripBawah.scrollLeft - wadahRincian.scrollLeft) > 0.5) {
+            stripBawah.scrollLeft = wadahRincian.scrollLeft;
+          }
+          /* Penutup solid di area panel Status+Aksi, sewarna navy
+             bawahnya, di dalam strip alur (bukan fixed). */
           const kolomAksiRincianBawah = tabel.classList.contains("tabel-aksi-sticky")
             ? tabel.tHead?.rows[0]?.lastElementChild as HTMLElement | undefined
             : undefined;
-          let tutupRincianBawahEl = tutupRincianBawah.get(tabel) ?? null;
           if (kolomAksiRincianBawah) {
-            if (!tutupRincianBawahEl) {
-              tutupRincianBawahEl = document.createElement("div");
-              tutupRincianBawahEl.className = "tabel-scrollbar-atas-tutup tabel-scrollbar-bawah-tutup";
-              tutupRincianBawahEl.setAttribute("aria-hidden", "true");
-              (document.querySelector(".ga-shell") ?? document.body).appendChild(tutupRincianBawahEl);
-              tutupRincianBawah.set(tabel, tutupRincianBawahEl);
-            }
-            const lebarPanelRincianBawah = kolomAksiRincianBawah.offsetWidth;
-            tutupRincianBawahEl.style.left = `${kotakWadah.left + wadahRincian.clientWidth - lebarPanelRincianBawah}px`;
-            tutupRincianBawahEl.style.top = `${kotakTabel.bottom + 2}px`;
-            tutupRincianBawahEl.style.width = `${lebarPanelRincianBawah}px`;
-            tutupRincianBawahEl.style.display = terlihat ? "" : "none";
-            tutupRincianBawahEl.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
-            daftarTutup(tabel, tutupRincianBawahEl);
-          } else if (tutupRincianBawahEl) {
-            tutupRincianBawahEl.remove();
-            tutupRincianBawah.delete(tabel);
+            const lebarPanelRincianBawah = kolomAksiRincianBawah.offsetWidth
+              + (tabel.classList.contains("ada-kolom-status")
+                ? (tabel.tHead?.querySelector<HTMLElement>("th.kolom-status")?.offsetWidth ?? 0) : 0);
+            tutupFlowEl.style.width = `${lebarPanelRincianBawah}px`;
+            tutupFlowEl.style.display = "";
+            tutupFlowEl.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
+            daftarTutup(tabel, tutupFlowEl);
+          } else {
+            tutupFlowEl.style.display = "none";
           }
+          /* Overlay fixed lama (bila sisa dari versi sebelumnya
+             di sesi yang sama) dibuang. */
+          hapusOverlayRincian(tutupRincianBawah);
           /* Atas: di bawah judul kolom, hanya isi >= 5 baris. */
           if (!tanpaAtas) {
             tabel.classList.add("ada-scrollbar-atas");
@@ -9154,7 +9215,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                                   <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DITOLAK")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak semua ({g.menungguAnalisa + g.diajukan})</button>
                                 </div>
                               )}
-                              <table className="tabel-aksi-sticky animasi-buka w-full text-left text-[13px]">
+                              <table data-status-nempel="" className="tabel-aksi-sticky animasi-buka w-full text-left text-[13px]">
                                 <thead>
                                   <tr className="text-xs uppercase text-[var(--dim)]">
                                     <th className="py-1 pr-2">Tanggal</th>

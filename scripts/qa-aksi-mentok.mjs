@@ -57,9 +57,9 @@ cek("Kelola Pengguna grid kolom tetap + slot kosong, rata antarbaris",
   /aksi-pengguna-grid \{[^}]*display: grid;[^}]*grid-template-columns: 34px 54px 94px 34px;/.test(css) &&
   app.includes('className="aksi-pengguna-grid flex items-center gap-1.5"') &&
   app.includes('className="aksi-pengguna-kosong"'));
-cek("Yang nempel hanya Aksi, Status semua tabel normal (tanpa data-status-nempel)",
-  !app.includes("data-status-nempel") &&
-  app.includes('tabel.classList.remove("ada-kolom-status")'));
+cek("Status Permintaan nempel lagi bareng Aksi (data-status-nempel hanya detail Permintaan, Zan 17:43)",
+  app.includes('tabel.hasAttribute("data-status-nempel")') &&
+  (app.match(/data-status-nempel=""/g) || []).length === 1);
 cek("judul AKSI latar persis abu tetangganya, tanpa campuran warna tempel (Zan 17:15)",
   /\.tabel-aksi-sticky thead th:last-child \{\s*background: var\(--aksi-header\);/.test(css) &&
   !/thead th:last-child \{[^}]*--aksi-header-tempel/.test(css));

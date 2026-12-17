@@ -1597,8 +1597,37 @@ input, select, textarea {
    dicadangkan margin bawah tabel; margin tidak mengubah rect
    tabel, jadi posisi overlay benar sejak frame pertama dan
    baris terakhir tampil normal tanpa padding cadangan. */
-.ga-shell table.ada-scrollbar-bawah {
-  margin-bottom: 19px;
+/* Strip bawah rincian di alur dokumen (Zan, 17 Des 2026 17:43
+   Penjepit Pita masih kepotong overlay fixed di perangkat
+   Windows-nya): sesudah tabel di dalam sel, sticky kiri, ruangnya
+   sendiri sehingga fisik tidak bisa menimpa baris/tombol terakhir,
+   ikut gulir vertikal, sinkron horizontal dengan wadah luar. */
+.ga-shell .tabel-scrollbar-rincian-bawah-wrap {
+  position: sticky;
+  left: 0;
+  z-index: 20;
+  height: 15px;
+  margin-top: 2px;
+}
+.ga-shell .tabel-scrollbar-atas.tabel-scrollbar-rincian-flow {
+  position: relative;
+  left: auto;
+  top: auto;
+  width: 100%;
+  height: 15px;
+}
+.ga-shell .tabel-scrollbar-rincian-bawah-tutup-flow {
+  position: absolute;
+  right: 0;
+  top: 0;
+  height: 15px;
+  z-index: 21;
+  pointer-events: none;
+  background: var(--aksi-baris);
+  box-shadow: none;
+}
+@media print {
+  .ga-shell .tabel-scrollbar-rincian-bawah-wrap { display: none; }
 }
 @media print {
   .ga-shell .tabel-overflow-scroll { scrollbar-width: none; }
