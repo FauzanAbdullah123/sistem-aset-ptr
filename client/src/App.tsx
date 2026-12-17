@@ -30,74 +30,21 @@ function useAksiStickyOverflow() {
     let raf = 0;
     const teramati = new Set<Element>();
     const ro = new ResizeObserver(() => jadwalkan());
-    /* Tombol scroll tabel yang jelas (Zan, 17 Des 2026: "icon scroll
-       nya dibikin jelas bahwa itu tombol scroll"): pil kaca
-       "‹ Geser ›" di bawah tabel yang overflow, panahnya bisa diklik
-       untuk menggeser tabel; hilang bila tabel muat, panah redup
-       (nonaktif) bila sudah di ujung. Ruang di bawah tabel dicadangkan
-       supaya pil tidak menutupi data/tombol Aksi. */
-    const pilPerWadah = new Map<HTMLElement, HTMLDivElement>();
-    function buatPil(wadah: HTMLElement): HTMLDivElement {
-      const pil = document.createElement("div");
-      pil.className = "tombol-geser-tabel";
-      pil.setAttribute("role", "group");
-      pil.setAttribute("aria-label", "Geser tabel");
-      const panah = (arah: -1 | 1, label: string) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = arah < 0 ? "geser-kiri" : "geser-kanan";
-        b.title = label;
-        b.setAttribute("aria-label", label);
-        b.innerHTML = arah < 0
-          ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>'
-          : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
-        b.addEventListener("click", () => {
-          const halus = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-          wadah.scrollBy({ left: arah * Math.max(240, wadah.clientWidth * 0.6), behavior: halus ? "smooth" : "auto" });
-        });
-        return b;
-      };
-      const teks = document.createElement("span");
-      teks.textContent = "Geser";
-      pil.append(panah(-1, "Geser tabel ke kiri"), teks, panah(1, "Geser tabel ke kanan"));
-      wadah.addEventListener("scroll", jadwalkan, { passive: true });
-      return pil;
-    }
     function periksa() {
-      for (const [wadah, pil] of pilPerWadah) {
-        if (!wadah.isConnected) { pil.remove(); pilPerWadah.delete(wadah); }
-      }
-      document.querySelectorAll<HTMLTableElement>("table.tabel-aksi-sticky").forEach((tabel) => {
+      document.querySelectorAll<HTMLTableElement>("table").forEach((tabel) => {
         const wadah = tabel.parentElement;
         if (!wadah) return;
         if (!teramati.has(wadah)) { teramati.add(wadah); ro.observe(wadah); }
         if (!teramati.has(tabel)) { teramati.add(tabel); ro.observe(tabel); }
         const overflow = wadah.scrollWidth > wadah.clientWidth + 1;
-        if (tabel.classList.contains("aksi-overflow") !== overflow) {
+        if (tabel.classList.contains("tabel-aksi-sticky") && tabel.classList.contains("aksi-overflow") !== overflow) {
           tabel.classList.toggle("aksi-overflow", overflow);
         }
-        /* Pil Geser hanya untuk wadah yang benar-benar bisa digeser
-           horizontal (bukan tabel bersarang di dalam sel). */
-        const bisaGeser = getComputedStyle(wadah).overflowX === "auto" || getComputedStyle(wadah).overflowX === "scroll";
-        const induk = wadah.parentElement;
-        if (!bisaGeser || !induk) return;
-        let pil = pilPerWadah.get(wadah);
-        if (!overflow || wadah.clientWidth === 0) {
-          if (pil) pil.style.display = "none";
-          if (wadah.dataset.marginGeser) { wadah.style.marginBottom = ""; delete wadah.dataset.marginGeser; }
-          return;
-        }
-        if (!pil) { pil = buatPil(wadah); pilPerWadah.set(wadah, pil); }
-        if (pil.parentElement !== induk) induk.appendChild(pil);
-        if (getComputedStyle(induk).position === "static") induk.style.position = "relative";
-        wadah.dataset.marginGeser = "1";
-        wadah.style.marginBottom = "42px";
-        pil.style.display = "flex";
-        pil.style.top = `${wadah.offsetTop + wadah.offsetHeight + 6}px`;
-        pil.style.left = `${wadah.offsetLeft + wadah.clientWidth - pil.offsetWidth}px`;
-        const maks = wadah.scrollWidth - wadah.clientWidth;
-        (pil.querySelector(".geser-kiri") as HTMLButtonElement).disabled = wadah.scrollLeft <= 1;
-        (pil.querySelector(".geser-kanan") as HTMLButtonElement).disabled = wadah.scrollLeft >= maks - 1;
+        /* Scrollbar horizontal dibuat jelas (Zan, 17 Des 2026:
+           bukan tombol Geser, scrolling-nya yang diperjelas):
+           kelas pada wadah overflow mengaktifkan scrollbar tebal
+           kontras di theme.css; tabel yang muat tampil normal. */
+        wadah.classList.toggle("tabel-overflow-scroll", overflow);
       });
     }
     function jadwalkan() {
@@ -108,7 +55,7 @@ function useAksiStickyOverflow() {
     mo.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("resize", jadwalkan);
     jadwalkan();
-    return () => { cancelAnimationFrame(raf); mo.disconnect(); ro.disconnect(); window.removeEventListener("resize", jadwalkan); pilPerWadah.forEach((pil) => pil.remove()); };
+    return () => { cancelAnimationFrame(raf); mo.disconnect(); ro.disconnect(); window.removeEventListener("resize", jadwalkan); };
   }, []);
 }
 import {
