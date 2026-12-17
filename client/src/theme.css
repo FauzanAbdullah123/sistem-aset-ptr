@@ -1314,15 +1314,15 @@ input, select, textarea {
    ganti mode. Warna yang sama dipasang sebelum kelas overflow ada
    supaya frame pertama sebelum deteksi overflow pun sudah sewarna. */
 .ga-shell {
-  --aksi-header: #f5f8fb;
+  --aksi-header: #e7ebef;
   --aksi-baris: #fbfcfd;
-  --aksi-header-tempel: #e6eef7;
+  --aksi-header-tempel: #dde5ee;
   --aksi-baris-tempel: #edf3fa;
 }
 .ga-shell[data-theme="dark"] {
-  --aksi-header: #142238;
+  --aksi-header: #2a3648;
   --aksi-baris: #0e192d;
-  --aksi-header-tempel: #1b304e;
+  --aksi-header-tempel: #33465f;
   --aksi-baris-tempel: #132740;
 }
 /* Panel Aksi SOLID kuat, tidak pernah transparan (Zan, 17 Des
@@ -1785,4 +1785,17 @@ input, select, textarea {
 .ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) button:not(:has(> svg:only-child)) {
   min-width: 84px;
   padding-inline: 12px;
+}
+
+
+/* Latar judul kolom abu solid ala iOS + teks tegas (Zan, 17 Des
+   2026: "warna kolomnya yang lebih solid, bukan cuma teksnya" +
+   "latar judul kolom abu solid kayak iOS"). Token --aksi-header
+   di atas digelapkan jadi abu solid (terang #e7ebef, gelap
+   #2a3648) sehingga baris judul jelas terpisah dari isi; teks
+   judul tebal warna teks utama, bukan dim tipis kayak isi. */
+.ga-shell .tabel-aksi-sticky thead th,
+.ga-shell .tabel-header-tempel thead th {
+  color: var(--text);
+  font-weight: 800;
 }
