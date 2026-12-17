@@ -1438,6 +1438,27 @@ input, select, textarea {
   background: var(--surface2);
 }
 .ga-shell .tabel-scrollbar-atas-isi { height: 1px; }
+/* Penutup scrollbar di belakang kolom Aksi (Zan, 17 Des 2026:
+   "jangan nembus ke aksi gini, harus di belakangnya dibikin
+   kedalaman"): lapisan di atas overlay scrollbar (z-21 > z-20),
+   sewarna sel Aksi baris pertama, bayangan pemisah di kiri
+   memudar mengikuti --aksi-tempel seperti kolom Aksi sendiri —
+   garis scrollbar berhenti tertutup di belakang Aksi, terang
+   maupun gelap, dan saat mentok kanan lepasnya tetap halus. */
+.ga-shell .tabel-scrollbar-atas-tutup {
+  position: fixed;
+  z-index: 21;
+  height: 15px;
+  pointer-events: none;
+  background: var(--aksi-baris);
+  box-shadow: -10px 0 14px -10px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.28));
+}
+.ga-shell[data-theme="dark"] .tabel-scrollbar-atas-tutup {
+  box-shadow: -10px 0 14px -10px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.55));
+}
+.ga-shell .tabel-scrollbar-atas-tutup.tutup-hover {
+  background: var(--aksi-header);
+}
 .ga-shell .tabel-aksi-sticky.aksi-overflow tbody > tr:first-child > td {
   padding-top: 1.75rem;
 }
@@ -1445,4 +1466,5 @@ input, select, textarea {
   .ga-shell .tabel-overflow-scroll { scrollbar-width: none; }
   .ga-shell .tabel-overflow-scroll::-webkit-scrollbar { display: none; }
   .ga-shell .tabel-scrollbar-atas { display: none; }
+  .ga-shell .tabel-scrollbar-atas-tutup { display: none; }
 }

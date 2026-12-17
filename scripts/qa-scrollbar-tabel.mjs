@@ -16,7 +16,7 @@ cek("thumb hover+aktif", css.includes("::-webkit-scrollbar-thumb:hover") && css.
 cek("Firefox scrollbar jelas", css.includes("scrollbar-width: auto;") && css.includes("scrollbar-color: var(--accent) var(--surface2);"));
 cek("mode gelap diatur", css.includes('[data-theme="dark"] .tabel-overflow-scroll::-webkit-scrollbar-thumb'));
 /* Scrollbar atas tersinkron (Zan, 17 Des 2026). */
-cek("scrollbar atas hanya tabel overflow terlihat", app.includes("if (overflow && wadah.clientWidth > 0)"));
+cek("scrollbar atas hanya tabel overflow terlihat", app.includes("if (overflow && bisaScroll && !tanpaAtas && wadah.clientWidth > 0)"));
 cek("scrollbar di bawah judul kolom (top = wadah + tinggi header)", app.includes("kotak.top + tinggiHeader") && app.includes("tabel.tHead?.offsetHeight"));
 cek("scrollbar stay: overlay fixed di shell, bukan sisipan React tabel", app.includes('querySelector(".ga-shell")') && css.includes("position: fixed;"));
 cek("strip scrollbar dicadangkan di baris pertama", css.includes("tbody > tr:first-child > td"));
@@ -26,5 +26,17 @@ cek("geser tabel menggeser atas", app.includes("atas.scrollLeft = wadah.scrollLe
 cek("tabel muat scrollbar atas dihapus", app.includes("atas.remove()"));
 cek("gaya scrollbar atas sama dengan bawah", css.includes(".tabel-scrollbar-atas::-webkit-scrollbar-thumb") && css.includes(".tabel-scrollbar-atas {"));
 cek("scrollbar atas mode gelap + print disembunyikan", css.includes('[data-theme="dark"] .tabel-scrollbar-atas::-webkit-scrollbar-thumb') && css.includes(".ga-shell .tabel-scrollbar-atas { display: none; }"));
+/* Scrollbar di belakang kolom Aksi + menu Aset tanpa scrollbar atas
+   (Zan, 17 Des 2026). */
+cek("penutup scrollbar dibuat untuk tabel Aksi-sticky", app.includes("tabel-scrollbar-atas-tutup") && app.includes('tabel.classList.contains("tabel-aksi-sticky")'));
+cek("penutup selebar kolom Aksi di tepi kanan wadah", app.includes("kotak.left + wadah.clientWidth - kolomAksi.offsetWidth") && app.includes("kolomAksi.offsetWidth"));
+cek("penutup di lapisan atas scrollbar (z-21 > z-20)", /\.tabel-scrollbar-atas-tutup \{[^}]*z-index: 21;/.test(css) && /\.tabel-scrollbar-atas \{[^}]*z-index: 20;/.test(css));
+cek("penutup sewarna sel Aksi + bayangan kedalaman memudar", /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-baris\);[^}]*box-shadow: -10px 0 14px -10px rgb\(15 42 67 \/ calc\(var\(--aksi-tempel, 1\) \* 0\.28\)\);/.test(css));
+cek("penutup mode gelap + hover baris pertama + print disembunyikan", css.includes('[data-theme="dark"] .tabel-scrollbar-atas-tutup') && css.includes(".tabel-scrollbar-atas-tutup.tutup-hover") && css.includes(".ga-shell .tabel-scrollbar-atas-tutup { display: none; }"));
+cek("penutup tidak menghalangi klik", /\.tabel-scrollbar-atas-tutup \{[^}]*pointer-events: none;/.test(css));
+cek("menu Aset tanpa scrollbar atas (tabel utama + rincian unit)", (app.match(/data-tanpa-scrollbar-atas/g) ?? []).length >= 3 && app.includes('tabel.hasAttribute("data-tanpa-scrollbar-atas")'));
+cek("scrollbar bawah Aset tetap (kelas overflow wadah tidak dikecualikan)", app.includes('wadah.classList.toggle("tabel-overflow-scroll", overflow)') && !app.includes("tanpaAtas && wadah.classList"));
+cek("overlay hanya wadah yang benar-benar bisa scroll", app.includes('getComputedStyle(wadah).overflowX') && app.includes("overflow && bisaScroll && !tanpaAtas"));
+cek("overlay yatim pindah menu dibuang", app.includes("wadahOverlay") && app.includes("!w.isConnected"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

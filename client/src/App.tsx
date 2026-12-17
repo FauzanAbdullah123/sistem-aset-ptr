@@ -36,9 +36,24 @@ function useAksiStickyOverflow() {
     let raf = 0;
     const teramati = new Set<Element>();
     const scrollbarAtas = new WeakMap<Element, HTMLElement>();
+    const tutupScrollbar = new WeakMap<Element, HTMLElement>();
+    const barisHoverTutup = new WeakMap<HTMLElement, Element>();
+    const wadahOverlay = new Set<Element>();
     const ro = new ResizeObserver(() => jadwalkan());
     const kurangiGerak = window.matchMedia("(prefers-reduced-motion: reduce)");
     function periksa() {
+      /* Overlay yatim: wadah tabel yang sudah lepas dari DOM
+         (pindah menu) scrollbar atasnya dibuang, jangan sampai
+         tertinggal melayang di menu berikutnya. */
+      wadahOverlay.forEach((w) => {
+        if (!w.isConnected) {
+          scrollbarAtas.get(w)?.remove();
+          scrollbarAtas.delete(w);
+          tutupScrollbar.get(w)?.remove();
+          tutupScrollbar.delete(w);
+          wadahOverlay.delete(w);
+        }
+      });
       document.querySelectorAll<HTMLTableElement>("table").forEach((tabel) => {
         const wadah = tabel.parentElement;
         if (!wadah) return;
@@ -74,9 +89,17 @@ function useAksiStickyOverflow() {
            periksa (scroll/resize/mutasi), lebar isinya sama
            dengan lebar tabel, tersinkron dua arah. Ruang stripnya
            dicadangkan padding atas baris pertama (theme.css).
-           Hanya tabel overflow; yang muat tidak dapat. */
+           Hanya tabel overflow; yang muat tidak dapat. Menu Aset
+           dikecualikan (Zan, 17 Des 2026: "di menu Aset jangan ada
+           scrollbar atas" — tabel utamanya bukan tabel Aksi-sticky,
+           stripnya menutupi baris pertama; scrollbar bawah tetap).
+           Tabel bersarang di dalam sel (rincian unit/permintaan)
+           wadahnya bukan kontainer scroll, jadi tidak dapat overlay
+           yang posisinya/sinkronnya salah. */
+        const bisaScroll = ["auto", "scroll"].includes(getComputedStyle(wadah).overflowX);
+        const tanpaAtas = tabel.hasAttribute("data-tanpa-scrollbar-atas");
         let atas = scrollbarAtas.get(wadah) ?? null;
-        if (overflow && wadah.clientWidth > 0) {
+        if (overflow && bisaScroll && !tanpaAtas && wadah.clientWidth > 0) {
           if (!atas) {
             atas = document.createElement("div");
             atas.className = "tabel-scrollbar-atas";
@@ -86,6 +109,7 @@ function useAksiStickyOverflow() {
             atas.appendChild(isi);
             (document.querySelector(".ga-shell") ?? document.body).appendChild(atas);
             scrollbarAtas.set(wadah, atas);
+            wadahOverlay.add(wadah);
             atas.addEventListener("scroll", () => {
               if (Math.abs(wadah.scrollLeft - atas!.scrollLeft) > 0.5) {
                 wadah.scrollLeft = atas!.scrollLeft;
@@ -104,9 +128,50 @@ function useAksiStickyOverflow() {
           if (Math.abs(atas.scrollLeft - wadah.scrollLeft) > 0.5) {
             atas.scrollLeft = wadah.scrollLeft;
           }
+          /* Scrollbar lewat DI BELAKANG kolom Aksi (Zan, 17 Des
+             2026: "jangan nembus ke aksi gini, harus di belakangnya
+             dibikin kedalaman"): overlay fixed z-20 tadinya
+             mengecat trek/thumb oranye menembus area Aksi sticky.
+             Penutup sewarna sel baris pertama + bayangan pemisah
+             (memudar mengikuti --aksi-tempel, halus saat mentok
+             kanan) duduk di lapisan atas scrollbar, jadi garisnya
+             berhenti tertutup di belakang Aksi seperti ada
+             kedalaman. Warna mengikuti hover baris pertama. */
+          const kolomAksi = tabel.classList.contains("tabel-aksi-sticky")
+            ? tabel.tHead?.rows[0]?.lastElementChild as HTMLElement | undefined
+            : undefined;
+          let tutup = tutupScrollbar.get(wadah) ?? null;
+          if (kolomAksi) {
+            if (!tutup) {
+              tutup = document.createElement("div");
+              tutup.className = "tabel-scrollbar-atas-tutup";
+              tutup.setAttribute("aria-hidden", "true");
+              (document.querySelector(".ga-shell") ?? document.body).appendChild(tutup);
+              tutupScrollbar.set(wadah, tutup);
+            }
+            tutup.style.left = `${kotak.left + wadah.clientWidth - kolomAksi.offsetWidth}px`;
+            tutup.style.top = `${kotak.top + tinggiHeader}px`;
+            tutup.style.width = `${kolomAksi.offsetWidth}px`;
+            tutup.style.display = atas.style.display;
+            tutup.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
+            const barisPertama = tabel.tBodies[0]?.rows[0];
+            if (barisPertama && barisHoverTutup.get(tutup) !== barisPertama) {
+              barisHoverTutup.set(tutup, barisPertama);
+              const t = tutup;
+              barisPertama.onmouseenter = () => t.classList.add("tutup-hover");
+              barisPertama.onmouseleave = () => t.classList.remove("tutup-hover");
+              tutup.classList.toggle("tutup-hover", barisPertama.matches(":hover"));
+            }
+          } else if (tutup) {
+            tutup.remove();
+            tutupScrollbar.delete(wadah);
+          }
         } else if (atas) {
           atas.remove();
           scrollbarAtas.delete(wadah);
+          tutupScrollbar.get(wadah)?.remove();
+          tutupScrollbar.delete(wadah);
+          wadahOverlay.delete(wadah);
         }
       });
     }
@@ -122,7 +187,7 @@ function useAksiStickyOverflow() {
     jadwalkan();
     return () => {
       cancelAnimationFrame(raf); mo.disconnect(); ro.disconnect();
-      document.querySelectorAll(".tabel-scrollbar-atas").forEach((el) => el.remove());
+      document.querySelectorAll(".tabel-scrollbar-atas, .tabel-scrollbar-atas-tutup").forEach((el) => el.remove());
       window.removeEventListener("resize", jadwalkan);
       document.removeEventListener("scroll", jadwalkan, { capture: true });
     };
@@ -12355,7 +12420,7 @@ export function App() {
                   <>
                     {/* Tabel desktop — klik header kolom untuk mengurutkan */}
                     <div className="mt-4 hidden overflow-x-auto md:block">
-                      <table className="w-full min-w-[860px] text-left text-[13px]">
+                      <table data-tanpa-scrollbar-atas="" className="w-full min-w-[860px] text-left text-[13px]">
                         <thead>
                           <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
                             <th className="w-10 py-2 pr-2">
@@ -12478,7 +12543,7 @@ export function App() {
                                 {terbuka && (
                                   <tr className="bg-[var(--surface2)]">
                                     <td colSpan={9} className="px-3 py-3">
-                                      <table className="tabel-aksi-sticky animasi-buka w-full text-left text-[13px]">
+                                      <table data-tanpa-scrollbar-atas="" className="tabel-aksi-sticky animasi-buka w-full text-left text-[13px]">
                                         <thead>
                                           <tr className="text-xs uppercase tracking-wide text-[var(--dim)]">
                                             <th className="w-10 py-1 pr-2" aria-label="Pilih unit">
