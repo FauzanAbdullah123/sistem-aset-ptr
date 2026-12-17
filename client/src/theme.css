@@ -1787,9 +1787,14 @@ input, select, textarea {
   width: 34px;
   padding: 0;
 }
+/* Tombol teks ramping hemat ruang (Zan, 17 Des 2026 screenshot
+   Tolak merah lebar: "terlalu banyak memakan space"). Lebar
+   mengikuti teks + padding wajar, tanpa lebar minimum seragam;
+   tinggi tetap 34px dan wadah rata kanan, jadi edit/hapus di
+   kanan tetap sejajar antarbaris. */
 .ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) button:not(:has(> svg:only-child)) {
-  min-width: 84px;
-  padding-inline: 12px;
+  min-width: 0;
+  padding-inline: 9px;
 }
 
 
