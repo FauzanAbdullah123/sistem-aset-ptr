@@ -12502,7 +12502,7 @@ export function App() {
                      scaleX/scaleY membesarkan gelembung kaca melewati
                      tinggi bar, regang kecepatan menambah regangan air. */
                   transform: geserNav
-                    ? `translateX(${geserNav.posisi * 100}%) scaleX(${1.42 + geserNav.regang}) scaleY(${1.5 - geserNav.regang * 0.35})`
+                    ? `translateX(${geserNav.posisi * 100}%) scaleX(${1.16 + geserNav.regang}) scaleY(${1.24 - geserNav.regang * 0.3})`
                     : `translateX(${bawahTampil.indexOf(viewAktif) * 100}%)`,
                 }}
               />
@@ -12513,17 +12513,22 @@ export function App() {
                  0 = sel tetangga): menggerakkan fill + pembesaran ikon
                  mengikuti posisi lensa, bukan lompat antar menu. */
               const dekatLensa = geserNav ? Math.max(0, 1 - Math.abs(geserNav.posisi - i)) : 0;
+              /* Ikon aktif tetap terisi penuh sesudah jari dilepas
+                 (Zan, 17 Des 2026), bukan cuma selama gestur. */
+              const isiIkon = geserNav ? dekatLensa : viewAktif === n.view ? 1 : 0;
               return (
               <button
                 key={n.view}
                 onClick={() => { if (abaikanKlikNavRef.current) { abaikanKlikNavRef.current = false; return; } go(n.view); }}
                 aria-current={viewAktif === n.view ? "page" : undefined}
-                style={geserNav ? {
-                  color: `color-mix(in srgb, var(--aksen-lensa) ${Math.round(dekatLensa * 100)}%, var(--dim))`,
-                  ["--isi-ikon" as string]: dekatLensa.toFixed(3),
-                } as React.CSSProperties : undefined}
+                style={{
+                  color: geserNav
+                    ? `color-mix(in srgb, var(--aksen-lensa) ${Math.round(dekatLensa * 100)}%, var(--dim))`
+                    : viewAktif === n.view ? "var(--aksen-lensa)" : undefined,
+                  ["--isi-ikon" as string]: isiIkon.toFixed(3),
+                } as React.CSSProperties}
                 className={`group relative z-10 flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2.5 text-[10px] font-bold ${
-                  tersorot && !geserNav ? "text-white" : "text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]"
+                  tersorot && !geserNav ? "" : "text-[var(--dim)] hover:text-[var(--text)]"
                 } ${btnTeks}`}
               >
                 <span
@@ -12531,7 +12536,7 @@ export function App() {
                   className="navbawah-ikon shrink-0"
                   style={geserNav ? { transform: `translateY(${(-3 * dekatLensa).toFixed(2)}px) scale(${(1 + 0.5 * dekatLensa).toFixed(3)})` } : undefined}
                 >{n.icon}</span>
-                <span className="w-full truncate text-center" style={geserNav ? { opacity: 0.55 + 0.45 * dekatLensa } : undefined}>{n.short}</span>
+                <span className={`w-full truncate text-center ${!geserNav && viewAktif === n.view ? "font-extrabold" : ""}`} style={geserNav ? { opacity: 0.55 + 0.45 * dekatLensa } : undefined}>{n.short}</span>
               </button>
               );
             })}
