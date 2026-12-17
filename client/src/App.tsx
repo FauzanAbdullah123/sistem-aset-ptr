@@ -484,14 +484,28 @@ function useAksiStickyOverflow() {
           const kotakWadah = wadahRincian.getBoundingClientRect();
           const kotakTabel = tabel.getBoundingClientRect();
           const terlihat = kotakTabel.bottom > 0 && kotakTabel.top < window.innerHeight;
+          /* Section scrollbar detail di DALAM detailnya, bukan di
+             luar (Zan, 17 Des 2026 18:10: "section scrollbar
+             harusnya di dalam detailnya bukan di luar jadi kayak
+             ketimpa" + navy mudanya terlalu muda dibanding cover).
+             Strip lama selebar wadah luar mulai di tepi wadah,
+             menjorok keluar kartu/sel detail di sisi kiri sehingga
+             band navy muda --aksi-header terlihat menimpa latar
+             luar dan terasa lebih muda dari cover header detail.
+             Sekarang strip mulai persis di inset kiri tabel detail
+             dan berakhir rata panel Status+Aksi di kanan; tokennya
+             tetap --aksi-header persis cover header detail. Lebar
+             isi dikurangi inset yang sama supaya scrollLeft maksimum
+             strip = wadah luar (thumb mentok kanan tetap pas). */
+          const insetTabel = Math.max(0, kotakTabel.left - kotakWadah.left + wadahRincian.scrollLeft);
           const aturOverlay = (el: HTMLElement, atasPx: number) => {
             daftarSinkron(sinkronScrollbar, wadahRincian!, el);
             const isi = el.firstElementChild as HTMLElement;
-            const lebar = `${wadahRincian!.scrollWidth}px`;
+            const lebar = `${Math.max(0, wadahRincian!.scrollWidth - insetTabel)}px`;
             if (isi.style.width !== lebar) isi.style.width = lebar;
-            el.style.left = `${kotakWadah.left}px`;
+            el.style.left = `${kotakWadah.left + insetTabel}px`;
             el.style.top = `${atasPx}px`;
-            el.style.width = `${wadahRincian!.clientWidth}px`;
+            el.style.width = `${Math.max(0, wadahRincian!.clientWidth - insetTabel)}px`;
             el.style.display = terlihat ? "" : "none";
             if (Math.abs(el.scrollLeft - wadahRincian!.scrollLeft) > 0.5) {
               el.scrollLeft = wadahRincian!.scrollLeft;
@@ -554,15 +568,16 @@ function useAksiStickyOverflow() {
           const tutupFlowEl = bungkusBawah.lastElementChild as HTMLElement;
           daftarSinkron(sinkronScrollbar, wadahRincian, stripBawah);
           const isiBawah = stripBawah.firstElementChild as HTMLElement;
-          const lebarIsiBawah = `${wadahRincian.scrollWidth}px`;
+          const lebarIsiBawah = `${Math.max(0, wadahRincian.scrollWidth - insetTabel)}px`;
           if (isiBawah.style.width !== lebarIsiBawah) isiBawah.style.width = lebarIsiBawah;
-          /* Lebar strip = lebar terlihat wadah; margin kiri negatif
-             sebesar inset tabel di dalam sel supaya strip mulai
-             persis di tepi kiri wadah dan penutupnya rata panel
-             Status+Aksi di tepi kanan. */
-          const insetTabel = Math.max(0, kotakTabel.left - kotakWadah.left + wadahRincian.scrollLeft);
-          bungkusBawah.style.width = `${wadahRincian.clientWidth}px`;
-          bungkusBawah.style.marginLeft = `${-insetTabel}px`;
+          /* Strip bawah juga di dalam detail: mulai di inset kiri
+             tabel (posisi alaminya sesudah tabel, tanpa margin
+             negatif keluar kartu), sticky pada inset yang sama
+             saat wadah luar digeser, lebar sampai tepi kanan panel
+             Status+Aksi. */
+          bungkusBawah.style.width = `${Math.max(0, wadahRincian.clientWidth - insetTabel)}px`;
+          bungkusBawah.style.marginLeft = "0px";
+          bungkusBawah.style.left = `${insetTabel}px`;
           if (Math.abs(stripBawah.scrollLeft - wadahRincian.scrollLeft) > 0.5) {
             stripBawah.scrollLeft = wadahRincian.scrollLeft;
           }
@@ -600,7 +615,7 @@ function useAksiStickyOverflow() {
             if (kolomAksi) {
               if (!tutup) {
                 tutup = document.createElement("div");
-                tutup.className = "tabel-scrollbar-atas-tutup";
+                tutup.className = "tabel-scrollbar-atas-tutup tabel-scrollbar-rincian-tutup";
                 tutup.setAttribute("aria-hidden", "true");
                 (document.querySelector(".ga-shell") ?? document.body).appendChild(tutup);
                 tutupRincian.set(tabel, tutup);

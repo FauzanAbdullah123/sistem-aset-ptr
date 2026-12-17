@@ -10,7 +10,7 @@ cek("kelas overflow dipasang ke wadah tabel", app.includes('wadah.classList.togg
 cek("semua tabel diperiksa overflow-nya", app.includes('querySelectorAll<HTMLTableElement>("table")'));
 cek("aksi sticky tetap hanya tabel aksi + overflow", app.includes('tabel.classList.contains("tabel-aksi-sticky")') && css.includes(".tabel-aksi-sticky.aksi-overflow th:last-child"));
 cek("scrollbar tebal 14px", css.includes("::-webkit-scrollbar { height: 14px; }"));
-cek("latar trek navy muda sewarna cover detail + rata tanpa bayangan membelah", /::-webkit-scrollbar-track \{[^}]*background: var\(--aksi-header\);[^}]*box-shadow: none;/.test(css) && css.includes("::-webkit-scrollbar-corner { background: var(--aksi-header); }"));
+cek("latar trek utama sewarna tetangga, detail navy muda + rata tanpa bayangan membelah", /\.tabel-overflow-scroll::-webkit-scrollbar-track,[\s\S]*?background: var\(--aksi-baris\);[\s\S]*?box-shadow: none;/.test(css) && css.includes(".tabel-scrollbar-atas.tabel-scrollbar-rincian::-webkit-scrollbar-track") && /tabel-scrollbar-rincian-flow::-webkit-scrollbar-track \{[\s\S]*?background: var\(--aksi-header\);/.test(css));
 cek("thumb aksen perusahaan membulat", /::-webkit-scrollbar-thumb \{[^}]*var\(--accent\)[^}]*border-radius: 999px/.test(css));
 cek("thumb hover+aktif", css.includes("::-webkit-scrollbar-thumb:hover") && css.includes("::-webkit-scrollbar-thumb:active"));
 cek("Firefox scrollbar jelas", css.includes("scrollbar-width: auto;") && css.includes("scrollbar-color: var(--accent) var(--surface2);"));
@@ -31,7 +31,7 @@ cek("scrollbar atas mode gelap + print disembunyikan", css.includes('[data-theme
 cek("penutup scrollbar dibuat untuk tabel Aksi-sticky", app.includes("tabel-scrollbar-atas-tutup") && app.includes('tabel.classList.contains("tabel-aksi-sticky")'));
 cek("penutup selebar panel Status+Aksi di tepi kanan wadah", app.includes("kotak.left + wadah.clientWidth - lebarPanel") && app.includes("th.kolom-status"));
 cek("penutup di lapisan atas scrollbar (z-21 > z-20)", /\.tabel-scrollbar-atas-tutup \{[^}]*z-index: 21;/.test(css) && /\.tabel-scrollbar-atas \{[^}]*z-index: 20;/.test(css));
-cek("cover navy muda sewarna cover detail, tanpa bayangan membelah", /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-header\);[^}]*box-shadow: none;/.test(css));
+cek("cover utama sewarna tetangga, cover detail navy muda, tanpa bayangan membelah", /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-baris\);[^}]*box-shadow: none;/.test(css) && css.includes(".tabel-scrollbar-atas-tutup.tabel-scrollbar-rincian-tutup") && app.includes("tabel-scrollbar-atas-tutup tabel-scrollbar-rincian-tutup"));
 cek("scrollbar tidak berpengaruh ke cover: tanpa hover cover + print disembunyikan", !css.includes("tutup-hover") && !app.includes("tutup-hover") && css.includes(".ga-shell .tabel-scrollbar-atas-tutup { display: none; }"));
 cek("penutup tidak menghalangi klik", /\.tabel-scrollbar-atas-tutup \{[^}]*pointer-events: none;/.test(css));
 cek("menu Aset tanpa scrollbar atas (tabel utama + rincian unit)", (app.match(/data-tanpa-scrollbar-atas/g) ?? []).length >= 3 && app.includes('tabel.hasAttribute("data-tanpa-scrollbar-atas")'));
@@ -45,6 +45,7 @@ cek("scrollbar bawah rincian selalu saat overflow, strip di alur dokumen", app.i
 cek("scrollbar atas rincian di bawah judul kolom, hanya >=5 baris", app.includes("buatOverlayRincian(scrollbarRincianAtas)") && app.includes("bawahHeader") && app.includes("if (!tanpaAtas)"));
 cek("overlay rincian sinkron dua arah dengan wadah luar", app.includes("wadahScroll.scrollLeft = el!.scrollLeft") && app.includes("el.scrollLeft = wadahRincian!.scrollLeft"));
 cek("strip bawah rincian sticky kiri di alur, bukan overlay fixed", /\.tabel-scrollbar-rincian-bawah-wrap \{[^}]*position: sticky;[^}]*left: 0;/.test(css) && /\.tabel-scrollbar-rincian-flow \{[^}]*position: relative;/.test(css));
+cek("section scrollbar detail di dalam detail, bukan menjorok keluar wadah", app.includes("kotakWadah.left + insetTabel") && app.includes("wadahRincian.clientWidth - insetTabel") && app.includes("bungkusBawah.style.left = `${insetTabel}px`") && !app.includes("bungkusBawah.style.marginLeft = `${-insetTabel}px`"));
 cek("overlay rincian yatim dibuang", app.includes("tabelRincianOverlay"));
 /* Judul menempel hanya detail berdata banyak, satu scrollbar atas
    (Zan, 17 Des 2026 16:20: 2 scroll saling menimpa, judul utama
@@ -97,7 +98,7 @@ cek("strip+penutup bawah rincian di alur sesudah tabel, tidak menimpa tombol (Za
    2026 17:33 Kelola Pengguna): penutup mulai persis di bawah tabel,
    tingginya diukur nyata, bukan asumsi bottom-29. */
 cek("penutup bawah mulai di bawah tabel, tombol baris terakhir penuh", app.includes("const atasTutupBawah = Math.ceil(kotakTabelHeader.bottom)") && app.includes("Math.ceil(kotakBawah.bottom) - atasTutupBawah") && !app.includes("kotakBawah.bottom - 29"));
-cek("penutup bawah solid navy muda (kelas penutup --aksi-header)", css.includes("Penutup scrollbar bawah solid menutupi kolom Aksi") && /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-header\);/.test(css));
+cek("penutup bawah utama solid sewarna tetangga, detail navy muda", css.includes("Penutup scrollbar bawah solid menutupi kolom Aksi") && /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-baris\);/.test(css) && /\.tabel-scrollbar-rincian-bawah-tutup-flow \{[^}]*background: var\(--aksi-header\);/.test(css));
 cek("penutup bawah yatim dibuang + sinkron pudar panel", app.includes("tutupScrollbarBawah.delete(w)") && app.includes("daftarTutup(tabel, tutupBawah)") && app.includes("daftarTutup(tabel, tutupFlowEl)"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

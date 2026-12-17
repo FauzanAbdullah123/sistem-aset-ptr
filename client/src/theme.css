@@ -1502,10 +1502,10 @@ input, select, textarea {
 .ga-shell .tabel-overflow-scroll::-webkit-scrollbar,
 .ga-shell .tabel-scrollbar-atas::-webkit-scrollbar { height: 14px; }
 .ga-shell .tabel-overflow-scroll::-webkit-scrollbar-corner,
-.ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-corner { background: var(--aksi-header); }
+.ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-corner { background: var(--aksi-baris); }
 .ga-shell .tabel-overflow-scroll::-webkit-scrollbar-track,
 .ga-shell .tabel-scrollbar-atas::-webkit-scrollbar-track {
-  background: var(--aksi-header);
+  background: var(--aksi-baris);
   border-radius: 999px;
   /* Trek rata tanpa garis/bayangan dalam: scrollbar tidak boleh
      membelah atau mengubah cover/latar di belakangnya (Zan,
@@ -1520,7 +1520,7 @@ input, select, textarea {
     color-mix(in srgb, var(--accent) 72%, white),
     var(--accent) 55%,
     color-mix(in srgb, var(--accent) 82%, black));
-  border: 3px solid var(--aksi-header);
+  border: 3px solid var(--aksi-baris);
   border-radius: 999px;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 1px 4px rgb(15 42 67 / 0.3);
 }
@@ -1539,11 +1539,13 @@ input, select, textarea {
 .ga-shell[data-theme="dark"] .tabel-scrollbar-atas::-webkit-scrollbar-thumb {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 4px rgb(0 0 0 / 0.55);
 }
-/* Latar scrollbar navy muda sama seperti cover datatable detail
-   (Zan, 17 Des 2026 18:05: "background scrollbar bagusnya warna
-   navy muda deh sama kyk cover data table detail nya"): trek +
-   overlay + border thumb + penutup memakai token judul/cover
-   detail (--aksi-header; gelap #1d334d, terang #e7ebef). */
+/* Latar scrollbar dibedakan per pola tabel (Zan, 17 Des 2026
+   18:05 + koreksi 18:09 "wah imbasnya jadi ke kelola pengguna"):
+   navy muda sewarna cover HANYA datatable detail/rincian
+   bersarang (--aksi-header; gelap #1d334d, terang #e7ebef).
+   Tabel utama (termasuk Kelola Pengguna) trek + overlay + border
+   thumb + penutupnya sewarna baris/tetangga tabel utama
+   (--aksi-baris), supaya strip bawahnya tidak belang navy muda. */
 /* Scrollbar di bawah judul kolom tabel overflow (Zan, 17 Des
    2026: bukan di atas header, dan harus stay tidak menghilang):
    overlay fixed tepat di bawah baris judul kolom, posisinya
@@ -1556,7 +1558,7 @@ input, select, textarea {
   z-index: 20;
   height: 15px;
   overflow-y: hidden;
-  background: var(--aksi-header);
+  background: var(--aksi-baris);
 }
 .ga-shell .tabel-scrollbar-atas-isi { height: 1px; }
 /* Penutup scrollbar bawah solid menutupi kolom Aksi, navy-nya
@@ -1585,8 +1587,28 @@ input, select, textarea {
      scrollbar tidak berpengaruh ke cover belakangnya. Kedalaman
      panel Aksi tetap dari bayangan sel Aksi sendiri di atas/
      bawah strip ini. */
-  background: var(--aksi-header);
+  background: var(--aksi-baris);
   box-shadow: none;
+}
+/* Pengecualian detail/rincian bersarang: latar scrollbar navy
+   muda sewarna cover datatable detail. Selector rincian lebih
+   spesifik daripada aturan tabel utama di atas. */
+.ga-shell .tabel-scrollbar-atas.tabel-scrollbar-rincian,
+.ga-shell .tabel-scrollbar-atas.tabel-scrollbar-rincian-flow,
+.ga-shell .tabel-scrollbar-atas-tutup.tabel-scrollbar-rincian-tutup {
+  background: var(--aksi-header);
+}
+.ga-shell .tabel-scrollbar-atas.tabel-scrollbar-rincian::-webkit-scrollbar-corner,
+.ga-shell .tabel-scrollbar-atas.tabel-scrollbar-rincian-flow::-webkit-scrollbar-corner {
+  background: var(--aksi-header);
+}
+.ga-shell .tabel-scrollbar-atas.tabel-scrollbar-rincian::-webkit-scrollbar-track,
+.ga-shell .tabel-scrollbar-atas.tabel-scrollbar-rincian-flow::-webkit-scrollbar-track {
+  background: var(--aksi-header);
+}
+.ga-shell .tabel-scrollbar-atas.tabel-scrollbar-rincian::-webkit-scrollbar-thumb,
+.ga-shell .tabel-scrollbar-atas.tabel-scrollbar-rincian-flow::-webkit-scrollbar-thumb {
+  border-color: var(--aksi-header);
 }
 .ga-shell .tabel-aksi-sticky.aksi-overflow.ada-scrollbar-atas tbody > tr:first-child > td,
 .ga-shell table.ada-scrollbar-atas tbody > tr:first-child > td {
