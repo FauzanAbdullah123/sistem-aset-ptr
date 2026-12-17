@@ -885,12 +885,27 @@ input, select, textarea {
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.38), 0 2px 6px rgb(0 0 0 / 0.3),
     inset 0 1px 0 rgb(255 255 255 / 0.22);
 }
-.kaca-navbawah button { border-radius: 15px; }
-.kaca-navbawah button[aria-current="page"] {
-  background-color: rgb(18 49 94 / 0.92); color: #ffffff;
+.kaca-navbawah button { border-radius: 15px; transition: color 0.25s ease; }
+.kaca-navbawah button[aria-current="page"] { color: #ffffff; }
+/* Pil indikator kaca meluncur seperti air (iOS Liquid Glass, Zan
+   17 Des 2026): spring lembut sedikit overshoot, meregang tipis
+   lewat scaleX di tengah perjalanan lalu menetap. */
+.pil-navbawah {
+  position: absolute; top: 0; bottom: 0; left: 0; z-index: 0;
+  border-radius: 15px; pointer-events: none;
+  background-color: rgb(18 49 94 / 0.92);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35),
+    inset 0 -1px 0 rgb(255 255 255 / 0.12), 0 4px 14px rgb(11 33 66 / 0.22);
+  transition: transform 0.55s cubic-bezier(0.3, 1.35, 0.4, 1);
+  will-change: transform;
 }
-.ga-shell[data-theme="dark"] .kaca-navbawah button[aria-current="page"] {
-  background-color: rgb(88 148 235 / 0.28); color: #ffffff;
+.ga-shell[data-theme="dark"] .pil-navbawah {
+  background-color: rgb(88 148 235 / 0.32);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35),
+    inset 0 -1px 0 rgb(255 255 255 / 0.1), 0 4px 14px rgb(0 0 0 / 0.35);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pil-navbawah, .kaca-navbawah button { transition: none; }
 }
 /* Konten preview: padding 20, lebar maks 1180. */
 .ga-shell main { max-width: 1180px; padding: 20px 20px 40px; }

@@ -12397,13 +12397,26 @@ export function App() {
               dari menu Scan QR yang dihapus dulu: grid-cols-5 dengan
               4 tombol membuat kolom ke-5 kosong dan menu condong kiri).
               Susunan: Dash, Aset, Kendaraan, Stok, Master (Zan, 11 Des 2026). */}
-          <div className={`grid ${isWakil ? "grid-cols-1" : "grid-cols-5"}`}>
+          <div className={`relative grid ${isWakil ? "grid-cols-1" : "grid-cols-5"}`}>
+            {/* Pil kaca meluncur seperti iOS Liquid Glass (Zan, 17 Des
+                2026): indikator berpindah mengikuti menu aktif dengan
+                transisi spring lembut, sedikit meregang lalu menetap. */}
+            {bawahTampil.indexOf(viewAktif) >= 0 && (
+              <span
+                aria-hidden
+                className="pil-navbawah"
+                style={{
+                  width: `${100 / bawahTampil.length}%`,
+                  transform: `translateX(${bawahTampil.indexOf(viewAktif) * 100}%)`,
+                }}
+              />
+            )}
             {bawahTampil.map((v) => navTampil.find((x) => x.view === v)!).map((n) => (
               <button
                 key={n.view}
                 onClick={() => go(n.view)}
                 aria-current={viewAktif === n.view ? "page" : undefined}
-                className={`group flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2.5 text-[10px] font-bold ${
+                className={`group relative z-10 flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2.5 text-[10px] font-bold ${
                   viewAktif === n.view ? "text-[var(--accent)]" : "text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]"
                 } ${btnTeks}`}
               >
