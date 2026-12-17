@@ -1316,14 +1316,14 @@ input, select, textarea {
 .ga-shell {
   --aksi-header: #e7ebef;
   --aksi-baris: #fbfcfd;
-  --aksi-header-tempel: #dde5ee;
-  --aksi-baris-tempel: #edf3fa;
+  --aksi-header-tempel: #d2deeb;
+  --aksi-baris-tempel: #e2ecf6;
 }
 .ga-shell[data-theme="dark"] {
   --aksi-header: #1d334d;
   --aksi-baris: #0e192d;
-  --aksi-header-tempel: #27415f;
-  --aksi-baris-tempel: #132740;
+  --aksi-header-tempel: #2e4c6f;
+  --aksi-baris-tempel: #173455;
 }
 /* Panel Aksi SOLID kuat, tidak pernah transparan (Zan, 17 Des
    2026: "jangan dibikin transparan, strong aja"). Sebelumnya
@@ -1383,7 +1383,16 @@ input, select, textarea {
      Apple; warna latar tetap solid sewarna tetangganya, jadi saat
      sticky lepas di ujung tidak ada lompatan warna (Zan, 17 Des
      2026). */
-  box-shadow: -10px 0 14px -10px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.28));
+  /* Kedalaman panel lebih solid (Zan, 17 Des 2026 screenshot
+     Status/Aksi: "kedalamannya dibikin lebih solid lagi sehingga
+     terlihat di atasnya melayang"): bayangan berlapis jauh+dekat
+     di kiri panel plus garis terang specular di tepi kirinya,
+     semuanya memudar mengikuti --aksi-tempel jadi mentok kanan
+     tetap menyatu tanpa sisa bayangan. */
+  box-shadow:
+    -22px 0 34px -14px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.45)),
+    -6px 0 14px -6px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.34)),
+    inset 1px 0 0 rgb(255 255 255 / calc(var(--aksi-tempel, 1) * 0.75));
   /* Pemisah vertikal hanya terasa saat menempel; mentok kanan
      menyatu tanpa pemisah (Zan, 17 Des 2026). Transisi bayangan
      pendek supaya pudarnya halus ala Apple, tanpa garis sisa. */
@@ -1393,7 +1402,10 @@ input, select, textarea {
 }
 .ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow th:last-child,
 .ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow td:last-child {
-  box-shadow: -10px 0 14px -10px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.55));
+  box-shadow:
+    -22px 0 34px -14px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.72)),
+    -6px 0 14px -6px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.58)),
+    inset 1px 0 0 rgb(255 255 255 / calc(var(--aksi-tempel, 1) * 0.22));
 }
 /* Mentok kanan: aksi tidak menempel lagi, duduk alami. Padding kiri
    dipertahankan supaya lebar kolom tidak berubah (tanpa lompatan). */
@@ -1501,10 +1513,16 @@ input, select, textarea {
   height: 15px;
   pointer-events: none;
   background: var(--aksi-baris);
-  box-shadow: -10px 0 14px -10px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.28));
+  box-shadow:
+    -22px 0 34px -14px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.45)),
+    -6px 0 14px -6px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.34)),
+    inset 1px 0 0 rgb(255 255 255 / calc(var(--aksi-tempel, 1) * 0.75));
 }
 .ga-shell[data-theme="dark"] .tabel-scrollbar-atas-tutup {
-  box-shadow: -10px 0 14px -10px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.55));
+  box-shadow:
+    -22px 0 34px -14px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.72)),
+    -6px 0 14px -6px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.58)),
+    inset 1px 0 0 rgb(255 255 255 / calc(var(--aksi-tempel, 1) * 0.22));
 }
 .ga-shell .tabel-scrollbar-atas-tutup.tutup-hover {
   background: var(--aksi-header);
@@ -1665,13 +1683,19 @@ input, select, textarea {
   position: sticky;
   right: var(--lebar-aksi, 0px);
   z-index: 2;
-  box-shadow: -10px 0 14px -10px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.28));
+  box-shadow:
+    -22px 0 34px -14px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.45)),
+    -6px 0 14px -6px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.34)),
+    inset 1px 0 0 rgb(255 255 255 / calc(var(--aksi-tempel, 1) * 0.75));
   transition: box-shadow 120ms linear;
   border-left: none;
 }
 .ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow th.kolom-status,
 .ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow td.kolom-status {
-  box-shadow: -10px 0 14px -10px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.55));
+  box-shadow:
+    -22px 0 34px -14px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.72)),
+    -6px 0 14px -6px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.58)),
+    inset 1px 0 0 rgb(255 255 255 / calc(var(--aksi-tempel, 1) * 0.22));
 }
 .ga-shell .tabel-aksi-sticky.aksi-overflow.ada-kolom-status th:last-child,
 .ga-shell .tabel-aksi-sticky.aksi-overflow.ada-kolom-status td:last-child {

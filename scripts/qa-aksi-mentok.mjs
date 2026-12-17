@@ -20,8 +20,8 @@ cek("latar Aksi solid kuat alpha 1, campuran dua warna solid (tidak transparan)"
 cek("sel tetangga solid token sama, mentok persis sewarna", css.includes(".tabel-aksi-sticky thead th {\n  background: var(--aksi-header);") && css.includes(".tabel-aksi-sticky tbody td {\n  background: var(--aksi-baris);"));
 cek("sel Aksi tanpa transisi warna tertunda", /\.tabel-aksi-sticky tbody td:last-child:not\(\[colspan\]\) \{[^}]*transition: none;/.test(css));
 cek("baris tabel tanpa transisi warna (ganti mode tidak tertinggal)", css.includes(".ga-shell tbody tr { transition: none; }"));
-cek("bayangan terang memudar", css.includes("rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.28))"));
-cek("bayangan gelap memudar", css.includes("rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.55))"));
+cek("bayangan terang memudar", css.includes("-22px 0 34px -14px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.45))"));
+cek("bayangan gelap memudar", css.includes("-22px 0 34px -14px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.72))"));
 cek("mentok: sticky lepas posisi alami", /\.aksi-overflow\.aksi-mentok th:last-child,[\s\S]*?position: static;/.test(css));
 cek("mentok: tanpa latar/bayangan kaca", /\.aksi-overflow\.aksi-mentok td:last-child \{[^}]*box-shadow: none;/.test(css));
 cek("mentok: header Aksi solid persis token header th lain", /\.aksi-mentok thead th:last-child \{\s*background: var\(--aksi-header\);/.test(css));
