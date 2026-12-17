@@ -1494,7 +1494,6 @@ input, select, textarea {
   --aksi-hapus-bg: #fdf1f1;
   --aksi-hapus-bg-hover: #fbe3e3;
   --aksi-hapus-border: #f3c2c2;
-  --aksi-hapus-text: #b91c1c;
 }
 .ga-shell[data-theme="dark"] {
   --aksi-btn-bg: #1d3d5c;
@@ -1503,7 +1502,6 @@ input, select, textarea {
   --aksi-hapus-bg: #3f2431;
   --aksi-hapus-bg-hover: #4d2c3a;
   --aksi-hapus-border: rgb(248 113 113 / 0.4);
-  --aksi-hapus-text: #fca5a5;
 }
 .ga-shell button[class*="bg-[var(--surface)]"] {
   background-color: var(--aksi-btn-bg);
@@ -1515,7 +1513,10 @@ input, select, textarea {
 .ga-shell button[class*="bg-red-50"] {
   background-color: var(--aksi-hapus-bg);
   border-color: var(--aksi-hapus-border);
-  color: var(--aksi-hapus-text);
+  /* Warna ikon hapus TIDAK ditimpa (Zan, 17 Des 2026: ikon Aksi
+     berubah) — ikon kembali persis seperti sebelum penyamaan warna
+     tombol: merah dari kelas tombolnya sendiri. Yang disamakan
+     hanya latar/border solidnya supaya tidak belang. */
 }
 .ga-shell button[class*="bg-red-50"]:not(:disabled):hover {
   background-color: var(--aksi-hapus-bg-hover);
