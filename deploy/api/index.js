@@ -336,52 +336,21 @@ async function masterIdUntukItem(it) {
 }
 
 
-/* Transaksi manual barang di luar katalog (Zan, 17 Des 2026): dulu
-   transaksi tersimpan barang_id NULL + nama bebas, sedangkan Stok
-   Gudang hanya menampilkan master stok_barang, jadi transaksi yatim
-   tidak muncul dan stoknya tidak terhitung (kasus "bawang").
-   Sekarang server memastikan master-nya ada sebelum transaksi
-   disimpan: nama sama (case-insensitive) memakai master yang ada,
-   nama baru dibuatkan master (Title Case, satuan + harga dari form,
-   kode otomatis dari jenis; jenis default AUL bila tidak dipilih),
-   lalu transaksi terhubung barang_id master itu. */
-async function pastikanMasterTransaksi(args) {
+/* Transaksi manual wajib barang katalog (Zan, 17 Des 2026): barang
+   baru diinput lewat Stok Gudang/Data Master, BUKAN dibuat otomatis
+   dari form transaksi. Dulu nama bebas tersimpan barang_id NULL
+   sehingga tidak muncul di Stok Gudang (kasus tes "bawang").
+   Sekarang server menolak nama yang tidak dikenal; nama sama
+   persis (case-insensitive) dengan katalog memakai master itu. */
+async function validasiMasterTransaksi(args) {
   const nama = titleCaseID(args.namaBarang);
   if (args.barangId != null) {
     const rows = await db(`stok_barang?id=eq.${args.barangId}&select=id,nama_barang&limit=1`);
-    if (rows && rows.length > 0) return { id: rows[0].id, nama: rows[0].nama_barang, baru: false };
+    if (rows && rows.length > 0) return { id: rows[0].id, nama: rows[0].nama_barang };
   }
   const ada = await db(`stok_barang?nama_barang=ilike.${q(nama)}&select=id,nama_barang&limit=1`);
-  if (ada && ada.length > 0) return { id: ada[0].id, nama: ada[0].nama_barang, baru: false };
-  const jenis = JENIS_BARANG[args.jenisBarang] ? args.jenisBarang : "AUL";
-  let galatTerakhir = null;
-  for (let percobaan = 0; percobaan < 3; percobaan++) {
-    const kode = await kodeBarangBerikutnya(jenis);
-    try {
-      const inserted = await db("stok_barang", {
-        method: "POST",
-        body: {
-          kode_barang: kode,
-          jenis_barang: jenis,
-          nama_barang: nama,
-          satuan: args.satuan ? titleCaseID(args.satuan) : null,
-          harga_satuan: args.hargaSatuan ?? null,
-          stok_awal: 0,
-          stok_minimum: 5,
-          keterangan: "Dari transaksi manual",
-        },
-        headers: { prefer: "return=representation" },
-      });
-      return { id: inserted?.[0]?.id ?? null, nama, baru: true };
-    } catch (e) {
-      galatTerakhir = e;
-      /* Balapan simpan bersamaan: master nama sama mungkin baru saja
-         dibuat proses lain — pakai itu, jangan duplikat/gagal. */
-      const lagi = await db(`stok_barang?nama_barang=ilike.${q(nama)}&select=id,nama_barang&limit=1`).catch(() => null);
-      if (lagi && lagi.length > 0) return { id: lagi[0].id, nama: lagi[0].nama_barang, baru: false };
-    }
-  }
-  throw galatTerakhir;
+  if (ada && ada.length > 0) return { id: ada[0].id, nama: ada[0].nama_barang };
+  throw new UserError("Barang belum ada di katalog. Tambahkan dulu lewat Stok Gudang/Data Master, lalu catat transaksinya.", 400);
 }
 
 /* ---------------- Kripto: password & sesi ---------------- */
@@ -742,9 +711,6 @@ const stokTransaksiFields = {
   tanggal: tanggalWajib,
   jenis: z.enum(["MASUK", "KELUAR"]),
   barangId: z.number().int().positive().nullable().optional(),
-  /* Jenis untuk master baru bila nama manual belum ada di katalog
-     (Zan, 17 Des 2026); kosong = AUL. Diabaikan bila barang sudah ada. */
-  jenisBarang: z.enum(["ATK", "AKB", "OBT", "ELK", "KMN", "AUL"]).optional(),
   namaBarang: z.string().trim().min(1, "Nama barang wajib diisi").max(200),
   noNota: z.string().trim().max(40).optional(),
   jumlah: z.number().min(0.0001).max(999999999),
@@ -2593,13 +2559,13 @@ const actions = {
     if (args.jenis === "KELUAR" && !args.divisi?.trim()) {
       throw new UserError("Divisi wajib dipilih untuk barang KELUAR", 400);
     }
-    const master = await pastikanMasterTransaksi(args);
+    const master = await validasiMasterTransaksi(args);
     const inserted = await db("stok_transaksi", {
       method: "POST",
       body: stokTransaksiRow({ ...args, barangId: master.id, namaBarang: master.nama }),
       headers: { prefer: "return=representation" },
     });
-    return { result: { id: inserted?.[0]?.id ?? 0, barangId: master.id, masterBaru: master.baru } };
+    return { result: { id: inserted?.[0]?.id ?? 0, barangId: master.id } };
   },
 
   async updateStokTransaksi(ctx, args) {
@@ -2607,13 +2573,13 @@ const actions = {
     if (args.jenis === "KELUAR" && !args.divisi?.trim()) {
       throw new UserError("Divisi wajib dipilih untuk barang KELUAR", 400);
     }
-    const master = await pastikanMasterTransaksi(args);
+    const master = await validasiMasterTransaksi(args);
     await db(`stok_transaksi?id=eq.${args.id}`, {
       method: "PATCH",
       body: stokTransaksiRow({ ...args, barangId: master.id, namaBarang: master.nama }),
       headers: { prefer: "return=minimal" },
     });
-    return { result: { ok: true, barangId: master.id, masterBaru: master.baru } };
+    return { result: { ok: true, barangId: master.id } };
   },
 
   async deleteStokTransaksi(ctx, args) {

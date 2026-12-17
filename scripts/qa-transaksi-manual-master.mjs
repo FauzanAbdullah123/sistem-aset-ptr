@@ -1,8 +1,8 @@
-/* QA transaksi Keluar Masuk barang manual anti-yatim (Zan, 17 Des 2026).
+/* QA transaksi Keluar Masuk wajib katalog (Zan, 17 Des 2026).
    Kasus: isi "bawang" (tidak ada di katalog) di barang MASUK dulu
    tersimpan barang_id NULL sehingga tidak muncul di Stok Gudang.
-   Sekarang server membuatkan master-nya (atau memakai master nama
-   sama case-insensitive) dan transaksi terhubung barang_id itu.
+   Arah final Zan: barang baru diinput lewat Stok Gudang/Data
+   Master, form + server menolak nama yang tidak ada di katalog.
    Menjalankan handler Netlify DAN Vercel asli dengan stub Supabase.
    Jalankan: node scripts/qa-transaksi-manual-master.mjs */
 import { pathToFileURL } from "node:url";
@@ -129,59 +129,47 @@ async function skenario(label, panggil, handler) {
   console.log(`== ${label} ==`);
   resetDB();
   const buat = (args) => panggil(handler, "createStokTransaksi", { token: "x", tanggal: "2026-12-17", ...args });
+  const PESAN = "Barang belum ada di katalog. Tambahkan dulu lewat Stok Gudang/Data Master, lalu catat transaksinya.";
 
-  // 1) Manual baru "bawang merah" MASUK -> master tercipta Title Case,
-  //    kode AUL berikutnya, transaksi terhubung, sisa = qty masuk.
-  let r = await buat({ jenis: "MASUK", barangId: null, namaBarang: "bawang merah", jumlah: 10, satuan: "Kg", hargaSatuan: 30000, total: 300000 });
-  cek("manual baru 200", r.status === 200, JSON.stringify(r.body));
-  const masterBawang = DB.stok_barang.find((b) => b.nama_barang === "Bawang Merah");
-  cek("master Bawang Merah tercipta", !!masterBawang, JSON.stringify(DB.stok_barang));
-  cek("kode AUL-008 (lanjut dari AUL-007)", masterBawang?.kode_barang === "AUL-008", masterBawang?.kode_barang);
-  cek("jenis default AUL, satuan+harga dari form", masterBawang?.jenis_barang === "AUL" && masterBawang?.satuan === "Kg" && masterBawang?.harga_satuan === 30000);
-  const trxBawang = DB.stok_transaksi.find((t) => t.nama_barang === "Bawang Merah");
-  cek("transaksi terhubung barang_id master", trxBawang?.barang_id === masterBawang?.id, JSON.stringify(trxBawang));
-  cek("sisa stok = qty masuk 10", sisaStok(masterBawang?.id) === 10, String(sisaStok(masterBawang?.id)));
-  cek("respons masterBaru=true", r.body.result?.masterBaru === true, JSON.stringify(r.body));
+  // 1) Manual tak dikenal "bawang" MASUK -> ditolak, tidak ada
+  //    master/transaksi baru tercipta.
+  let r = await buat({ jenis: "MASUK", barangId: null, namaBarang: "bawang", jumlah: 10, satuan: "Kg", hargaSatuan: 30000, total: 300000 });
+  cek("manual tak dikenal ditolak 400", r.status === 400, JSON.stringify(r.body));
+  cek("pesan penolakan jelas", (r.body.error?.message ?? "") === PESAN, JSON.stringify(r.body));
+  cek("tidak ada master Bawang tercipta", !DB.stok_barang.some((b) => b.nama_barang.toLowerCase() === "bawang"));
+  cek("tidak ada transaksi bawang baru", DB.stok_transaksi.filter((t) => t.nama_barang.toLowerCase() === "bawang").length === 1);
 
-  // 2) Nama sama beda kapital -> pakai master yang ada, tidak duplikat.
-  r = await buat({ jenis: "MASUK", barangId: null, namaBarang: "BAWANG MERAH", jumlah: 5, satuan: "Kg", hargaSatuan: 30000, total: 150000 });
-  cek("nama sama beda kapital 200", r.status === 200, JSON.stringify(r.body));
-  cek("tidak ada master duplikat", DB.stok_barang.filter((b) => b.nama_barang.toLowerCase() === "bawang merah").length === 1);
-  cek("sisa stok 15", sisaStok(masterBawang?.id) === 15, String(sisaStok(masterBawang?.id)));
+  // 2) KELUAR manual tak dikenal juga ditolak.
+  r = await buat({ jenis: "KELUAR", barangId: null, namaBarang: "Barang Ngasal", jumlah: 1, satuan: "Pcs", divisi: "Kino GT" });
+  cek("KELUAR tak dikenal ditolak 400", r.status === 400 && (r.body.error?.message ?? "") === PESAN, JSON.stringify(r.body));
 
   // 3) Barang katalog tetap normal (barangId dari katalog).
   r = await buat({ jenis: "MASUK", barangId: 1, namaBarang: "Kertas A4", jumlah: 4, satuan: "Rim", hargaSatuan: 50000, total: 200000 });
-  cek("katalog 200 + masterBaru=false", r.status === 200 && r.body.result?.masterBaru === false, JSON.stringify(r.body));
+  cek("katalog 200", r.status === 200, JSON.stringify(r.body));
   cek("sisa kertas 4", sisaStok(1) === 4, String(sisaStok(1)));
 
-  // 4) Nama katalog tanpa barangId (ketik manual persis) -> master lama.
+  // 4) Nama katalog diketik beda kapital tanpa barangId -> master lama.
   r = await buat({ jenis: "KELUAR", barangId: null, namaBarang: "kertas a4", jumlah: 1, satuan: "Rim", divisi: "Kino GT" });
   cek("ketik nama katalog KELUAR 200", r.status === 200, JSON.stringify(r.body));
   cek("tidak duplikat kertas", DB.stok_barang.filter((b) => b.nama_barang.toLowerCase() === "kertas a4").length === 1);
   cek("sisa kertas 3", sisaStok(1) === 3, String(sisaStok(1)));
 
-  // 5) Jenis dipilih untuk master baru dihormati (kode dari jenis itu).
-  r = await buat({ jenis: "MASUK", barangId: null, namaBarang: "paracetamol", jenisBarang: "OBT", jumlah: 20, satuan: "Strip", hargaSatuan: 5000, total: 100000 });
-  const masterPara = DB.stok_barang.find((b) => b.nama_barang === "Paracetamol");
-  cek("jenis OBT dihormati + kode OBT-001", masterPara?.jenis_barang === "OBT" && masterPara?.kode_barang === "OBT-001", JSON.stringify(masterPara));
+  // 5) Edit transaksi katalog lama normal.
+  const trxKertas = DB.stok_transaksi.find((t) => t.barang_id === 1 && t.jenis === "MASUK");
+  r = await panggil(handler, "updateStokTransaksi", { token: "x", id: trxKertas.id, tanggal: "2026-12-17", jenis: "MASUK", barangId: 1, namaBarang: "Kertas A4", jumlah: 6, satuan: "Rim", hargaSatuan: 50000, total: 300000 });
+  cek("edit katalog lama 200", r.status === 200, JSON.stringify(r.body));
+  cek("sisa kertas sesudah edit 5", sisaStok(1) === 5, String(sisaStok(1)));
 
-  // 6) Edit transaksi yatim lama ("bawang" id 50) -> terhubung master.
+  // 6) Edit yatim lama ke nama tak dikenal -> ditolak, data utuh.
   r = await panggil(handler, "updateStokTransaksi", { token: "x", id: 50, tanggal: "2026-12-17", jenis: "MASUK", barangId: null, namaBarang: "bawang", jumlah: 3, satuan: "Pcs" });
-  cek("edit yatim lama 200", r.status === 200, JSON.stringify(r.body));
-  const masterBawangPolos = DB.stok_barang.find((b) => b.nama_barang === "Bawang");
-  const trxYatim = DB.stok_transaksi.find((t) => t.id === 50);
-  cek("yatim lama terhubung master Bawang", !!masterBawangPolos && trxYatim?.barang_id === masterBawangPolos.id, JSON.stringify(trxYatim));
-  cek("sisa Bawang 3", sisaStok(masterBawangPolos?.id) === 3, String(sisaStok(masterBawangPolos?.id)));
+  cek("edit yatim tak dikenal ditolak 400", r.status === 400 && (r.body.error?.message ?? "") === PESAN, JSON.stringify(r.body));
+  cek("yatim lama tidak berubah", DB.stok_transaksi.find((t) => t.id === 50)?.barang_id === null);
 
-  // 7) Tidak ada transaksi yatim tersisa dari jalur create/update.
-  cek("nol transaksi barang_id NULL", DB.stok_transaksi.every((t) => t.barang_id != null), JSON.stringify(DB.stok_transaksi.filter((t) => t.barang_id == null)));
-
-  // 8) getData memuat master baru + transaksi terhubung (Stok Gudang).
+  // 7) getData: tidak ada master bawang, katalog utuh.
   r = await panggil(handler, "getData", { token: "x" });
   const stok = r.body.result?.stokBarang ?? [];
-  const trx = r.body.result?.stokTransaksi ?? [];
-  cek("getData stokBarang memuat Bawang Merah", stok.some((b) => b.namaBarang === "Bawang Merah"), JSON.stringify(stok.map((b) => b.namaBarang)));
-  cek("getData transaksi Bawang Merah barangId terisi", trx.some((t) => t.namaBarang === "Bawang Merah" && t.barangId === masterBawang?.id));
+  cek("getData tanpa master Bawang", !stok.some((b) => b.namaBarang.toLowerCase() === "bawang"));
+  cek("getData katalog Kertas A4 ada", stok.some((b) => b.namaBarang === "Kertas A4"));
 }
 
 const modNetlify = await import(pathToFileURL(join(DIR, "..", "deploy", "netlify", "functions", "api.mjs")).href + "?uji=manual1");
