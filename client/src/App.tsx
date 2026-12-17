@@ -5425,12 +5425,13 @@ function HeaderStok({ atas, judul, deskripsi, aksi }: { atas: string; judul: str
 }
 
 /* Kartu ringkasan kecil (mengikuti pola kartu di Daftar Aset). */
-function KartuRingkasan({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+function KartuRingkasan({ icon, label, value, sub }: { icon: ReactNode; label: string; value: string; sub?: string }) {
   return (
     <div className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="text-[var(--accent)]">{icon}</div>
       <p className="mt-2 truncate text-lg font-extrabold text-[var(--text)] sm:text-2xl">{value}</p>
       <p className="text-xs font-semibold text-[var(--dim)]">{label}</p>
+      {sub && <p className="mt-0.5 truncate text-[11px] text-[var(--dim)]">{sub}</p>}
     </div>
   );
 }
@@ -7567,6 +7568,10 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
      oleh seksi Minggu Berjalan, kartu ringkasan, dan tabel grup; default
      minggu berjalan. */
   const mingguIni = seninMinggu(new Date().toISOString().slice(0, 10));
+  /* Keterangan total permintaan = minggu berjalan saja, bukan akumulasi
+     seluruh periode (Zan, 17 Des 2026). Definisi minggu Senin–Minggu
+     sama dengan Summary Mingguan. */
+  const totalPermintaanMingguIni = permintaanDalamMinggu(permintaan, mingguIni).length;
   const q = search.trim().toLowerCase();
   /* Tabel hanya menampilkan minggu yang dipilih (Zan, 11 Des 2026):
      filter tanggal Dari/Sampai diganti pemilih minggu. Cari/divisi/
@@ -7941,7 +7946,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
     <div className="space-y-4">
       <HeaderStok
         atas="Manajemen Stok"
-        judul={`Permintaan Divisi — ${permintaan.length} permintaan`}
+        judul={`Permintaan Divisi — ${totalPermintaanMingguIni} permintaan minggu ini (${rentangMinggu(mingguIni)})`}
         deskripsi={isWakil ? "Permintaan barang divisi Anda. Item yang stoknya cukup berstatus Menunggu Analisa; item yang stok gudangnya tidak cukup otomatis Diajukan (Stok Kosong) menunggu pengadaan — divisi terkunci ke divisi akun Anda." : "Permintaan barang dari tiap divisi. Item stok kosong otomatis Diajukan (Stok Kosong) menunggu pengadaan — tidak ada tombol Setujui; HRGA tetap bisa menolak dari hasil analisa. Item stok cukup: Setujui langsung mengurangi stok, Diajukan bila stok tinggal sedikit, atau Tolak."}
         aksi={
           <>
@@ -7958,7 +7963,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
       />
 
       <div className={`grid grid-cols-2 gap-3 ${isWakil ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
-        <KartuRingkasan icon={<ClipboardList size={20} />} label="Total Permintaan" value={String(dasar.length)} />
+        <KartuRingkasan icon={<ClipboardList size={20} />} label="Permintaan Minggu Ini" value={String(totalPermintaanMingguIni)} sub={rentangMinggu(mingguIni)} />
         {!isWakil && <KartuRingkasan icon={<Wallet size={20} />} label="Total Disetujui" value={rupiah(totalDisetujui)} />}
         <KartuRingkasan icon={<ClipboardList size={20} />} label="Menunggu Analisa" value={String(jmlMenungguAnalisa)} />
         <KartuRingkasan icon={<CheckCircle2 size={20} />} label="Diajukan (Stok Kosong)" value={String(jmlDiajukan)} />
