@@ -1001,13 +1001,21 @@ input, select, textarea {
   border-radius: 999px; pointer-events: none;
   background: radial-gradient(100% 100% at 50% 100%, rgb(255 255 255 / 0.45), rgb(255 255 255 / 0) 75%);
 }
-/* Ikon di bawah lensa terisi penuh mengikuti kedekatan lensa
-   (--isi-ikon 0..1 dari App.tsx), ikon lain tetap outline. */
+/* Ikon di bawah lensa / aktif terisi tint tembus mengikuti
+   kedekatan lensa (--isi-ikon 0..1 dari App.tsx), ikon lain tetap
+   outline. Isian sengaja tembus (Zan, 17 Des 2026): garis detail
+   ikon harus tetap kelihatan, jangan blok oranye solid menutupi
+   garisnya — fill oranye muda transparan, stroke aksen tegas
+   sedikit menebal mengikuti isian. */
+.kaca-navbawah { --tint-ikon: #fb923c; }
+.ga-shell[data-theme="dark"] .kaca-navbawah { --tint-ikon: #fdba74; }
 .navbawah-ikon { transition: transform 0.08s linear; will-change: transform; }
 .navbawah-ikon svg {
-  fill: currentColor;
-  fill-opacity: var(--isi-ikon, 0);
-  transition: fill-opacity 0.22s ease;
+  fill: var(--tint-ikon, #fb923c);
+  fill-opacity: calc(var(--isi-ikon, 0) * 0.32);
+  stroke: currentColor;
+  stroke-width: calc(2 + var(--isi-ikon, 0) * 0.5);
+  transition: fill-opacity 0.22s ease, stroke-width 0.22s ease;
 }
 @media (prefers-reduced-motion: reduce) {
   .pil-navbawah, .kaca-navbawah button, .navbawah-ikon, .navbawah-ikon svg { transition: none; }

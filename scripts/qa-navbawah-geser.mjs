@@ -43,7 +43,8 @@ cek("CSS lensa fringe warna tepi tipis", css.includes("inset 1px 0 2px rgb(255 1
 cek("ikon aktif tetap terisi sesudah lepas", app.includes("viewAktif === n.view ? 1 : 0"));
 cek("pil kapsul bulet radius 999", /\.pil-navbawah \{[^}]*border-radius: 999px/.test(css) && css.includes("border-radius: 34px"));
 cek("pantulan kaca atas+bawah lensa", css.includes(".lensa-navbawah::before") && css.includes(".lensa-navbawah::after"));
-cek("CSS ikon fill mengikuti --isi-ikon", css.includes("fill-opacity: var(--isi-ikon, 0)"));
+cek("CSS ikon fill tint tembus mengikuti --isi-ikon", css.includes("fill-opacity: calc(var(--isi-ikon, 0) * 0.32)") && css.includes("--tint-ikon: #fb923c") && css.includes("--tint-ikon: #fdba74"));
+cek("garis ikon tetap kelihatan di atas tint (stroke tegas)", css.includes("stroke: currentColor") && css.includes("stroke-width: calc(2 + var(--isi-ikon, 0) * 0.5)"));
 cek("aksen lensa terang+gelap", css.includes("--aksen-lensa: #c2410c") && css.includes("--aksen-lensa: #fdba74"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);
