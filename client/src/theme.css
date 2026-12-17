@@ -2,6 +2,21 @@
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 
+/* Varian dark: sesudah login mengikuti pilihan pengguna di navbar
+   (.ga-shell[data-theme="dark"], tersimpan di localStorage, default
+   sistem). Di luar shell (login + scan publik) tetap mengikuti sistem
+   persis seperti sebelumnya — toggle tidak mengubah halaman login. */
+@custom-variant dark {
+  &:where(.ga-shell[data-theme="dark"], .ga-shell[data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:not(.ga-shell, .ga-shell *)) {
+      @slot;
+    }
+  }
+}
+
 @theme {
   --text-xs: 12px;
   --text-xs--line-height: 16px;
@@ -264,22 +279,38 @@ input, select, textarea {
    berlebihan, bayangan berat, gradasi header, ketebalan judul, header
    tabel, dan angka tabular. Satu commit terpisah supaya gampang
    di-revert ke d75b42a bila tidak cocok. */
+/* Set variabel LENGKAP per mode (perbaikan Zan, 17 Des 2026): poles
+   sebelumnya hanya menimpa sebagian variabel dan di mode gelap
+   --text/--dim/--surface tidak ikut diganti, sehingga teks gelap
+   tampil di kartu gelap. Sekarang tiap mode mendefinisikan semua
+   variabel berpasangan teks/latar, dipilih lewat data-theme dari
+   toggle navbar (default mengikuti sistem, pilihan tersimpan). */
 .ga-shell {
+  color-scheme: light;
   --bg: #f2f4f7;
+  --surface: #ffffff;
   --surface2: #f7f9fb;
   --text: #16283c;
-  --dim: #5d6f83;
+  --dim: #52657a;
   --border: #dbe2ea;
-  --accent: #dd5f06;
+  --accent: #c65302;
+  --on-accent: #ffffff;
+  --navy: #0f2a43;
+  --navy2: #16395c;
   letter-spacing: -0.005em;
 }
-@media (prefers-color-scheme: dark) {
-  .ga-shell {
-    --bg: #0d1826;
-    --surface2: #10202f;
-    --border: #22384f;
-    --accent: #f5821f;
-  }
+.ga-shell[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1826;
+  --surface: #152a3f;
+  --surface2: #10202f;
+  --text: #eef4fa;
+  --dim: #a9bccd;
+  --border: #2a435c;
+  --accent: #f5821f;
+  --on-accent: #ffffff;
+  --navy: #0a1c2e;
+  --navy2: #122c46;
 }
 /* Radius moderat: kartu 14px, panel dalam 12px (sebelumnya 24/16px). */
 .ga-shell .rounded-3xl { border-radius: 0.875rem; }
@@ -294,15 +325,18 @@ input, select, textarea {
 .ga-shell .shadow-lg { box-shadow: 0 2px 8px rgb(15 42 67 / 0.08); }
 .ga-shell .shadow-xl { box-shadow: 0 8px 24px rgb(15 42 67 / 0.14); }
 .ga-shell .shadow-2xl { box-shadow: 0 12px 32px rgb(15 42 67 / 0.18); }
-/* Header navy: gradasi dilembutkan jadi hampir datar, identitas tetap. */
+/* Header navy datar solid, tanpa gradasi (penegasan Zan: jangan
+   kelihatan AI), identitas navy perusahaan tetap. */
 .ga-shell section[class*="bg-gradient"] {
-  background-image: linear-gradient(120deg, var(--navy) 0%, #173a5a 100%);
+  background-image: none;
+  background-color: var(--navy);
 }
 /* Judul tidak lagi extrabold di mana-mana; cukup bold + rapat sedikit. */
 .ga-shell h1, .ga-shell h2, .ga-shell h3 {
   font-weight: 700;
   letter-spacing: -0.01em;
 }
+.ga-shell .font-extrabold { font-weight: 700; }
 /* Angka sejajar kolom (tabel, KPI, input angka). */
 .ga-shell table, .ga-shell input[type="number"] {
   font-variant-numeric: tabular-nums;
@@ -335,6 +369,19 @@ input, select, textarea {
 /* Tekan tombol tidak lagi menyusut membal. */
 .ga-shell button:active { transform: none; }
 .ga-shell ::selection { background: rgb(221 95 6 / 0.22); }
+/* Di mode gelap aksen oranye terang: teks di atasnya harus gelap
+   (putih di atas #f5821f kontrasnya hanya ±2,6:1). */
+.ga-shell[data-theme="dark"] .bg-\[var\(--accent\)\] { color: #201304; }
+/* Grafik dashboard mengikuti mode: label sumbu + garis grid +
+   tooltip memakai variabel tema, terbaca di terang maupun gelap. */
+.ga-shell .recharts-text { fill: var(--dim); }
+.ga-shell .recharts-cartesian-grid line { stroke: var(--border); }
+.ga-shell .recharts-default-tooltip {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 0.5rem;
+  color: var(--text);
+}
 /* Scrollbar ramping di area konten/sidebar. */
 .ga-shell * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 

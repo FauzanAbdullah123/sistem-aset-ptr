@@ -58,7 +58,9 @@ CalendarRange,
 ShoppingCart,
 FileSpreadsheet,
 Eye,
-Users
+Users,
+Sun,
+Moon
 } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import { api, type ApiResponse } from "./api";
@@ -10240,6 +10242,55 @@ export function App() {
      fade; reduced motion langsung buka/tutup. */
   const [drawerTerbuka, setDrawerTerbuka] = useState(false);
   const [drawerKeluar, setDrawerKeluar] = useState(false);
+  /* Mode terang/gelap sesudah login (Zan, 17 Des 2026): pilihan di
+     navbar tersimpan di localStorage; belum pernah memilih = ikuti
+     sistem (termasuk saat sistem berubah). Hanya .ga-shell yang
+     memakai data-theme ini — halaman login tidak ikut berubah. */
+  const [tema, setTema] = useState<"terang" | "gelap">(() => {
+    try {
+      const tersimpan = localStorage.getItem("ptr-tema");
+      if (tersimpan === "terang" || tersimpan === "gelap") return tersimpan;
+    } catch { /* abaikan */ }
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "gelap" : "terang";
+  });
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const ikutiSistem = () => {
+      try {
+        if (localStorage.getItem("ptr-tema")) return;
+      } catch { /* abaikan */ }
+      setTema(mq.matches ? "gelap" : "terang");
+    };
+    mq.addEventListener("change", ikutiSistem);
+    return () => mq.removeEventListener("change", ikutiSistem);
+  }, []);
+  function gantiTema() {
+    setTema((t) => {
+      const berikut = t === "gelap" ? "terang" : "gelap";
+      try { localStorage.setItem("ptr-tema", berikut); } catch { /* abaikan */ }
+      return berikut;
+    });
+  }
+  /* Menu nama pengguna di navbar (dropdown berisi Keluar). */
+  const [menuPenggunaTerbuka, setMenuPenggunaTerbuka] = useState(false);
+  const menuPenggunaRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!menuPenggunaTerbuka) return;
+    const klikLuar = (e: MouseEvent) => {
+      if (menuPenggunaRef.current && !menuPenggunaRef.current.contains(e.target as Node)) {
+        setMenuPenggunaTerbuka(false);
+      }
+    };
+    const tombolEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuPenggunaTerbuka(false);
+    };
+    document.addEventListener("mousedown", klikLuar);
+    document.addEventListener("keydown", tombolEscape);
+    return () => {
+      document.removeEventListener("mousedown", klikLuar);
+      document.removeEventListener("keydown", tombolEscape);
+    };
+  }, [menuPenggunaTerbuka]);
   const timerDrawer = useRef<number | null>(null);
   const bukaDrawer = () => {
     if (timerDrawer.current != null) window.clearTimeout(timerDrawer.current);
@@ -10315,6 +10366,7 @@ export function App() {
     setGrupTerbuka({});
     setDrawerTerbuka(false);
     setDrawerKeluar(false);
+    setMenuPenggunaTerbuka(false);
   }
 
   /* Keluar (manual / auto-logout idle / sesi ditolak server). HARUS
@@ -10895,11 +10947,18 @@ export function App() {
     setView("kartu-service");
   }
 
+  /* Judul halaman aktif untuk navbar atas. */
+  const judulHalaman =
+    viewAktif === "tambah" ? "Tambah Aset"
+    : viewAktif === "kartu-service" ? "Kartu Service"
+    : nav.find((n) => n.view === viewAktif)?.label ?? "Sistem Manajemen GA";
+  const inisialPengguna = user.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
+
   return (
     /* overflow-x-clip: pengaman terakhir supaya sisa konten yang meluber
        tidak memperlebar viewport layout HP (gejala "kepotong di kanan").
        clip (bukan hidden) supaya sticky header tetap jalan. */
-    <div className="ga-shell min-h-dvh overflow-x-clip bg-[var(--bg)] lg:flex">
+    <div className="ga-shell min-h-dvh overflow-x-clip bg-[var(--bg)] text-[var(--text)] lg:flex" data-theme={tema === "gelap" ? "dark" : "light"}>
       {/* Sidebar desktop */}
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[var(--navy)] text-white lg:flex">
         <div className="flex items-center gap-2.5 px-5 py-5">
@@ -10932,33 +10991,72 @@ export function App() {
       </aside>
 
       <div className="min-w-0 flex-1">
-        {/* Header mobile: pt minimal 12px + safe-area (pt-safe saja = 0 di
-            Safari iPhone biasa, sehingga logo/judul mepet ke tepi atas). */}
-        <header className="sticky top-0 z-30 bg-[var(--navy)] text-white lg:hidden">
-          <div className="flex items-center justify-between px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))]">
-            <div className="flex items-center gap-2 pt-2">
+        {/* Navbar atas (Zan, 17 Des 2026): judul halaman aktif, toggle
+            mode terang/gelap, dan menu nama pengguna berisi Keluar
+            (mekanisme keluar() yang sama, purge cache sesi). Di HP
+            tombol drawer + logo tetap; sidebar, drawer, dan menu
+            bawah tidak dihapus. Sticky, tidak menutupi konten. */}
+        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 pb-2.5 pt-[max(10px,env(safe-area-inset-top))] sm:px-6 lg:py-3">
+            <div className="flex min-w-0 items-center gap-2">
               <button
                 aria-label="Buka menu"
                 onClick={bukaDrawer}
-                className={`rounded-lg border border-white/20 p-2 ${btnOutline}`}
+                className={`shrink-0 rounded-lg border border-[var(--border)] p-2 text-[var(--text)] lg:hidden ${btnOutline}`}
               >
                 <Menu size={17} />
               </button>
-              <div className="flex items-center gap-2.5">
-                <LogoPtr className="h-10 w-10" />
-                <div>
-                  <p className="whitespace-nowrap text-sm font-extrabold leading-tight">Sistem Manajemen GA</p>
-                  <p className="text-[11px] text-slate-300">PT Pintu Tiga Raharja · {user}</p>
+              <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
+                <LogoPtr className="h-9 w-9 shrink-0" />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold leading-tight">Sistem Manajemen GA</p>
+                  <p className="truncate text-[11px] text-[var(--dim)]">{judulHalaman}</p>
                 </div>
               </div>
+              <p className="hidden truncate text-base font-bold lg:block">{judulHalaman}</p>
             </div>
-            <button
-              aria-label="Keluar"
-              onClick={keluar}
-              className={`mt-2 rounded-lg border border-white/20 p-2 ${btnOutline}`}
-            >
-              <LogOut size={17} />
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={gantiTema}
+                aria-label={tema === "gelap" ? "Ganti ke mode terang" : "Ganti ke mode gelap"}
+                title={tema === "gelap" ? "Mode terang" : "Mode gelap"}
+                className={`rounded-lg border border-[var(--border)] p-2 text-[var(--text)] ${btnOutline}`}
+              >
+                {tema === "gelap" ? <Sun size={17} /> : <Moon size={17} />}
+              </button>
+              <div className="relative" ref={menuPenggunaRef}>
+                <button
+                  type="button"
+                  onClick={() => setMenuPenggunaTerbuka((b) => !b)}
+                  aria-haspopup="menu"
+                  aria-expanded={menuPenggunaTerbuka}
+                  className={`flex items-center gap-2 rounded-lg border border-[var(--border)] py-1.5 pl-1.5 pr-2 text-sm font-semibold text-[var(--text)] ${btnOutline}`}
+                >
+                  <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-bold text-white">
+                    {inisialPengguna}
+                  </span>
+                  <span className="hidden max-w-40 truncate sm:block">{user}</span>
+                  <ChevronDown size={15} className="shrink-0 text-[var(--dim)]" />
+                </button>
+                {menuPenggunaTerbuka && (
+                  <div role="menu" className="animasi-buka absolute right-0 top-full z-40 mt-2 w-60 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2 shadow-xl">
+                    <div className="border-b border-[var(--border)] px-3 pb-2.5 pt-1.5">
+                      <p className="truncate text-sm font-bold text-[var(--text)]">{user}</p>
+                      <p className="truncate text-xs text-[var(--dim)]">{pengguna ? labelPeran(pengguna.role, pengguna.divisi) : "Memuat…"}</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setMenuPenggunaTerbuka(false); keluar(); }}
+                      className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-red-600 hover:bg-[var(--surface2)] dark:text-red-400 ${btnTeks}`}
+                    >
+                      <LogOut size={16} /> Keluar
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </header>
 
