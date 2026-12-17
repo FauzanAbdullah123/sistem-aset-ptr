@@ -882,6 +882,21 @@ const schemas = {
     foto: fotoWajib,
   }),
   hapusFotoTtdPengadaan: z.object({ token: tokenField, id: z.number().int().positive() }),
+  /* Penerimaan barang pengadaan (Zan, 17 Des 2026): semi-otomatis —
+     HRGA konfirmasi qty yang benar-benar tiba per item, server membuat
+     transaksi MASUK. kunciIdempoten dibuat client sekali per modal
+     dibuka; submit ulang/retry dengan kunci sama tidak menggandakan. */
+  terimaBarangPengadaan: z.object({
+    token: tokenField,
+    id: z.number().int().positive(),
+    tanggalTerima: tanggalWajib,
+    catatan: z.string().trim().max(500).optional(),
+    kunciIdempoten: z.string().trim().min(8).max(80).regex(/^[A-Za-z0-9-]+$/, "Kunci penerimaan tidak valid"),
+    items: z.array(z.object({
+      pengadaanItemId: z.number().int().positive(),
+      qtyDiterima: z.number().min(0).max(999999999),
+    })).min(1, "Minimal satu item").max(100),
+  }),
   addMaster: z.object({
     token: tokenField,
     category: categoryEnum,
@@ -1584,17 +1599,88 @@ function grupIdBaru() {
   return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function mapPengadaan(r, items, fotoTtdUrl = null) {
-  const daftar = (items || []).map((it) => ({
-    id: it.id,
-    barangId: it.barang_id ?? null,
-    namaBarang: it.nama_barang,
-    merkSpesifikasi: it.merk_spesifikasi,
-    satuan: it.satuan,
-    qty: Number(it.qty ?? 0),
-    hargaSatuan: it.harga_satuan == null ? null : Number(it.harga_satuan),
-    keterangan: it.keterangan,
-  }));
+/* Penerimaan barang pengadaan (Zan, 17 Des 2026): catatan resmi di
+   tabel pengadaan_penerimaan (migrasi 202612170001, kunci unik
+   kunci_idempoten + pengadaan_item_id). Selama migrasi belum
+   dijalankan di SQL Editor, penerimaan tetap persisten sebagai
+   transaksi MASUK bertanda khusus di keterangan — tanda yang sama
+   tetap ditulis sesudah migrasi, dan getData menggabungkan dua
+   sumber itu (dedupe kunci+item) supaya riwayat lama tidak hilang
+   dan tidak terhitung dua kali. */
+const TANDA_PENERIMAAN = /\[penerimaan-pengadaan:(\d+):(\d+):([A-Za-z0-9-]+)\]/;
+
+function penerimaanDariTransaksi(transaksiRows) {
+  const hasil = [];
+  for (const t of Array.isArray(transaksiRows) ? transaksiRows : []) {
+    if (t.jenis !== "MASUK") continue;
+    const m = TANDA_PENERIMAAN.exec(t.keterangan || "");
+    if (!m) continue;
+    hasil.push({
+      id: `trx-${t.id}`,
+      pengadaanId: Number(m[1]),
+      pengadaanItemId: Number(m[2]),
+      namaBarang: t.nama_barang,
+      qty: Number(t.jumlah ?? 0),
+      tanggal: t.tanggal,
+      oleh: t.dicatat_oleh ?? null,
+      catatan: (t.keterangan || "").replace(TANDA_PENERIMAAN, "").replace(/^Penerimaan pengadaan[^—]*—\s*/, "").trim() || null,
+      kunciIdempoten: m[3],
+    });
+  }
+  return hasil;
+}
+
+function gabungPenerimaan(barisTabel, transaksiRows, itemRows) {
+  const namaItem = new Map((Array.isArray(itemRows) ? itemRows : []).map((it) => [it.id, it.nama_barang]));
+  const perKunci = new Map();
+  for (const r of Array.isArray(barisTabel) ? barisTabel : []) {
+    perKunci.set(`${r.kunci_idempoten}:${r.pengadaan_item_id}`, {
+      id: r.id,
+      pengadaanId: r.pengadaan_id,
+      pengadaanItemId: r.pengadaan_item_id,
+      namaBarang: namaItem.get(r.pengadaan_item_id) ?? "-",
+      qty: Number(r.qty ?? 0),
+      tanggal: r.tanggal,
+      oleh: r.diterima_oleh ?? null,
+      catatan: r.catatan ?? null,
+      kunciIdempoten: r.kunci_idempoten,
+    });
+  }
+  for (const r of penerimaanDariTransaksi(transaksiRows)) {
+    const kunci = `${r.kunciIdempoten}:${r.pengadaanItemId}`;
+    if (!perKunci.has(kunci)) perKunci.set(kunci, r);
+  }
+  return [...perKunci.values()].sort((a, b) => String(a.tanggal).localeCompare(String(b.tanggal)) || String(a.id).localeCompare(String(b.id)));
+}
+
+function statusPenerimaanDari(items, penerimaan) {
+  const totalQty = (items || []).reduce((s, it) => s + Number(it.qty ?? 0), 0);
+  const totalDiterima = (penerimaan || []).reduce((s, r) => s + Number(r.qty ?? 0), 0);
+  if (totalDiterima <= 0) return "BELUM_DITERIMA";
+  return totalDiterima >= totalQty ? "LENGKAP" : "SEBAGIAN";
+}
+
+function mapPengadaan(r, items, fotoTtdUrl = null, penerimaan = []) {
+  const diterimaPerItem = new Map();
+  for (const rec of penerimaan || []) {
+    diterimaPerItem.set(rec.pengadaanItemId, (diterimaPerItem.get(rec.pengadaanItemId) ?? 0) + Number(rec.qty ?? 0));
+  }
+  const daftar = (items || []).map((it) => {
+    const qty = Number(it.qty ?? 0);
+    const qtyDiterima = diterimaPerItem.get(it.id) ?? 0;
+    return {
+      id: it.id,
+      barangId: it.barang_id ?? null,
+      namaBarang: it.nama_barang,
+      merkSpesifikasi: it.merk_spesifikasi,
+      satuan: it.satuan,
+      qty,
+      qtyDiterima,
+      sisaBelumDiterima: Math.max(0, qty - qtyDiterima),
+      hargaSatuan: it.harga_satuan == null ? null : Number(it.harga_satuan),
+      keterangan: it.keterangan,
+    };
+  });
   const subtotal = daftar.reduce((s, it) => s + (it.qty || 0) * (it.hargaSatuan || 0), 0);
   return {
     id: r.id,
@@ -1607,6 +1693,8 @@ function mapPengadaan(r, items, fotoTtdUrl = null) {
     fotoTtdUrl,
     verifikasiFoto: r.verifikasi_foto ?? null,
     alasanVerifikasi: r.alasan_verifikasi ?? null,
+    statusPenerimaan: statusPenerimaanDari(daftar, penerimaan),
+    penerimaan: (penerimaan || []).map(({ kunciIdempoten, pengadaanId, ...rec }) => rec),
     items: daftar,
     subtotal,
     /* Total = subtotal saja — PPN dihapus (Zan, 11 Des 2026 09:22 WIB).
@@ -1776,6 +1864,19 @@ async function ambilPengadaan(id) {
   return rows?.[0] ?? null;
 }
 
+/* Riwayat penerimaan satu pengadaan dari dua sumber (tabel
+   pengadaan_penerimaan bila migrasi sudah jalan + tanda transaksi
+   MASUK), digabung tanpa dobel. */
+async function penerimaanPengadaan(pengadaanId) {
+  const [barisTabel, transaksiRows, itemRows] = await Promise.all([
+    dbAman(`pengadaan_penerimaan?pengadaan_id=eq.${pengadaanId}&select=*&order=tanggal.asc,id.asc`),
+    dbAman("stok_transaksi?jenis=eq.MASUK&select=*&order=tanggal.asc,id.asc"),
+    dbAman(`pengadaan_item?pengadaan_id=eq.${pengadaanId}&select=id,nama_barang`),
+  ]);
+  return gabungPenerimaan(barisTabel, transaksiRows, itemRows)
+    .filter((r) => r.pengadaanId === pengadaanId);
+}
+
 /* ---------------- Aksi ---------------- */
 
 const actions = {
@@ -1913,7 +2014,7 @@ const actions = {
        nama HRGA diturunkan dari satu query users yang sama (sebelumnya
        namaHrga() query terpisah sesudahnya). Signed URL semua foto
        (aset + form pengadaan) diambil batch dalam satu request. */
-    const [masters, rows, kendaraanRows, servisRows, gudangRows, barangRows, transaksiRows, permintaanRows, pengadaanRows, pengadaanItemRows, userRows] = await Promise.all([
+    const [masters, rows, kendaraanRows, servisRows, gudangRows, barangRows, transaksiRows, permintaanRows, pengadaanRows, pengadaanItemRows, penerimaanRows, userRows] = await Promise.all([
       db("master_items?select=*&order=category.asc,name.asc"),
       db("assets?select=*&order=id.desc"),
       db("kendaraan?select=*&order=nomor_polisi.asc"),
@@ -1925,6 +2026,9 @@ const actions = {
       dbAman("permintaan_barang?select=*&order=tanggal.desc,id.desc"),
       dbAman("pengadaan?select=*&order=tanggal_pengajuan.desc,id.desc"),
       dbAman("pengadaan_item?select=*&order=id.asc"),
+      /* dbAman: tabel penerimaan baru ada setelah migrasi 202612170001;
+         sebelum itu riwayat dibaca dari tanda di transaksi MASUK. */
+      dbAman("pengadaan_penerimaan?select=*&order=tanggal.asc,id.asc"),
       db("users?select=id,nama,role,aktif&order=id.asc"),
     ]);
     const namaById = new Map((userRows || []).map((u) => [u.id, u.nama]));
@@ -1933,6 +2037,11 @@ const actions = {
     for (const it of pengadaanItemRows || []) {
       if (!itemRowsByPengadaan.has(it.pengadaan_id)) itemRowsByPengadaan.set(it.pengadaan_id, []);
       itemRowsByPengadaan.get(it.pengadaan_id).push(it);
+    }
+    const penerimaanByPengadaan = new Map();
+    for (const rec of gabungPenerimaan(penerimaanRows, transaksiRows, pengadaanItemRows)) {
+      if (!penerimaanByPengadaan.has(rec.pengadaanId)) penerimaanByPengadaan.set(rec.pengadaanId, []);
+      penerimaanByPengadaan.get(rec.pengadaanId).push(rec);
     }
     /* Nama HRGA untuk default kolom pemohon pengadaan (Zan, 11 Des
        2026): akun ADMIN aktif id terkecil, sama seperti namaHrga(). */
@@ -1962,7 +2071,7 @@ const actions = {
         stokTransaksi: (transaksiRows || []).map(mapStokTransaksi),
         permintaan: (permintaanRows || []).map((r) => mapPermintaan(r, namaById, false)),
         pengadaan: (pengadaanRows || []).map((p) =>
-          mapPengadaan(p, itemRowsByPengadaan.get(p.id) || [], fotoUrls.get(p.foto_ttd_key) ?? null)),
+          mapPengadaan(p, itemRowsByPengadaan.get(p.id) || [], fotoUrls.get(p.foto_ttd_key) ?? null, penerimaanByPengadaan.get(p.id) || [])),
         stats: {
           totalUnit: list.length,
           totalHargaBeli: list.reduce((s, r) => s + Number(r.harga_beli), 0),
@@ -2697,6 +2806,9 @@ const actions = {
        pengadaanRow() selalu memaksa status kembali ke "DIAJUKAN". */
     const lama = await ambilPengadaan(args.id);
     if (!lama) throw new UserError("Pengajuan tidak ditemukan", 404);
+    if ((await penerimaanPengadaan(args.id)).length > 0) {
+      throw new UserError("Pengajuan yang barangnya sudah diterima tidak bisa diedit — riwayat penerimaan dan stok harus tetap utuh");
+    }
     await db(`pengadaan?id=eq.${args.id}`, {
       method: "PATCH",
       body: { ...pengadaanRow(args), status: lama.status },
@@ -2719,6 +2831,9 @@ const actions = {
 
   async updateStatusPengadaan(ctx, args) {
     await requireAdmin(ctx.event);
+    if (args.status === "DITOLAK" && (await penerimaanPengadaan(args.id)).length > 0) {
+      throw new UserError("Pengajuan yang barangnya sudah diterima tidak bisa ditolak");
+    }
     await db(`pengadaan?id=eq.${args.id}`, {
       method: "PATCH",
       body: { status: args.status },
@@ -2793,8 +2908,188 @@ const actions = {
     return { result: { ok: true, status: lama.status } };
   },
 
+  /* Penerimaan barang tiba di HO (Zan, 17 Des 2026): semi-otomatis.
+     Hanya pengadaan DISETUJUI Finance; HRGA/Owner/Super Admin saja
+     (requireAdmin menolak wakil). Qty per item divalidasi terhadap
+     sisa belum diterima. Anti-dobel: kunciIdempoten yang sama
+     (submit ulang/retry/dobel klik) mengembalikan hasil lama tanpa
+     membuat transaksi MASUK kedua — ditegakkan unik di tabel
+     pengadaan_penerimaan bila migrasi sudah jalan, dan cek tanda
+     transaksi MASUK sebelum migrasi. Stok nambah lewat transaksi
+     MASUK; permintaan Diajukan TIDAK otomatis disetujui. */
+  async terimaBarangPengadaan(ctx, args) {
+    const me = await requireAdmin(ctx.event);
+    const pengadaanRows = await db(`pengadaan?id=eq.${args.id}&select=*&limit=1`);
+    const pengadaan = pengadaanRows?.[0];
+    if (!pengadaan) throw new UserError("Pengajuan tidak ditemukan", 404);
+    if (pengadaan.status !== "DISETUJUI") {
+      throw new UserError("Barang hanya bisa diterima untuk pengajuan yang sudah disetujui Manager/Finance");
+    }
+    const itemRows = await db(`pengadaan_item?pengadaan_id=eq.${args.id}&select=*&order=id.asc`);
+    const itemById = new Map((itemRows || []).map((it) => [it.id, it]));
+    const penerimaanLama = await penerimaanPengadaan(args.id);
+    if (penerimaanLama.some((r) => r.kunciIdempoten === args.kunciIdempoten)) {
+      return { result: { ok: true, duplikat: true, statusPenerimaan: statusPenerimaanDari(itemRows, penerimaanLama) } };
+    }
+    const diterimaPerItem = new Map();
+    for (const r of penerimaanLama) {
+      diterimaPerItem.set(r.pengadaanItemId, (diterimaPerItem.get(r.pengadaanItemId) ?? 0) + Number(r.qty ?? 0));
+    }
+    const rencana = [];
+    const terlihat = new Set();
+    for (const masuk of args.items) {
+      const item = itemById.get(masuk.pengadaanItemId);
+      if (!item) throw new UserError("Ada item yang bukan bagian pengajuan ini");
+      if (terlihat.has(item.id)) throw new UserError(`Item ${item.nama_barang} dikirim dua kali`);
+      terlihat.add(item.id);
+      const qty = Number(masuk.qtyDiterima);
+      const sisa = Number(item.qty ?? 0) - (diterimaPerItem.get(item.id) ?? 0);
+      if (qty > sisa) {
+        throw new UserError(`Qty diterima ${item.nama_barang} (${qty}) melebihi sisa belum diterima (${sisa})`);
+      }
+      if (qty > 0) rencana.push({ item, qty });
+    }
+    if (rencana.length === 0) {
+      throw new UserError("Isi qty diterima minimal satu item");
+    }
+    /* Tabel penerimaan ada? Probe sekali: sebelum migrasi 202612170001
+       jalan, query gagal dan penerimaan dicatat lewat tanda di
+       transaksi MASUK saja (tetap persisten + terbaca getData). */
+    const tabelAda = await db("pengadaan_penerimaan?select=id&limit=1").then(() => true).catch(() => false);
+    let barisPenerimaan = [];
+    if (tabelAda) {
+      try {
+        barisPenerimaan = await db("pengadaan_penerimaan", {
+          method: "POST",
+          body: rencana.map(({ item, qty }) => ({
+            pengadaan_id: args.id,
+            pengadaan_item_id: item.id,
+            qty,
+            tanggal: args.tanggalTerima,
+            catatan: args.catatan || null,
+            diterima_oleh: me.nama,
+            kunci_idempoten: args.kunciIdempoten,
+          })),
+          headers: { prefer: "return=representation" },
+        });
+      } catch (e) {
+        /* Bentrok kunci unik = submit yang sama sudah masuk duluan. */
+        if (e.status === 409) {
+          const kini = await penerimaanPengadaan(args.id);
+          return { result: { ok: true, duplikat: true, statusPenerimaan: statusPenerimaanDari(itemRows, kini) } };
+        }
+        throw e;
+      }
+    }
+    try {
+      const [gudang, transaksiLama] = await Promise.all([
+        db("stok_gudang?select=id&order=id.asc&limit=1"),
+        db("stok_transaksi?jenis=eq.MASUK&select=barang_id,nama_barang,supplier,tanggal,id&order=tanggal.desc,id.desc"),
+      ]);
+      const supplierTerakhir = (item) => {
+        const cocok = (transaksiLama || []).find((t) => t.supplier && (
+          (item.barang_id != null && t.barang_id === item.barang_id) ||
+          String(t.nama_barang || "").trim().toLowerCase() === String(item.nama_barang || "").trim().toLowerCase()
+        ));
+        return cocok?.supplier ?? null;
+      };
+      const barisTransaksi = [];
+      for (const { item, qty } of rencana) {
+        /* Barang manual belum di master: buatkan master supaya stoknya
+           benar-benar terhitung (sisa stok dihitung per master). */
+        let barangId = item.barang_id ?? null;
+        if (barangId == null) {
+          const ada = await db(`stok_barang?nama_barang=ilike.${q(titleCaseID(item.nama_barang))}&select=id&limit=1`);
+          barangId = ada?.[0]?.id ?? null;
+          if (barangId == null) {
+            const kode = await kodeBarangBerikutnya("AUL");
+            const dibuat = await db("stok_barang", {
+              method: "POST",
+              body: {
+                kode_barang: kode,
+                jenis_barang: "AUL",
+                nama_barang: titleCaseID(item.nama_barang),
+                satuan: item.satuan ? titleCaseID(item.satuan) : null,
+                harga_satuan: item.harga_satuan ?? null,
+                stok_awal: 0,
+                stok_minimum: 5,
+                keterangan: "Dari penerimaan pengadaan",
+              },
+              headers: { prefer: "return=representation" },
+            });
+            barangId = dibuat?.[0]?.id ?? null;
+          }
+          if (barangId != null) {
+            await db(`pengadaan_item?id=eq.${item.id}`, {
+              method: "PATCH",
+              body: { barang_id: barangId },
+              headers: { prefer: "return=minimal" },
+            }).catch(() => {});
+          }
+        }
+        const harga = item.harga_satuan == null ? null : Number(item.harga_satuan);
+        barisTransaksi.push({
+          tanggal: args.tanggalTerima,
+          jenis: "MASUK",
+          barang_id: barangId,
+          nama_barang: item.nama_barang,
+          no_nota: null,
+          jumlah: qty,
+          satuan: item.satuan || null,
+          harga_satuan: harga,
+          total: harga == null ? null : Math.round(qty * harga),
+          supplier: supplierTerakhir(item),
+          gudang_id: gudang?.[0]?.id ?? null,
+          divisi: pengadaan.divisi,
+          dicatat_oleh: me.nama,
+          permintaan_id: null,
+          keterangan: `Penerimaan pengadaan #${args.id} (${pengadaan.divisi} — ${pengadaan.periode_kebutuhan})${args.catatan ? ` — ${args.catatan}` : ""} [penerimaan-pengadaan:${args.id}:${item.id}:${args.kunciIdempoten}]`,
+        });
+      }
+      const transaksiBaru = await db("stok_transaksi", {
+        method: "POST",
+        body: barisTransaksi,
+        headers: { prefer: "return=representation" },
+      });
+      /* Tautkan baris penerimaan ke transaksi MASUK-nya. */
+      if (tabelAda && Array.isArray(barisPenerimaan) && Array.isArray(transaksiBaru)) {
+        for (let i = 0; i < barisPenerimaan.length; i++) {
+          if (transaksiBaru[i]?.id != null) {
+            await db(`pengadaan_penerimaan?id=eq.${barisPenerimaan[i].id}`, {
+              method: "PATCH",
+              body: { stok_transaksi_id: transaksiBaru[i].id },
+              headers: { prefer: "return=minimal" },
+            }).catch(() => {});
+          }
+        }
+      }
+    } catch (e) {
+      /* Transaksi MASUK gagal: batalkan baris penerimaan supaya
+         kunci idempoten bisa dipakai ulang untuk retry yang sah. */
+      if (tabelAda && Array.isArray(barisPenerimaan)) {
+        for (const r of barisPenerimaan) {
+          await db(`pengadaan_penerimaan?id=eq.${r.id}`, { method: "DELETE" }).catch(() => {});
+        }
+      }
+      throw e;
+    }
+    const kini = await penerimaanPengadaan(args.id);
+    return {
+      result: {
+        ok: true,
+        duplikat: false,
+        jumlahItem: rencana.length,
+        totalQty: rencana.reduce((s, r) => s + r.qty, 0),
+        statusPenerimaan: statusPenerimaanDari(itemRows, kini),
+      },
+    };
+  },
+
   async deletePengadaan(ctx, args) {
     await requireAdmin(ctx.event);
+    if ((await penerimaanPengadaan(args.id)).length > 0) {
+      throw new UserError("Pengajuan yang barangnya sudah diterima tidak bisa dihapus — stok dan riwayat penerimaan harus tetap utuh");
+    }
     const lama = await ambilPengadaan(args.id);
     /* Kembalikan permintaan yang tertaut: pengadaan_id di-set null
        otomatis oleh FK on delete set null, jadi ambil dulu

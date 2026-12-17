@@ -137,8 +137,10 @@ type StokGudang = { id: number; kode: string; nama: string; lokasi: string | nul
 type StokBarang = { id: number; kodeBarang: string; jenisBarang: string | null; namaBarang: string; satuan: string | null; hargaSatuan: number | null; stokAwal: number; stokMinimum: number; keterangan: string | null };
 type StokTransaksi = { id: number; tanggal: string; jenis: "MASUK" | "KELUAR"; barangId: number | null; namaBarang: string; noNota: string | null; jumlah: number; satuan: string | null; hargaSatuan: number | null; total: number | null; supplier: string | null; gudangId: number | null; divisi: string | null; dicatatOleh: string | null; permintaanId: number | null; keterangan: string | null };
 type Permintaan = { id: number; tanggal: string; divisi: string; pemohon: string | null; diajukanOleh: string | null; userId: number | null; grupId: string | null; pengadaanId: number | null; statusSebelumGabung: "DIAJUKAN" | "DISETUJUI" | null; barangId: number | null; namaBarang: string; spesifikasi: string | null; jumlah: number | null; satuan: string | null; hargaSatuan: number | null; total: number | null; status: "MENUNGGU ANALISA" | "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DALAM PENGADAAN" };
-type PengadaanItem = { id: number; barangId: number | null; namaBarang: string; merkSpesifikasi: string | null; satuan: string | null; qty: number; hargaSatuan: number | null; keterangan: string | null };
-type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null };
+type PengadaanItem = { id: number; barangId: number | null; namaBarang: string; merkSpesifikasi: string | null; satuan: string | null; qty: number; qtyDiterima: number; sisaBelumDiterima: number; hargaSatuan: number | null; keterangan: string | null };
+type PenerimaanPengadaan = { id: number | string; pengadaanItemId: number; namaBarang: string; qty: number; tanggal: string; oleh: string | null; catatan: string | null };
+type StatusPenerimaan = "BELUM_DITERIMA" | "SEBAGIAN" | "LENGKAP";
+type Pengadaan = { id: number; tanggalPengajuan: string; periodeKebutuhan: string; divisi: string; pemohon: string; status: "DIAJUKAN" | "DISETUJUI" | "DITOLAK"; keterangan: string | null; items: PengadaanItem[]; subtotal: number; grandTotal: number; fotoTtdUrl: string | null; verifikasiFoto: "MENUNGGU" | "VALID" | "TIDAK_VALID" | null; alasanVerifikasi: string | null; statusPenerimaan: StatusPenerimaan; penerimaan: PenerimaanPengadaan[] };
 /* Pengguna Sistem Manajemen GA (Kelola Pengguna, Zan 11 Des 2026):
    SUPER_ADMIN = Super Admin (Zan — akses penuh + kelola akun semua
    peran); OWNER = Pak Yudha (sejak 12 Des 2026 haknya SAMA seperti
@@ -5426,6 +5428,18 @@ function PillStatus({ status, permintaan }: { status: string; permintaan?: boole
   return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${kelas}`}>{permintaan ? labelStatusPermintaan(status) : status}</span>;
 }
 
+/* Label status penerimaan barang pengadaan (Zan, 17 Des 2026). */
+function PillPenerimaan({ status }: { status: StatusPenerimaan }) {
+  const label = status === "LENGKAP" ? "Diterima Lengkap" : status === "SEBAGIAN" ? "Diterima Sebagian" : "Belum Diterima";
+  const kelas =
+    status === "LENGKAP"
+      ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300"
+      : status === "SEBAGIAN"
+        ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+        : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
+  return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${kelas}`}>{label}</span>;
+}
+
 /* Header kolom yang bisa diurutkan (klik untuk ganti arah). */
 type Urutan = { kunci: string; arah: "naik" | "turun" };
 function ThUrut({ label, kunci, urut, onUrut, kanan }: { label: string; kunci: string; urut: Urutan; onUrut: (u: Urutan) => void; kanan?: boolean }) {
@@ -8839,6 +8853,15 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
   const [unggahFoto, setUnggahFoto] = useState(false);
   const [errorFoto, setErrorFoto] = useState("");
   const [confirmHapusFotoTtd, setConfirmHapusFotoTtd] = useState(false);
+  /* Modal Barang Diterima (Zan, 17 Des 2026): qty per item default
+     sisa belum diterima; kunci idempoten dibuat sekali saat modal
+     dibuka supaya dobel klik/retry tidak menggandakan stok. */
+  const [terimaTerbuka, setTerimaTerbuka] = useState(false);
+  const [terimaTanggal, setTerimaTanggal] = useState("");
+  const [terimaCatatan, setTerimaCatatan] = useState("");
+  const [terimaQty, setTerimaQty] = useState<Record<number, string>>({});
+  const [terimaKunci, setTerimaKunci] = useState("");
+  const [terimaError, setTerimaError] = useState("");
   /* Gabung Permintaan ke Pengadaan (Zan, 11 Des 2026): pilih minggu +
      centang permintaan, barang yang sama qty-nya dijumlah jadi satu
      pengadaan baru. */
@@ -8921,12 +8944,14 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
         pemohon: gabungPemohon.trim(),
         status: "DIAJUKAN",
         keterangan: `Gabungan ${gabungTerpilih.size} permintaan divisi`,
-        items: gabungPratinjau.map((it, i) => ({ id: idSementara - i - 1, barangId: it.barangId ?? null, namaBarang: it.namaBarang, merkSpesifikasi: null, satuan: it.satuan ?? null, qty: it.qty, hargaSatuan: it.hargaSatuan ?? null, keterangan: null })),
+        items: gabungPratinjau.map((it, i) => ({ id: idSementara - i - 1, barangId: it.barangId ?? null, namaBarang: it.namaBarang, merkSpesifikasi: null, satuan: it.satuan ?? null, qty: it.qty, qtyDiterima: 0, sisaBelumDiterima: it.qty, hargaSatuan: it.hargaSatuan ?? null, keterangan: null })),
         subtotal,
         grandTotal: subtotal,
         fotoTtdUrl: null,
         verifikasiFoto: null,
         alasanVerifikasi: null,
+        statusPenerimaan: "BELUM_DITERIMA",
+        penerimaan: [],
       };
       queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPengadaan(lama, { jenis: "gabung", baris, permintaanIds: [...gabungTerpilih] }) : lama));
       return { sebelumnya, idSementara };
@@ -9065,12 +9090,12 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
       const sebelumnya = queryClient.getQueryData<Data>(["data", sesiEpoch()]);
       const items: PengadaanItem[] = form.items
         .filter((it) => it.namaBarang.trim() !== "")
-        .map((it, i) => ({ id: -Date.now() - i, barangId: it.barangId ?? null, namaBarang: it.namaBarang.trim(), merkSpesifikasi: it.merkSpesifikasi.trim() || null, satuan: it.satuan.trim() || null, qty: Number(it.qty) || 0, hargaSatuan: it.hargaSatuan === "" ? null : Number(it.hargaSatuan), keterangan: it.keterangan.trim() || null }));
+        .map((it, i) => ({ id: -Date.now() - i, barangId: it.barangId ?? null, namaBarang: it.namaBarang.trim(), merkSpesifikasi: it.merkSpesifikasi.trim() || null, satuan: it.satuan.trim() || null, qty: Number(it.qty) || 0, qtyDiterima: 0, sisaBelumDiterima: Number(it.qty) || 0, hargaSatuan: it.hargaSatuan === "" ? null : Number(it.hargaSatuan), keterangan: it.keterangan.trim() || null }));
       const subtotal = items.reduce((s, it) => s + it.qty * (it.hargaSatuan ?? 0), 0);
       if (editingId != null) {
         queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPengadaan(lama, { jenis: "ubah", id: editingId, patch: { tanggalPengajuan: form.tanggalPengajuan, periodeKebutuhan: form.periodeKebutuhan.trim(), divisi: form.divisi.trim(), pemohon: form.pemohon.trim(), keterangan: form.keterangan.trim() || null, items, subtotal, grandTotal: subtotal } }) : lama));
       } else {
-        const baris: Pengadaan = { id: -Date.now(), tanggalPengajuan: form.tanggalPengajuan, periodeKebutuhan: form.periodeKebutuhan.trim(), divisi: form.divisi.trim(), pemohon: form.pemohon.trim(), status: "DIAJUKAN", keterangan: form.keterangan.trim() || null, items, subtotal, grandTotal: subtotal, fotoTtdUrl: null, verifikasiFoto: null, alasanVerifikasi: null };
+        const baris: Pengadaan = { id: -Date.now(), tanggalPengajuan: form.tanggalPengajuan, periodeKebutuhan: form.periodeKebutuhan.trim(), divisi: form.divisi.trim(), pemohon: form.pemohon.trim(), status: "DIAJUKAN", keterangan: form.keterangan.trim() || null, items, subtotal, grandTotal: subtotal, fotoTtdUrl: null, verifikasiFoto: null, alasanVerifikasi: null, statusPenerimaan: "BELUM_DITERIMA", penerimaan: [] };
         queryClient.setQueryData<Data>(["data", sesiEpoch()], (lama) => (lama ? optimisPengadaan(lama, { jenis: "tambah", baris }) : lama));
       }
       return { sebelumnya };
@@ -9134,6 +9159,49 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
     },
     onError: (e) => setErrorFoto(e instanceof Error ? e.message : "Gagal menghapus foto"),
   });
+
+  const terimaBarang = useMutation({
+    mutationFn: async () => {
+      if (!detail) throw new Error("Pengajuan tidak ditemukan");
+      const items = detail.items.map((it) => ({
+        pengadaanItemId: it.id,
+        qtyDiterima: Number(terimaQty[it.id] ?? 0) || 0,
+      }));
+      if (items.every((it) => it.qtyDiterima <= 0)) throw new Error("Isi qty diterima minimal satu item");
+      const apiTerima = api as unknown as {
+        terimaBarangPengadaan: (args: Record<string, unknown>) => Promise<{ ok: boolean; duplikat: boolean; statusPenerimaan: StatusPenerimaan }>;
+      };
+      return apiTerima.terimaBarangPengadaan({
+        token: sesiToken(),
+        id: detail.id,
+        tanggalTerima: terimaTanggal,
+        catatan: terimaCatatan.trim() || undefined,
+        kunciIdempoten: terimaKunci,
+        items,
+      });
+    },
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
+      setTerimaTerbuka(false);
+      setTerimaError("");
+      notify(res.duplikat
+        ? "Penerimaan ini sudah tercatat sebelumnya — stok tidak digandakan"
+        : res.statusPenerimaan === "LENGKAP"
+          ? "Barang diterima lengkap — stok gudang sudah bertambah"
+          : "Penerimaan sebagian tercatat — stok gudang sudah bertambah");
+    },
+    onError: (e) => setTerimaError(e instanceof Error ? e.message : "Gagal mencatat penerimaan"),
+  });
+
+  function bukaTerima() {
+    if (!detail) return;
+    setTerimaTanggal(new Date().toISOString().slice(0, 10));
+    setTerimaCatatan("");
+    setTerimaQty(Object.fromEntries(detail.items.map((it) => [it.id, String(it.sisaBelumDiterima)])));
+    setTerimaKunci(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `terima-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+    setTerimaError("");
+    setTerimaTerbuka(true);
+  }
 
   async function pilihFotoTtd(file: File | undefined) {
     if (!file || !detail) return;
@@ -9242,7 +9310,10 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
               <h2 className="mt-1 text-xl font-extrabold text-[var(--text)]">{detail.divisi} — {detail.periodeKebutuhan}</h2>
               <p className="mt-1 text-sm text-[var(--dim)]">Diajukan {tanggalID(detail.tanggalPengajuan)} oleh {detail.pemohon}</p>
             </div>
-            <PillStatus status={detail.status} />
+            <span className="flex flex-wrap gap-1.5">
+              <PillStatus status={detail.status} />
+              {detail.status === "DISETUJUI" && <PillPenerimaan status={detail.statusPenerimaan} />}
+            </span>
           </div>
           <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
             <p className="text-[var(--dim)]">Tanggal Pengajuan: <strong className="text-[var(--text)]">{tanggalID(detail.tanggalPengajuan)}</strong></p>
@@ -9259,6 +9330,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
                   <th className="py-2 pr-2">Merk / Spesifikasi</th>
                   <th className="py-2 pr-2">Satuan</th>
                   <th className="py-2 pr-2 text-right">Qty</th>
+                  <th className="py-2 pr-2 text-right">Diterima</th>
                   <th className="py-2 pr-2 text-right">Harga Satuan</th>
                   <th className="py-2 pr-2 text-right">Total Harga</th>
                   <th className="py-2">Keterangan / Urgensi</th>
@@ -9272,6 +9344,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
                     <td className="py-2.5 pr-2 text-[var(--text)]">{it.merkSpesifikasi ?? "—"}</td>
                     <td className="py-2.5 pr-2 text-[var(--text)]">{it.satuan ?? "—"}</td>
                     <td className="py-2.5 pr-2 text-right text-[var(--text)]">{it.qty}</td>
+                    <td className="py-2.5 pr-2 text-right text-[var(--text)]">{it.qtyDiterima}{it.sisaBelumDiterima > 0 && detail.status === "DISETUJUI" ? <span className="block text-[11px] font-semibold text-[var(--dim)]">sisa {it.sisaBelumDiterima}</span> : null}</td>
                     <td className="py-2.5 pr-2 text-right text-[var(--text)]">{it.hargaSatuan == null ? "—" : rupiah(it.hargaSatuan)}</td>
                     <td className="py-2.5 pr-2 text-right font-semibold text-[var(--text)]">{it.hargaSatuan == null ? "—" : rupiah(it.qty * it.hargaSatuan)}</td>
                     <td className="py-2.5 text-[var(--text)]">{it.keterangan ?? "—"}</td>
@@ -9280,7 +9353,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-[var(--border)] font-extrabold text-[var(--text)]">
-                  <td colSpan={6} className="py-2 pr-2 text-right">TOTAL</td>
+                  <td colSpan={7} className="py-2 pr-2 text-right">TOTAL</td>
                   <td className="py-2 pr-2 text-right">{rupiah(detail.grandTotal)}</td>
                   <td />
                 </tr>
@@ -9357,6 +9430,37 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
             {errorFoto && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{errorFoto}</p>}
           </div>
 
+          {detail.status === "DISETUJUI" && (
+            <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface2)] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-extrabold text-[var(--text)]">Penerimaan Barang</h3>
+                <PillPenerimaan status={detail.statusPenerimaan} />
+              </div>
+              <p className="mt-0.5 text-sm text-[var(--dim)]">
+                {detail.statusPenerimaan === "LENGKAP"
+                  ? "Semua item sudah diterima dan stok gudang sudah bertambah. Distribusikan ke divisi lewat menu Permintaan Divisi (tombol Setujui)."
+                  : "Barang tiba di HO? Konfirmasi jumlah yang benar-benar diterima — stok gudang langsung bertambah dan tercatat sebagai transaksi MASUK. Boleh diterima sebagian."}
+              </p>
+              {detail.penerimaan.length > 0 && (
+                <ul className="mt-3 space-y-1.5 text-sm text-[var(--text)]">
+                  {detail.penerimaan.map((r) => (
+                    <li key={r.id} className="flex flex-wrap gap-x-2">
+                      <span className="font-semibold">{tanggalID(r.tanggal)}</span>
+                      <span>{r.namaBarang} × {r.qty}</span>
+                      {r.oleh && <span className="text-[var(--dim)]">oleh {r.oleh}</span>}
+                      {r.catatan && <span className="text-[var(--dim)]">— {r.catatan}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {detail.statusPenerimaan !== "LENGKAP" && (
+                <button type="button" onClick={bukaTerima} className={`mt-3 flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
+                  <Package size={16} /> Barang Diterima
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" onClick={() => setCetak(detail)} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
               <Printer size={16} /> Cetak Form Pengajuan
@@ -9370,6 +9474,52 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
             <button type="button" onClick={() => setHapusTarget(detail)} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white">Hapus</button>
           </div>
         </div>
+
+        {terimaTerbuka && (
+          <ModalForm judul="Barang Diterima" onClose={() => { setTerimaTerbuka(false); setTerimaError(""); }} lebar="lg">
+            <p className="mt-1 text-sm text-[var(--dim)]">Konfirmasi jumlah yang benar-benar tiba di HO. Stok gudang langsung bertambah dan tercatat sebagai transaksi MASUK. Item yang belum datang isi 0.</p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Field label="Tanggal Terima">
+                <input type="date" aria-label="Tanggal terima" value={terimaTanggal} onChange={(e) => setTerimaTanggal(e.target.value)} className={inputCls} />
+              </Field>
+              <Field label="Catatan (opsional)">
+                <input aria-label="Catatan penerimaan" value={terimaCatatan} onChange={(e) => setTerimaCatatan(e.target.value)} placeholder="No. nota / kondisi barang…" className={inputCls} />
+              </Field>
+            </div>
+            <div className="mt-4 space-y-2">
+              {detail.items.map((it) => (
+                <div key={it.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[var(--text)]">{it.namaBarang}</p>
+                    <p className="text-xs text-[var(--dim)]">Diajukan {it.qty} {it.satuan ?? ""} · sudah diterima {it.qtyDiterima} · sisa {it.sisaBelumDiterima}</p>
+                  </div>
+                  <label className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
+                    Diterima
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      max={it.sisaBelumDiterima}
+                      step="any"
+                      aria-label={`Qty diterima ${it.namaBarang}`}
+                      value={terimaQty[it.id] ?? ""}
+                      onChange={(e) => setTerimaQty((prev) => ({ ...prev, [it.id]: e.target.value }))}
+                      className={`${inputCls} w-24`}
+                    />
+                    <span className="text-[var(--dim)]">{it.satuan ?? ""}</span>
+                  </label>
+                </div>
+              ))}
+            </div>
+            {terimaError && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{terimaError}</p>}
+            <div className="mt-4 flex gap-2">
+              <button type="button" disabled={terimaBarang.isPending} onClick={() => terimaBarang.mutate()} className={`rounded-xl bg-[var(--accent)] px-5 py-2.5 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
+                {terimaBarang.isPending ? "Menyimpan…" : "Simpan Penerimaan"}
+              </button>
+              <button type="button" onClick={() => { setTerimaTerbuka(false); setTerimaError(""); }} className={`rounded-xl border border-[var(--border)] px-5 py-2.5 font-bold text-[var(--text)] ${btnOutline}`}>Batal</button>
+            </div>
+          </ModalForm>
+        )}
 
         {form && (
           <ModalForm judul="Edit Pengajuan" onClose={() => { setForm(null); setEditingId(null); setError(""); }} lebar="xl">
@@ -9615,9 +9765,10 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
                       <p className="font-bold text-[var(--text)]">{g.divisi} — {g.periodeKebutuhan}</p>
                       <p className="text-xs text-[var(--dim)]">{tanggalID(g.tanggalPengajuan)} · {g.pemohon} · {g.items.length} item</p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                       {g.fotoTtdUrl && <span title="Ada foto form bertanda tangan" className="text-[var(--dim)]"><Camera size={15} /></span>}
                       <PillStatus status={g.status} />
+                      {g.status === "DISETUJUI" && <PillPenerimaan status={g.statusPenerimaan} />}
                     </div>
                   </div>
                   <p className="mt-2 text-right text-sm font-bold text-[var(--text)]">Total: {rupiah(g.grandTotal)}</p>
@@ -9657,7 +9808,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
                       <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.items.length}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{rupiah(g.subtotal)}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-right font-bold text-[var(--text)]">{rupiah(g.grandTotal)}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-2"><span className="flex items-center gap-1.5"><PillStatus status={g.status} />{g.fotoTtdUrl && <span title="Ada foto form bertanda tangan" className="text-[var(--dim)]"><Camera size={14} /></span>}</span></td>
+                      <td className="whitespace-nowrap py-2.5 pr-2"><span className="flex flex-wrap items-center gap-1.5"><PillStatus status={g.status} />{g.status === "DISETUJUI" && <PillPenerimaan status={g.statusPenerimaan} />}{g.fotoTtdUrl && <span title="Ada foto form bertanda tangan" className="text-[var(--dim)]"><Camera size={14} /></span>}</span></td>
                       <td className="whitespace-nowrap py-2.5">
                         <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
                           <button type="button" onClick={() => setDetailId(g.id)} aria-label={`Detail ${g.divisi}`} title="Detail" className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] ${btnOutline}`}>
