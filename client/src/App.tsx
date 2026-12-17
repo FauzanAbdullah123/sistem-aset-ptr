@@ -61,10 +61,26 @@ function useAksiStickyOverflow() {
         if (!teramati.has(tabel)) { teramati.add(tabel); ro.observe(tabel); }
         const overflow = wadah.scrollWidth > wadah.clientWidth + 1;
         if (tabel.classList.contains("tabel-aksi-sticky")) {
-          if (tabel.classList.contains("aksi-overflow") !== overflow) {
-            tabel.classList.toggle("aksi-overflow", overflow);
+          /* Aturan umum Zan (17 Des 2026): pokoknya kalau tabel
+             meleber ke kanan, kolom Aksinya otomatis melayang
+             menempel — semua datatable, bukan per menu. Tabel
+             bersarang (rincian Permintaan/Aset di dalam sel)
+             wadah scroll-nya leluhur terdekat yang overflow-x
+             auto/scroll, bukan sel induknya; ukur overflow +
+             sisa scroll dari wadah itu supaya panel melayangnya
+             ikut menyala. */
+          let wadahAksi: HTMLElement | null = wadah;
+          while (wadahAksi && !["auto", "scroll"].includes(getComputedStyle(wadahAksi).overflowX)) {
+            wadahAksi = wadahAksi.parentElement;
           }
-          const sisa = wadah.scrollWidth - wadah.clientWidth - wadah.scrollLeft;
+          wadahAksi = wadahAksi ?? wadah;
+          if (!teramati.has(wadahAksi)) { teramati.add(wadahAksi); ro.observe(wadahAksi); }
+          const overflowAksi = wadahAksi.scrollWidth > wadahAksi.clientWidth + 1;
+          if (tabel.classList.contains("aksi-overflow") !== overflowAksi) {
+            tabel.classList.toggle("aksi-overflow", overflowAksi);
+          }
+          const sisa = wadahAksi.scrollWidth - wadahAksi.clientWidth - wadahAksi.scrollLeft;
+          const overflow = overflowAksi;
           const mentok = overflow && sisa <= 1;
           tabel.classList.toggle("aksi-mentok", mentok);
           /* Pudar halus ala Apple: penuh saat jauh dari ujung kanan,
