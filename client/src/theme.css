@@ -1347,6 +1347,11 @@ input, select, textarea {
      sticky lepas di ujung tidak ada lompatan warna (Zan, 17 Des
      2026). */
   box-shadow: -10px 0 14px -10px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.28));
+  /* Pemisah vertikal hanya terasa saat menempel; mentok kanan
+     menyatu tanpa pemisah (Zan, 17 Des 2026). Transisi bayangan
+     pendek supaya pudarnya halus ala Apple, tanpa garis sisa. */
+  transition: box-shadow 120ms linear;
+  border-left: none;
   padding-left: 10px;
 }
 .ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow th:last-child,

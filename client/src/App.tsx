@@ -68,10 +68,10 @@ function useAksiStickyOverflow() {
           const mentok = overflow && sisa <= 1;
           tabel.classList.toggle("aksi-mentok", mentok);
           /* Pudar halus ala Apple: penuh saat jauh dari ujung kanan,
-             menyatu ke nol di 140px terakhir sebelum mentok. */
+             menyatu ke nol di 220px terakhir sebelum mentok. */
           const tempel = !overflow || mentok ? 0
             : kurangiGerak.matches ? 1
-            : Math.min(1, Math.max(0, sisa / 140));
+            : Math.min(1, Math.max(0, sisa / 220));
           tabel.style.setProperty("--aksi-tempel", tempel.toFixed(3));
         }
         /* Scrollbar horizontal dibuat jelas (Zan, 17 Des 2026:
