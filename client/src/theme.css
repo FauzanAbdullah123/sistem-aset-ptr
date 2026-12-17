@@ -1906,3 +1906,24 @@ input, select, textarea {
   line-height: 1.25;
   white-space: normal;
 }
+
+/* Perpindahan mode terang/gelap halus tanpa kedip (Zan, 17 Des
+   2026). Kelas .tema-berpindah dipasang sesaat saat tema berganti
+   (klik navbar atau sistem berubah), seluruh UI bertransisi warna
+   lembut 0,38 detik, lalu kelas dilepas supaya hover/animasi lain
+   kembali seperti semula. */
+.ga-shell.tema-berpindah,
+.ga-shell.tema-berpindah *,
+.ga-shell.tema-berpindah *::before,
+.ga-shell.tema-berpindah *::after {
+  transition-property: background-color, color, border-color, fill, stroke, box-shadow, outline-color !important;
+  transition-duration: 0.38s !important;
+  transition-timing-function: ease !important;
+  transition-delay: 0s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ga-shell.tema-berpindah,
+  .ga-shell.tema-berpindah *,
+  .ga-shell.tema-berpindah *::before,
+  .ga-shell.tema-berpindah *::after { transition: none !important; }
+}

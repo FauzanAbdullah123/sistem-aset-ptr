@@ -11571,18 +11571,30 @@ export function App() {
     } catch { /* abaikan */ }
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "gelap" : "terang";
   });
+  /* Perpindahan terang/gelap halus tanpa kedip (Zan, 17 Des 2026):
+     kelas tema-berpindah menyalakan transisi warna seluruh UI
+     sesaat, lalu dilepas supaya animasi lain tidak terganggu. */
+  const [temaBerpindah, setTemaBerpindah] = useState(false);
+  const temaTimerRef = useRef<number | null>(null);
+  function tandaiTemaBerpindah() {
+    setTemaBerpindah(true);
+    if (temaTimerRef.current) window.clearTimeout(temaTimerRef.current);
+    temaTimerRef.current = window.setTimeout(() => setTemaBerpindah(false), 450);
+  }
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const ikutiSistem = () => {
       try {
         if (localStorage.getItem("ptr-tema")) return;
       } catch { /* abaikan */ }
+      tandaiTemaBerpindah();
       setTema(mq.matches ? "gelap" : "terang");
     };
     mq.addEventListener("change", ikutiSistem);
     return () => mq.removeEventListener("change", ikutiSistem);
   }, []);
   function gantiTema() {
+    tandaiTemaBerpindah();
     setTema((t) => {
       const berikut = t === "gelap" ? "terang" : "gelap";
       try { localStorage.setItem("ptr-tema", berikut); } catch { /* abaikan */ }
@@ -12341,7 +12353,7 @@ export function App() {
     /* overflow-x-clip: pengaman terakhir supaya sisa konten yang meluber
        tidak memperlebar viewport layout HP (gejala "kepotong di kanan").
        clip (bukan hidden) supaya sticky header tetap jalan. */
-    <div className="ga-shell min-h-dvh overflow-x-clip bg-[var(--bg)] text-[var(--text)] lg:flex" data-theme={tema === "gelap" ? "dark" : "light"}>
+    <div className={`ga-shell min-h-dvh overflow-x-clip bg-[var(--bg)] text-[var(--text)] lg:flex${temaBerpindah ? " tema-berpindah" : ""}`} data-theme={tema === "gelap" ? "dark" : "light"}>
       {/* Sidebar desktop */}
       <aside className="kaca-sidebar sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[var(--navy)] text-white lg:flex">
         <div className="flex items-center gap-2.5 px-5 py-5">
