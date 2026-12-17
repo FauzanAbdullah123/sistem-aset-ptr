@@ -986,128 +986,147 @@ input, select, textarea {
   .ga-shell main .grid > .rounded-2xl:hover { transform: none; }
 }
 
-/* Login Liquid Glass diperkuat (Zan, 17 Des 2026 13:11 WIB: "pas
-   bagian login belum keliatan liquid glass nya"). Penyebabnya panel
-   kemarin 94% solid di atas latar navy polos, jadi blur-nya tidak
-   punya apa-apa untuk dibiaskan. Sekarang: bola warna oranye/biru
-   nyata di belakang panel + panel 68% transparan blur+saturasi,
-   kilau specular diagonal, tepi terang, radius 28px. Logo PTR
-   listrik, form, dan aturan sesi tidak disentuh. */
+/* Login polos Liquid Glass halus (Zan, 17 Des 2026 13:17 WIB:
+   "polos aja ada gradient dikit di atas logo nya di bagian kiri
+   atas kyk tadi"). Versi sebelumnya terlalu ramai: bola biru/oranye
+   raksasa supaya panel 68% punya bahan bias, logo garis listrik
+   440px memenuhi layar, dan autofill browser membuat kolom hijau
+   zaitun. Sekarang latar navy polos + gradasi tipis di atas saja,
+   logo wajar di lencana kaca kiri atas, panel form kaca halus.
+   Logo PTR listrik, form, dan aturan sesi tidak disentuh. */
 .login-kaca {
   position: relative;
   isolation: isolate;
   background:
-    radial-gradient(820px 520px at 86% 8%, rgb(245 130 31 / 0.5), transparent 62%),
-    radial-gradient(760px 560px at 8% 96%, rgb(46 116 196 / 0.55), transparent 64%),
-    radial-gradient(560px 420px at 58% 112%, rgb(245 130 31 / 0.28), transparent 62%),
-    linear-gradient(155deg, #16365a 0%, #0c2239 52%, #071627 100%);
+    linear-gradient(180deg, rgb(245 130 31 / 0.14), rgb(245 130 31 / 0) 34%),
+    linear-gradient(180deg, #14314f 0%, #0c2239 46%, #081a2e 100%);
 }
-/* Bola kaca warna di belakang panel form (kanan) + logo (kiri):
-   inilah yang dibiaskan backdrop-filter panel. */
-.login-kaca::before,
-.login-kaca::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  border-radius: 999px;
-  filter: blur(2px);
-  pointer-events: none;
+.login-kaca::before, .login-kaca::after { content: none; }
+/* Lencana kaca membulat untuk logo PTR listrik di kiri atas. */
+.lencana-logo-login {
+  width: 56px; height: 56px;
+  flex: none;
+  padding: 7px;
+  border-radius: 16px;
+  background-color: rgb(255 255 255 / 0.08);
+  background-image: linear-gradient(145deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.02) 55%);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border: 1px solid rgb(255 255 255 / 0.28);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 10px 24px rgb(0 0 0 / 0.32);
 }
-.login-kaca::before {
-  width: min(46vw, 520px); height: min(46vw, 520px);
-  right: -6%; top: 6%;
-  background: radial-gradient(circle at 32% 30%, rgb(255 190 110 / 0.95), rgb(245 130 31 / 0.72) 46%, rgb(198 83 2 / 0.12) 72%, transparent 74%);
-}
-.login-kaca::after {
-  width: min(40vw, 460px); height: min(40vw, 460px);
-  left: -8%; bottom: -10%;
-  background: radial-gradient(circle at 36% 32%, rgb(140 196 255 / 0.9), rgb(46 116 196 / 0.66) 48%, rgb(18 49 94 / 0.1) 72%, transparent 74%);
+@media (min-width: 640px) {
+  .lencana-logo-login { width: 64px; height: 64px; border-radius: 18px; }
 }
 .kaca-login {
   position: relative;
-  background-color: rgb(255 255 255 / 0.68);
-  background-image: linear-gradient(145deg, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.08) 42%, rgb(255 255 255 / 0) 62%, rgb(255 214 170 / 0.22));
-  -webkit-backdrop-filter: blur(26px) saturate(1.9);
-  backdrop-filter: blur(26px) saturate(1.9);
-  border: 1px solid rgb(255 255 255 / 0.85);
-  border-radius: 28px;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.95),
-    inset 0 -1px 0 rgb(255 255 255 / 0.35),
-    inset 1px 0 0 rgb(255 255 255 / 0.45),
-    0 30px 80px rgb(0 0 0 / 0.42),
-    0 8px 24px rgb(0 0 0 / 0.28);
-  --text: #12263a;
-  --dim: #2f4258;
-  --accent: #6f3002;
-  --border: rgb(255 255 255 / 0.75);
-}
-/* Kolom isian kaca halus: tembus ke panel, tepi terang, cekungan. */
-.kaca-login input {
-  background-color: rgb(255 255 255 / 0.55);
+  background-color: rgb(255 255 255 / 0.86);
+  background-image: linear-gradient(145deg, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.06) 45%, rgb(255 255 255 / 0) 65%);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
   border: 1px solid rgb(255 255 255 / 0.8);
-  border-radius: 14px;
-  box-shadow: inset 0 1px 3px rgb(15 42 67 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.7);
-  color: #12263a;
+  border-radius: 24px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    inset 0 -1px 0 rgb(255 255 255 / 0.3),
+    0 24px 60px rgb(0 0 0 / 0.36),
+    0 6px 18px rgb(0 0 0 / 0.22);
+  --text: #12263a;
+  --dim: #3d5269;
+  --accent: #a84302;
+  --border: rgb(18 38 58 / 0.16);
 }
-.kaca-login input::placeholder { color: #52657c; }
+/* Kolom isian kaca netral: tembus tipis ke panel, tepi halus. */
+.kaca-login input {
+  background-color: rgb(255 255 255 / 0.72);
+  border: 1px solid rgb(18 38 58 / 0.18);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 2px rgb(15 42 67 / 0.08);
+  color: #12263a;
+  caret-color: #a84302;
+}
+.kaca-login input::placeholder { color: #5b6f84; }
 .kaca-login input:focus {
-  background-color: rgb(255 255 255 / 0.78);
-  border-color: rgb(198 83 2 / 0.75);
-  box-shadow: 0 0 0 3px rgb(245 130 31 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.8);
+  background-color: rgb(255 255 255 / 0.92);
+  border-color: rgb(198 83 2 / 0.7);
+  box-shadow: 0 0 0 3px rgb(245 130 31 / 0.24);
+}
+/* Autofill browser jangan hijau zaitun: paksa latar + teks kolom
+   tetap netral sesuai tema, terang maupun gelap. */
+.kaca-login input:-webkit-autofill,
+.kaca-login input:-webkit-autofill:hover,
+.kaca-login input:-webkit-autofill:focus,
+.kaca-login input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #f7fafc inset;
+  -webkit-text-fill-color: #12263a;
+  caret-color: #a84302;
+  border: 1px solid rgb(18 38 58 / 0.18);
+  transition: background-color 9999s ease-in-out 0s;
 }
 /* Tombol masuk: oranye perusahaan pekat (putih di atasnya >=4,5:1),
-   kilau kaca di tepi atas, bayangan oranye lembut. */
+   kilau kaca tipis di tepi atas, bayangan lembut. */
 .kaca-login button[type="submit"] {
   background-image: linear-gradient(180deg, #c65302, #a84302);
-  border: 1px solid rgb(255 214 170 / 0.55);
-  border-radius: 14px;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 12px 26px rgb(168 67 2 / 0.42);
+  border: 1px solid rgb(255 214 170 / 0.45);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 10px 22px rgb(168 67 2 / 0.36);
 }
 @media (prefers-color-scheme: dark) {
   .kaca-login {
-    background-color: rgb(10 22 38 / 0.52);
-    background-image: linear-gradient(145deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.04) 42%, rgb(255 255 255 / 0) 62%, rgb(245 130 31 / 0.14));
-    border-color: rgb(255 255 255 / 0.38);
+    background-color: rgb(13 26 43 / 0.82);
+    background-image: linear-gradient(145deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.03) 45%, rgb(255 255 255 / 0) 65%);
+    border-color: rgb(255 255 255 / 0.3);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.45),
-      inset 0 -1px 0 rgb(255 255 255 / 0.14),
-      0 30px 80px rgb(0 0 0 / 0.58),
-      0 8px 24px rgb(0 0 0 / 0.4);
+      inset 0 1px 0 rgb(255 255 255 / 0.38),
+      inset 0 -1px 0 rgb(255 255 255 / 0.1),
+      0 24px 60px rgb(0 0 0 / 0.52),
+      0 6px 18px rgb(0 0 0 / 0.34);
     --text: #eef2f9;
     --dim: #c3cede;
     --accent: #ffb26b;
-    --border: rgb(255 255 255 / 0.28);
+    --border: rgb(255 255 255 / 0.24);
   }
   .kaca-login input {
-    background-color: rgb(255 255 255 / 0.1);
-    border-color: rgb(255 255 255 / 0.32);
-    box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.22);
+    background-color: rgb(255 255 255 / 0.09);
+    border-color: rgb(255 255 255 / 0.26);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.28);
     color: #eef2f9;
+    caret-color: #ffb26b;
   }
   .kaca-login input::placeholder { color: #a9bccd; }
   .kaca-login input:focus {
-    background-color: rgb(255 255 255 / 0.16);
-    border-color: rgb(255 178 107 / 0.8);
-    box-shadow: 0 0 0 3px rgb(245 130 31 / 0.32), inset 0 1px 0 rgb(255 255 255 / 0.25);
+    background-color: rgb(255 255 255 / 0.14);
+    border-color: rgb(255 178 107 / 0.75);
+    box-shadow: 0 0 0 3px rgb(245 130 31 / 0.28);
+  }
+  .kaca-login input:-webkit-autofill,
+  .kaca-login input:-webkit-autofill:hover,
+  .kaca-login input:-webkit-autofill:focus,
+  .kaca-login input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px #16263c inset;
+    -webkit-text-fill-color: #eef2f9;
+    caret-color: #ffb26b;
+    border: 1px solid rgb(255 255 255 / 0.26);
   }
 }
-/* Fallback login: tanpa backdrop-filter / reduced-transparency panel
-   solid terbaca, bola warna tetap di latar. */
+/* Fallback login: tanpa backdrop-filter / reduced-transparency
+   panel solid terbaca, latar polos tetap. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .kaca-login { background-color: #fafbfd; background-image: none; }
   .kaca-login input { background-color: #f4f7fb; }
+  .lencana-logo-login { background-color: rgb(255 255 255 / 0.12); background-image: none; }
   @media (prefers-color-scheme: dark) {
     .kaca-login { background-color: #0c172b; }
     .kaca-login input { background-color: #15233a; }
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .kaca-login {
+  .kaca-login, .lencana-logo-login {
     -webkit-backdrop-filter: none; backdrop-filter: none;
-    background-color: #fafbfd; background-image: none;
   }
+  .kaca-login { background-color: #fafbfd; background-image: none; }
   .kaca-login input { background-color: #f4f7fb; }
+  .lencana-logo-login { background-color: rgb(255 255 255 / 0.12); background-image: none; }
   @media (prefers-color-scheme: dark) {
     .kaca-login { background-color: #0c172b; }
     .kaca-login input { background-color: #15233a; }

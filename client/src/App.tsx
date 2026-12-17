@@ -1549,20 +1549,13 @@ function tanggalFile(): string {
 
 /* ---------------- Login ---------------- */
 
-/* Registrasi digerbang env ALLOW_REGISTRATION di server (Zan, 11 Des
-   2026): ditutup 07:54 WIB, dibuka lagi sementara 20:08 WIB supaya Pak
-   Yudha (owner) bisa daftar sendiri. UI daftar selalu tampil di sini;
-   bila env mati server menolak 403 dan pesannya ditampilkan apa adanya
-   ("Pendaftaran akun ditutup…"). Akun hasil daftar sendiri adalah
-   Wakil Divisi tanpa divisi (belum diaktifkan, tidak melihat data)
-   sampai Super Admin mengubah perannya di Kelola Pengguna. */
+/* Registrasi ditutup (aturan terkunci): tidak ada jalan daftar
+   akun di UI login. Akun dibuat/dikelola Super Admin lewat Kelola
+   Pengguna. */
 
 function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: string) => void; pesanAwal?: string }) {
-  const [mode, setMode] = useState<"masuk" | "daftar">("masuk");
-  const [nama, setNama] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [konfirmasi, setKonfirmasi] = useState("");
   const [error, setError] = useState("");
 
   const login = useMutation({
@@ -1573,44 +1566,15 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
     },
     onError: (e) => setError(e instanceof Error ? e.message : "Login gagal, coba lagi"),
   });
-  /* Daftar akun baru: server membuat sesi langsung (alur lama), jadi
-     sesudah daftar pengguna langsung masuk — akunnya belum diaktifkan
-     sampai Super Admin mengubah perannya di Kelola Pengguna. */
-  const daftar = useMutation({
-    mutationFn: () => api.register({ nama: nama.trim(), email: email.trim(), password }),
-    onSuccess: (res) => {
-      if (res.ok) onLogin(res.nama, res.token);
-      else setError(res.pesan);
-    },
-    onError: (e) => setError(e instanceof Error ? e.message : "Pendaftaran gagal, coba lagi"),
-  });
-  const pending = login.isPending || daftar.isPending;
-
-  function gantiMode(m: "masuk" | "daftar") {
-    setMode(m);
-    setError("");
-    setPassword("");
-    setKonfirmasi("");
-  }
+  const pending = login.isPending;
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
-    if (mode === "daftar" && nama.trim().length < 2) return setError("Nama lengkap wajib diisi");
     if (!email.trim()) return setError("Email wajib diisi");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Email tidak valid");
     if (!password) return setError("Password wajib diisi");
-    if (mode === "daftar") {
-      /* Aturan password sama dengan server: min 8, huruf besar, angka,
-         simbol. Dicek di client supaya pesannya langsung jelas. */
-      if (!/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$/.test(password)) {
-        return setError("Password minimal 8 karakter dan harus mengandung huruf besar, angka, dan simbol");
-      }
-      if (konfirmasi !== password) return setError("Konfirmasi password tidak sama");
-      daftar.mutate();
-    } else {
-      login.mutate();
-    }
+    login.mutate();
   }
 
   const inputCls =
@@ -1618,127 +1582,78 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
   const labelCls = "mt-4 block text-sm font-semibold text-[var(--text)]";
 
   return (
-    <div className="login-kaca flex min-h-dvh flex-col bg-[var(--navy)] lg:flex-row">
-      {/* Panel brand: logo garis listrik besar gaya NHC + caption kecil
-          abu-abu di bawahnya (sesuai desain yang disetujui Zan, 9 Des
-          2026, 23:37 WIB). Background tetap navy, tidak diubah. */}
-      <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6 py-10 lg:px-10">
-        <div className="relative w-[240px] sm:w-[280px] lg:w-[min(72%,440px)]" title="PT Pintu Tiga Raharja">
-          <LogoListrik className="h-auto w-full" />
+    <div className="login-kaca relative flex min-h-dvh flex-col items-center justify-center px-4 py-24 sm:py-16">
+      {/* Polos bersih (Zan, 17 Des 2026 13:17 WIB): gradasi tipis
+          di atas, logo PTR listrik ukuran wajar di kiri atas seperti
+          sebelumnya. Simbol tidak diganti/dihapus. */}
+      <div className="absolute left-5 top-5 flex items-center gap-3 sm:left-8 sm:top-7">
+        <div className="lencana-logo-login" title="PT Pintu Tiga Raharja">
+          <LogoListrik className="h-full w-full" />
         </div>
-        <p className="mt-7 text-center text-2xl font-extrabold tracking-tight text-white">
-          Sistem Manajemen GA
+        <div>
+          <p className="text-base font-extrabold tracking-tight text-white sm:text-lg">
+            Sistem Manajemen GA
+          </p>
+          <div className="mt-0.5 text-[11px] uppercase tracking-[0.14em] text-[#c7d5e4]">
+            PT Pintu Tiga Raharja
+          </div>
+        </div>
+      </div>
+      <form
+        onSubmit={submit}
+        className="kaca-login animasi-panel-modal w-full max-w-sm rounded-3xl bg-[var(--surface)] p-6 shadow-2xl sm:p-7"
+      >
+        <h2 className="mt-1 text-xl font-bold text-[var(--text)]">Masuk</h2>
+        <p className="mt-1 text-sm text-[var(--dim)]">
+          Gunakan akun kamu untuk melanjutkan.
         </p>
-        <div className="mt-1.5 text-[15px] uppercase tracking-[0.14em] text-[#aebfd0]">
-          PT Pintu Tiga Raharja
-        </div>
-      </div>
-      <div className="flex items-center justify-center px-4 pb-10 lg:w-[600px] lg:px-12 lg:pb-0 lg:pr-32">
-        <form
-          onSubmit={submit}
-          className="kaca-login animasi-panel-modal w-full max-w-sm rounded-2xl bg-[var(--surface)] p-6 shadow-2xl"
+        {pesanAwal && (
+          <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+            {pesanAwal}
+          </p>
+        )}
+
+        <label htmlFor="email" className={labelCls}>
+          Email
+        </label>
+        <input
+          {...FIELDS.login.email}
+          id="email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="email"
+          placeholder="nama@email.com"
+          className={inputCls}
+        />
+
+        <label htmlFor="password" className={labelCls}>
+          Password
+        </label>
+        <input
+          {...FIELDS.login.password}
+          id="password"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+          placeholder="••••••••"
+          className={inputCls}
+        />
+
+        {error && (
+          <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
+            {error}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={pending}
+          className={`mt-5 w-full rounded-lg bg-[var(--accent)] py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}
         >
-          <h2 className="mt-1 text-xl font-bold text-[var(--text)]">
-            {mode === "daftar" ? "Daftar Akun" : "Masuk"}
-          </h2>
-          <p className="mt-1 text-sm text-[var(--dim)]">
-            {mode === "daftar"
-              ? "Buat akun baru untuk Sistem Manajemen GA."
-              : "Gunakan akun kamu untuk melanjutkan."}
-          </p>
-          {pesanAwal && mode === "masuk" && (
-            <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-              {pesanAwal}
-            </p>
-          )}
-
-          {mode === "daftar" && (
-            <>
-              <label htmlFor="nama" className={labelCls}>
-                Nama Lengkap
-              </label>
-              <input
-                id="nama"
-                type="text"
-                value={nama}
-                onChange={(e) => setNama(e.target.value)}
-                autoComplete="name"
-                placeholder="Nama lengkap"
-                className={inputCls}
-              />
-            </>
-          )}
-
-          <label htmlFor="email" className={labelCls}>
-            Email
-          </label>
-          <input
-            {...FIELDS.login.email}
-            id="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-            placeholder="nama@email.com"
-            className={inputCls}
-          />
-
-          <label htmlFor="password" className={labelCls}>
-            Password
-          </label>
-          <input
-            {...FIELDS.login.password}
-            id="password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete={mode === "daftar" ? "new-password" : "current-password"}
-            placeholder={mode === "daftar" ? "Min. 8 karakter, huruf besar + angka + simbol" : "••••••••"}
-            className={inputCls}
-          />
-
-          {mode === "daftar" && (
-            <>
-              <label htmlFor="konfirmasi" className={labelCls}>
-                Konfirmasi Password
-              </label>
-              <input
-                id="konfirmasi"
-                type="password"
-                value={konfirmasi}
-                onChange={(e) => setKonfirmasi(e.target.value)}
-                autoComplete="new-password"
-                placeholder="Ulangi password"
-                className={inputCls}
-              />
-            </>
-          )}
-
-          {error && (
-            <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
-              {error}
-            </p>
-          )}
-          <button
-            type="submit"
-            disabled={pending}
-            className={`mt-5 w-full rounded-lg bg-[var(--accent)] py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}
-          >
-            {pending ? "Memeriksa…" : mode === "daftar" ? "Daftar" : "Masuk"}
-          </button>
-          <p className="mt-4 text-center text-sm text-[var(--dim)]">
-            {mode === "masuk" ? (
-              <button type="button" onClick={() => gantiMode("daftar")} className={`font-bold text-[var(--accent)] ${btnTeks}`}>
-                Daftar akun
-              </button>
-            ) : (
-              <button type="button" onClick={() => gantiMode("masuk")} className={`font-bold text-[var(--accent)] ${btnTeks}`}>
-                Masuk
-              </button>
-            )}
-          </p>
-        </form>
-      </div>
+          {pending ? "Memeriksa…" : "Masuk"}
+        </button>
+      </form>
     </div>
   );
 }
