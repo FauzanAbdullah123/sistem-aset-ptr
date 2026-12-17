@@ -504,7 +504,7 @@ function useAksiStickyOverflow() {
              18:15 pinggir kanan AKSI navy muda offside). Isi strip
              dikurangi kedua inset supaya scrollLeft maksimum strip
              tetap sama dengan wadah luar. */
-          const insetKanan = Math.max(0, wadahRincian.scrollWidth - insetTabel - tabel.offsetWidth);
+          const insetKanan = Math.max(12, wadahRincian.scrollWidth - insetTabel - tabel.offsetWidth);
           const aturOverlay = (el: HTMLElement, atasPx: number) => {
             daftarSinkron(sinkronScrollbar, wadahRincian!, el);
             const isi = el.firstElementChild as HTMLElement;
@@ -721,8 +721,8 @@ function useAksiStickyOverflow() {
            rata panel bodi. ScrollLeft maksimum overlay tetap sama
            dengan wadah luar karena lebar isi dan viewport sama-sama
            dikurangi kedua inset. */
-        const geserAwal = kotakTabel.left - kotakWadah.left + wadahScroll.scrollLeft;
-        const insetKananHeader = Math.max(0, wadahScroll.scrollWidth - geserAwal - tabel.offsetWidth);
+        const geserAwal = Math.max(12, kotakTabel.left - kotakWadah.left + wadahScroll.scrollLeft);
+        const insetKananHeader = Math.max(12, wadahScroll.scrollWidth - geserAwal - tabel.offsetWidth);
         aturGaya(overlay, "left", `${kotakWadah.left + geserAwal}px`);
         aturGaya(overlay, "top", `${atasTempel}px`);
         aturGaya(overlay, "width", `${Math.max(0, wadahScroll.clientWidth - geserAwal - insetKananHeader)}px`);
