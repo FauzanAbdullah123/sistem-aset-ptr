@@ -1301,57 +1301,77 @@ input, select, textarea {
 /* Kolom Aksi menempel di kanan HANYA saat tabel overflow horizontal
    (kelas .aksi-overflow dari useAksiStickyOverflow; Zan, 17 Des 2026:
    yang sudah kejangkau tidak dipindah, tampil normal seperti semula). */
+/* Warna kolom Aksi SOLID langsung sewarna sejak frame pertama
+   (Zan, 17 Des 2026: di mode gelap sempat glitch navy dulu baru
+   menyesuaikan). Penyebab glitch kemarin: latar sel tembus pandang
+   (color-mix --surface yang sendiri ber-alpha) + backdrop-filter
+   saturate di atas gradasi navy shell — lapisan kaca itu mengecat
+   navy jenuh sesaat sebelum warna menyesuaikan. Sekarang tanpa
+   backdrop-filter dan tanpa campuran transparan: token solid hasil
+   komposit --surface/--surface2 di atas kartu kaca, per mode, jadi
+   header Aksi = warna header tabel dan sel Aksi = warna baris
+   persis, terang maupun gelap, sejak sticky menyala/mati dan saat
+   ganti mode. Warna yang sama dipasang sebelum kelas overflow ada
+   supaya frame pertama sebelum deteksi overflow pun sudah sewarna. */
+.ga-shell {
+  --aksi-header: #f5f8fb;
+  --aksi-baris: #fbfcfd;
+}
+.ga-shell[data-theme="dark"] {
+  --aksi-header: #142238;
+  --aksi-baris: #0e192d;
+}
+.ga-shell .tabel-aksi-sticky thead th:last-child {
+  background: var(--aksi-header);
+  transition: none;
+}
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) {
+  background: var(--aksi-baris);
+  transition: none;
+}
+.ga-shell .tabel-aksi-sticky tbody tr:hover td:last-child:not([colspan]) {
+  background: var(--aksi-header);
+}
+/* Baris tabel tanpa transisi warna latar: hover dan ganti mode
+   langsung sewarna dengan sel Aksi yang solid, tidak ada yang
+   tertinggal 150ms lalu menyesuaikan. */
+.ga-shell tbody tr { transition: none; }
 .ga-shell .tabel-aksi-sticky.aksi-overflow th:last-child,
 .ga-shell .tabel-aksi-sticky.aksi-overflow td:last-child {
   position: sticky;
   right: 0;
   z-index: 2;
-  /* --aksi-tempel (1→0 dari useAksiStickyOverflow) memudarkan latar
-     kaca + bayangan pemisah saat scroll mendekati mentok kanan,
-     halus ala Apple; di ujung sticky lepas tanpa lompatan karena
-     kolomnya sudah duduk di posisi alaminya (Zan, 17 Des 2026). */
-  backdrop-filter: blur(calc(var(--aksi-tempel, 1) * 14px)) saturate(calc(1 + var(--aksi-tempel, 1) * 0.4));
-  -webkit-backdrop-filter: blur(calc(var(--aksi-tempel, 1) * 14px)) saturate(calc(1 + var(--aksi-tempel, 1) * 0.4));
+  /* --aksi-tempel (1→0 dari useAksiStickyOverflow) hanya memudarkan
+     bayangan pemisah saat scroll mendekati mentok kanan, halus ala
+     Apple; warna latar tetap solid sewarna tetangganya, jadi saat
+     sticky lepas di ujung tidak ada lompatan warna (Zan, 17 Des
+     2026). */
   box-shadow: -10px 0 14px -10px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.28));
   padding-left: 10px;
-}
-/* Warna kolom Aksi langsung menyesuaikan tetangganya (Zan, 17 Des
-   2026: header "DIBUAT" biru muda vs "AKSI" putih belang): header
-   Aksi memakai warna header tabel (--surface2, sama seperti th
-   lain), sel Aksi warna baris (--surface); hover baris --surface2.
-   Saat memudar ke mentok kanan, campuran menuju transparan di atas
-   latar yang sama, jadi tidak pernah belang di terang/gelap. */
-.ga-shell .tabel-aksi-sticky.aksi-overflow thead th:last-child {
-  background: color-mix(in srgb, var(--surface2) calc(var(--aksi-tempel, 1) * 100%), transparent);
-}
-.ga-shell .tabel-aksi-sticky.aksi-overflow tbody td:last-child {
-  background: color-mix(in srgb, var(--surface) calc(var(--aksi-tempel, 1) * 100%), transparent);
 }
 .ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow th:last-child,
 .ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow td:last-child {
   box-shadow: -10px 0 14px -10px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.55));
-}
-.ga-shell .tabel-aksi-sticky.aksi-overflow tbody tr:hover td:last-child {
-  background: color-mix(in srgb, var(--surface2) calc(var(--aksi-tempel, 1) * 100%), transparent);
 }
 /* Mentok kanan: aksi tidak menempel lagi, duduk alami. Padding kiri
    dipertahankan supaya lebar kolom tidak berubah (tanpa lompatan). */
 .ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok th:last-child,
 .ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok td:last-child {
   position: static;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   box-shadow: none;
 }
-/* Mentok kanan: header Aksi tetap warna header tabel, sel tetap
-   warna baris — menyesuaikan langsung, tidak belang putih. */
+/* Mentok kanan: warna solid yang sama persis dengan saat menempel —
+   header Aksi warna header tabel, sel warna baris, tanpa kedipan. */
 .ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok thead th:last-child {
-  background: var(--surface2);
+  background: var(--aksi-header);
 }
-.ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok tbody td:last-child {
-  background: transparent;
+.ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok tbody td:last-child:not([colspan]) {
+  background: var(--aksi-baris);
 }
-.ga-shell .tabel-aksi-sticky.aksi-overflow td[colspan]:last-child { position: static; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok tbody tr:hover td:last-child:not([colspan]) {
+  background: var(--aksi-header);
+}
+.ga-shell .tabel-aksi-sticky.aksi-overflow td[colspan]:last-child { position: static; box-shadow: none; }
 
 /* Scrollbar horizontal tabel overflow dibuat jelas (Zan, 17 Des 2026:
    "bukan tombol geser maksudnya, itu yg scrolling nya dibikin lebih
