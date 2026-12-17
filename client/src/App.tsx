@@ -1784,11 +1784,11 @@ const inputCls =
    hover/aktif. Tailwind v4 preflight membuat kursor tombol jadi default,
    jadi cursor-pointer ditulis eksplisit. */
 const btnAksi =
-  "cursor-pointer transition-all duration-150 hover:brightness-110 hover:scale-[1.02] hover:shadow-md active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2";
+  "cursor-pointer transition-colors duration-150 hover:brightness-105 active:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2";
 const btnOutline =
-  "cursor-pointer transition-all duration-150 hover:border-[var(--accent)] hover:bg-[var(--surface2)] hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2";
+  "cursor-pointer transition-colors duration-150 hover:border-[var(--accent)] hover:bg-[var(--surface2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2";
 const btnTeks =
-  "cursor-pointer transition-all duration-150 hover:opacity-80 hover:scale-[1.03] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
+  "cursor-pointer transition-colors duration-150 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]";
 /* Panel modal konfirmasi hapus bersama (Zan, 13 Des 2026): padding dalam
    lega supaya judul, teks, dan tombol tidak mepet tepi. Padding bawah
    memakai max() agar safe-area HP tidak menimpa ruang bawah panel. */
@@ -4731,9 +4731,9 @@ function DashboardView({
   const jam = new Date().getHours();
   const sapaan = jam < 11 ? "Selamat pagi" : jam < 15 ? "Selamat siang" : jam < 19 ? "Selamat sore" : "Selamat malam";
   const cards = [
-    { icon: <Boxes size={22} />, label: "Total Unit Aset", value: String(stats?.totalUnit ?? 0), sub: `${stats?.jumlahDivisi ?? 0} divisi terdaftar`, chip: "bg-orange-100 text-orange-600 dark:bg-orange-950" },
-    { icon: <Wallet size={22} />, label: "Total Harga Beli", value: rupiah(stats?.totalHargaBeli ?? 0), sub: `Harga pasar ${rupiah(stats?.totalHargaPasar ?? 0)}`, chip: "bg-emerald-100 text-emerald-600 dark:bg-emerald-950" },
-    { icon: <CheckCircle2 size={22} />, label: "Kondisi Baik", value: String(stats?.kondisiBaik ?? 0), sub: assets.length ? `${Math.round(((stats?.kondisiBaik ?? 0) / assets.length) * 100)}% dari semua aset` : "Belum ada aset", chip: "bg-green-100 text-green-600 dark:bg-green-950" },
+    { icon: <Boxes size={22} />, label: "Total Unit Aset", value: String(stats?.totalUnit ?? 0), sub: `${stats?.jumlahDivisi ?? 0} divisi terdaftar`, chip: "bg-[#e8eef4] text-[#2c4a68] dark:bg-[#1b324a] dark:text-[#b9cbdd]" },
+    { icon: <Wallet size={22} />, label: "Total Harga Beli", value: rupiah(stats?.totalHargaBeli ?? 0), sub: `Harga pasar ${rupiah(stats?.totalHargaPasar ?? 0)}`, chip: "bg-[#e8eef4] text-[#2c4a68] dark:bg-[#1b324a] dark:text-[#b9cbdd]" },
+    { icon: <CheckCircle2 size={22} />, label: "Kondisi Baik", value: String(stats?.kondisiBaik ?? 0), sub: assets.length ? `${Math.round(((stats?.kondisiBaik ?? 0) / assets.length) * 100)}% dari semua aset` : "Belum ada aset", chip: "bg-[#e8eef4] text-[#2c4a68] dark:bg-[#1b324a] dark:text-[#b9cbdd]" },
     { icon: <AlertTriangle size={22} />, label: "Perlu Perhatian", value: String(perhatian.length), sub: `${stats?.kondisiRusak ?? 0} unit rusak`, chip: "bg-red-100 text-red-600 dark:bg-red-950" },
   ];
   return (
@@ -5356,7 +5356,7 @@ function MenuGrup({
                     onClick={() => { go(n.view); onNavigasi?.(); }}
                     aria-current={view === n.view ? "page" : undefined}
                     className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold ${
-                      view === n.view ? "bg-[var(--accent)] text-white" : "text-slate-200 hover:bg-[var(--navy2)]"
+                      view === n.view ? "bg-white/10 text-white shadow-[inset_3px_0_0_var(--accent)]" : "text-slate-300 hover:bg-white/5 hover:text-white"
                     } ${btnAksi}`}
                   >
                     {n.icon} {n.label}
@@ -10899,7 +10899,7 @@ export function App() {
     /* overflow-x-clip: pengaman terakhir supaya sisa konten yang meluber
        tidak memperlebar viewport layout HP (gejala "kepotong di kanan").
        clip (bukan hidden) supaya sticky header tetap jalan. */
-    <div className="min-h-dvh overflow-x-clip bg-[var(--bg)] lg:flex">
+    <div className="ga-shell min-h-dvh overflow-x-clip bg-[var(--bg)] lg:flex">
       {/* Sidebar desktop */}
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-[var(--navy)] text-white lg:flex">
         <div className="flex items-center gap-2.5 px-5 py-5">

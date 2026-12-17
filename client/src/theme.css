@@ -257,6 +257,87 @@ input, select, textarea {
    App.tsx). Mati total kalau pengguna minta reduced motion
    (guard di JS). */
 
+/* Poles profesional tampilan sesudah login (Zan, 17 Des 2026): hanya
+   lapisan visual di dalam .ga-shell — halaman login dan halaman scan
+   publik di luar shell, tidak tersentuh sama sekali. Tidak ada menu,
+   fitur, atau logika yang berubah; yang dirapikan: radius kartu yang
+   berlebihan, bayangan berat, gradasi header, ketebalan judul, header
+   tabel, dan angka tabular. Satu commit terpisah supaya gampang
+   di-revert ke d75b42a bila tidak cocok. */
+.ga-shell {
+  --bg: #f2f4f7;
+  --surface2: #f7f9fb;
+  --text: #16283c;
+  --dim: #5d6f83;
+  --border: #dbe2ea;
+  --accent: #dd5f06;
+  letter-spacing: -0.005em;
+}
+@media (prefers-color-scheme: dark) {
+  .ga-shell {
+    --bg: #0d1826;
+    --surface2: #10202f;
+    --border: #22384f;
+    --accent: #f5821f;
+  }
+}
+/* Radius moderat: kartu 14px, panel dalam 12px (sebelumnya 24/16px). */
+.ga-shell .rounded-3xl { border-radius: 0.875rem; }
+.ga-shell .rounded-2xl { border-radius: 0.75rem; }
+.ga-shell .rounded-t-3xl { border-top-left-radius: 1rem; border-top-right-radius: 1rem; }
+@media (min-width: 640px) {
+  .ga-shell .sm\:rounded-3xl { border-radius: 0.875rem; }
+}
+/* Bayangan tipis satu lapis, bukan melayang berat. */
+.ga-shell .shadow-sm { box-shadow: 0 1px 2px rgb(15 42 67 / 0.05); }
+.ga-shell .shadow-md { box-shadow: 0 1px 3px rgb(15 42 67 / 0.08); }
+.ga-shell .shadow-lg { box-shadow: 0 2px 8px rgb(15 42 67 / 0.08); }
+.ga-shell .shadow-xl { box-shadow: 0 8px 24px rgb(15 42 67 / 0.14); }
+.ga-shell .shadow-2xl { box-shadow: 0 12px 32px rgb(15 42 67 / 0.18); }
+/* Header navy: gradasi dilembutkan jadi hampir datar, identitas tetap. */
+.ga-shell section[class*="bg-gradient"] {
+  background-image: linear-gradient(120deg, var(--navy) 0%, #173a5a 100%);
+}
+/* Judul tidak lagi extrabold di mana-mana; cukup bold + rapat sedikit. */
+.ga-shell h1, .ga-shell h2, .ga-shell h3 {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+/* Angka sejajar kolom (tabel, KPI, input angka). */
+.ga-shell table, .ga-shell input[type="number"] {
+  font-variant-numeric: tabular-nums;
+}
+/* Header tabel: latar tenang, label kecil, garis bawah jelas. Form cetak
+   pengadaan dikecualikan penuh — dokumen resmi tidak berubah. */
+.ga-shell thead th {
+  background: var(--surface2);
+  color: var(--dim);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+}
+.ga-shell tbody tr:hover { background: var(--surface2); }
+.ga-shell .area-cetak thead th {
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  border-bottom: none;
+}
+.ga-shell .area-cetak tbody tr:hover { background: transparent; }
+/* Fokus kolom isian: ring aksen lembut, bukan lompatan warna. */
+.ga-shell input:focus, .ga-shell select:focus, .ga-shell textarea:focus {
+  box-shadow: 0 0 0 3px rgb(221 95 6 / 0.16);
+}
+/* Tekan tombol tidak lagi menyusut membal. */
+.ga-shell button:active { transform: none; }
+.ga-shell ::selection { background: rgb(221 95 6 / 0.22); }
+/* Scrollbar ramping di area konten/sidebar. */
+.ga-shell * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+
 /* Cetak Form Pengajuan ATK (menu Pengadaan, Zan 10 Des 2026): saat
    window.print() dipanggil, yang tercetak HANYA formnya (area-cetak),
    bukan sidebar/menu aplikasi. Kertas A4. */
