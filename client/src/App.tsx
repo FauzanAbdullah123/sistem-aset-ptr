@@ -35,6 +35,7 @@ function useAksiStickyOverflow() {
   useEffect(() => {
     let raf = 0;
     const teramati = new Set<Element>();
+    const scrollbarAtas = new WeakMap<Element, HTMLElement>();
     const ro = new ResizeObserver(() => jadwalkan());
     const kurangiGerak = window.matchMedia("(prefers-reduced-motion: reduce)");
     function periksa() {
@@ -63,15 +64,18 @@ function useAksiStickyOverflow() {
            kelas pada wadah overflow mengaktifkan scrollbar tebal
            kontras di theme.css; tabel yang muat tampil normal. */
         wadah.classList.toggle("tabel-overflow-scroll", overflow);
-        /* Scrollbar yang sama juga di bagian atas tabel (Zan, 17 Des
-           2026: "buatin juga scrollbar nya di bagian atas"): elemen
-           geser tersendiri tepat di atas wadah, lebar isinya sama
-           dengan lebar tabel, tersinkron dua arah dengan posisi
-           scroll wadah. Hanya tabel overflow; yang muat (termasuk
-           tabel desktop yang disembunyikan di HP, clientWidth 0)
-           tidak dapat scrollbar atas. */
-        let atas = wadah.previousElementSibling as HTMLElement | null;
-        if (!atas?.classList.contains("tabel-scrollbar-atas")) atas = null;
+        /* Scrollbar yang sama juga tepat DI BAWAH judul kolom
+           (Zan, 17 Des 2026: "scrollbar atas harusnya di bawah
+           judul kolom, bukan di atasnya" + "langsung ngilang,
+           harusnya stay"): overlay fixed menempel di shell (di
+           luar pohon React tabel, jadi tidak terhapus re-render
+           dan tetap tampil menetap selama tabel overflow),
+           posisinya dihitung dari wadah + tinggi header tiap
+           periksa (scroll/resize/mutasi), lebar isinya sama
+           dengan lebar tabel, tersinkron dua arah. Ruang stripnya
+           dicadangkan padding atas baris pertama (theme.css).
+           Hanya tabel overflow; yang muat tidak dapat. */
+        let atas = scrollbarAtas.get(wadah) ?? null;
         if (overflow && wadah.clientWidth > 0) {
           if (!atas) {
             atas = document.createElement("div");
@@ -80,12 +84,8 @@ function useAksiStickyOverflow() {
             const isi = document.createElement("div");
             isi.className = "tabel-scrollbar-atas-isi";
             atas.appendChild(isi);
-            /* Margin atas wadah pindah ke scrollbar atas supaya
-               jarak ke konten di atasnya tidak dobel. */
-            atas.style.marginTop = getComputedStyle(wadah).marginTop;
-            wadah.dataset.marginAtasAsli = wadah.style.marginTop;
-            wadah.style.marginTop = "4px";
-            wadah.parentElement?.insertBefore(atas, wadah);
+            (document.querySelector(".ga-shell") ?? document.body).appendChild(atas);
+            scrollbarAtas.set(wadah, atas);
             atas.addEventListener("scroll", () => {
               if (Math.abs(wadah.scrollLeft - atas!.scrollLeft) > 0.5) {
                 wadah.scrollLeft = atas!.scrollLeft;
@@ -95,13 +95,18 @@ function useAksiStickyOverflow() {
           const isi = atas.firstElementChild as HTMLElement;
           const lebar = `${wadah.scrollWidth}px`;
           if (isi.style.width !== lebar) isi.style.width = lebar;
+          const kotak = wadah.getBoundingClientRect();
+          const tinggiHeader = tabel.tHead?.offsetHeight ?? 0;
+          atas.style.left = `${kotak.left}px`;
+          atas.style.top = `${kotak.top + tinggiHeader}px`;
+          atas.style.width = `${wadah.clientWidth}px`;
+          atas.style.display = kotak.bottom < 0 || kotak.top > window.innerHeight ? "none" : "";
           if (Math.abs(atas.scrollLeft - wadah.scrollLeft) > 0.5) {
             atas.scrollLeft = wadah.scrollLeft;
           }
         } else if (atas) {
           atas.remove();
-          wadah.style.marginTop = wadah.dataset.marginAtasAsli ?? "";
-          delete wadah.dataset.marginAtasAsli;
+          scrollbarAtas.delete(wadah);
         }
       });
     }
@@ -117,6 +122,7 @@ function useAksiStickyOverflow() {
     jadwalkan();
     return () => {
       cancelAnimationFrame(raf); mo.disconnect(); ro.disconnect();
+      document.querySelectorAll(".tabel-scrollbar-atas").forEach((el) => el.remove());
       window.removeEventListener("resize", jadwalkan);
       document.removeEventListener("scroll", jadwalkan, { capture: true });
     };

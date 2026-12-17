@@ -17,7 +17,9 @@ cek("Firefox scrollbar jelas", css.includes("scrollbar-width: auto;") && css.inc
 cek("mode gelap diatur", css.includes('[data-theme="dark"] .tabel-overflow-scroll::-webkit-scrollbar-thumb'));
 /* Scrollbar atas tersinkron (Zan, 17 Des 2026). */
 cek("scrollbar atas hanya tabel overflow terlihat", app.includes("if (overflow && wadah.clientWidth > 0)"));
-cek("scrollbar atas disisipkan di atas wadah", app.includes("insertBefore(atas, wadah)"));
+cek("scrollbar di bawah judul kolom (top = wadah + tinggi header)", app.includes("kotak.top + tinggiHeader") && app.includes("tabel.tHead?.offsetHeight"));
+cek("scrollbar stay: overlay fixed di shell, bukan sisipan React tabel", app.includes('querySelector(".ga-shell")') && css.includes("position: fixed;"));
+cek("strip scrollbar dicadangkan di baris pertama", css.includes("tbody > tr:first-child > td"));
 cek("lebar isi scrollbar atas = lebar tabel", app.includes("isi.style.width = lebar") && app.includes("wadah.scrollWidth"));
 cek("geser atas menggeser tabel", app.includes("wadah.scrollLeft = atas!.scrollLeft"));
 cek("geser tabel menggeser atas", app.includes("atas.scrollLeft = wadah.scrollLeft"));
