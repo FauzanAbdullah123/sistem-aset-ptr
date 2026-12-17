@@ -69,6 +69,7 @@ import { api, type ApiResponse } from "./api";
 import logoPtr from "./assets/logo-ptr.png";
 import logoPtrEmas from "./assets/logo-ptr-emas.png";
 import { buatPdfLabel, buatPdfLabelBanyak, type HalamanLabel } from "./label-pdf";
+import { PETA_REFRAKSI_LENSA } from "./lensaRefraksi";
 import type { Actions } from "../../server/src/actions";
 
 const FIELDS = actionFields<typeof Actions>();
@@ -12489,6 +12490,19 @@ export function App() {
             style={{ touchAction: "pan-y" }}
             className={`relative grid select-none ${isWakil ? "grid-cols-1" : "grid-cols-5"}`}
           >
+            {/* Filter refraksi lensa (Zan, 17 Des 2026): Apple asli
+                membiaskan latar secara native; di web didekati dengan
+                feDisplacementMap pada backdrop-filter (Chromium),
+                fallback blur kaca halus di browser lain. Pil/lensa
+                berada DI ATAS ikon supaya ikon ikut membias. */}
+            <svg aria-hidden width="0" height="0" style={{ position: "absolute" }}>
+              <defs>
+                <filter id="refraksi-lensa" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+                  <feImage href={PETA_REFRAKSI_LENSA} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="peta" />
+                  <feDisplacementMap in="SourceGraphic" in2="peta" scale="12" xChannelSelector="R" yChannelSelector="G" />
+                </filter>
+              </defs>
+            </svg>
             {/* Pil kaca iOS Liquid Glass (Zan, 17 Des 2026): saat jari
                 menggeser, pil mengikuti sentuhan real-time + meregang
                 seperti air; lepas jari, spring menetap ke menu terdekat. */}
