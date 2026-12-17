@@ -9076,7 +9076,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
               })}
             </div>
             <div className="mt-4 hidden overflow-x-auto sm:block">
-              <table className="w-full min-w-[1020px] text-left text-[13px]">
+              <table data-tanpa-scrollbar-atas="" className="w-full min-w-[1020px] text-left text-[13px]">
                 <thead>
                   <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <th className="py-2 pr-2">Divisi</th>
