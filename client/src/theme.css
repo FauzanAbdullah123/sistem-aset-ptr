@@ -194,6 +194,29 @@ input, select, textarea {
 }
 .animasi-backdrop { animation: animasi-fade-masuk 180ms ease-out; }
 .animasi-backdrop-keluar { animation: animasi-fade-keluar 150ms ease-in forwards; }
+/* Latar modal/drawer ngeblur (Zan, 17 Des 2026): semua modal sesudah
+   login memakai kelas backdrop ini, jadi blur diterapkan terpusat di
+   sini tanpa mengubah isi/logika modal. Blur 10px + saturasi tipis
+   (rasa Liquid Glass yang halus), gelap transparan secukupnya supaya
+   panel tetap terbaca di terang/gelap. Browser tanpa backdrop-filter
+   jatuh ke latar gelap pekat seperti sebelumnya. */
+.animasi-backdrop, .animasi-backdrop-keluar {
+  background-color: rgb(2 6 23 / 0.5);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .animasi-backdrop, .animasi-backdrop-keluar {
+    background-color: rgb(10 25 47 / 0.4);
+    -webkit-backdrop-filter: blur(10px) saturate(1.15);
+    backdrop-filter: blur(10px) saturate(1.15);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .animasi-backdrop, .animasi-backdrop-keluar {
+    background-color: rgb(2 6 23 / 0.62);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 .animasi-panel-modal { animation: animasi-panel-masuk 240ms cubic-bezier(0.22, 1, 0.36, 1); }
 .animasi-panel-keluar { animation: animasi-panel-keluar 150ms ease-in forwards; }
 .animasi-drawer { animation: animasi-drawer-masuk 260ms cubic-bezier(0.32, 0.72, 0, 1); }
