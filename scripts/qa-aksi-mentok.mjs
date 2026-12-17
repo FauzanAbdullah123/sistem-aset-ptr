@@ -42,5 +42,11 @@ cek("tombol aksi disabled tidak kena opacity (biru tidak tercampur latar)",
   /button\[class\*="bg-\[var\(--surface\)\]"\]:disabled \{[^}]*opacity: 1;[^}]*background-color: var\(--aksi-btn-bg\);/.test(css));
 cek("hapus aksen merah sejajar tingkatnya terang+gelap",
   css.includes("--aksi-hapus-bg: #3f2431;") && css.includes("--aksi-hapus-bg: #fdf1f1;"));
+cek("ikon edit BtnEdit oranye perusahaan (aksen), bukan warna teks",
+  /function BtnEdit[\s\S]*?text-\[var\(--accent\)\][\s\S]*?<Pencil/.test(app));
+cek("ikon edit daftar master oranye perusahaan (aksen)",
+  /aria-label=\{`Edit \$\{m\.name\}`\}[\s\S]*?text-\[var\(--accent\)\]/.test(app));
+cek("aksen oranye terang+gelap terdefinisi",
+  css.includes("--accent: #c65302;") && css.includes("--accent: #d97a1e;"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

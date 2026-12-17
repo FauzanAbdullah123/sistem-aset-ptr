@@ -4788,7 +4788,7 @@ function MasterView({ masters, gudang, barang, notify }: { masters: Master[]; gu
               </p>
             </div>
             <div className="flex shrink-0 gap-1.5">
-              <button type="button" aria-label={`Edit ${m.name}`} onClick={() => mulaiEdit(m)} className={`rounded-lg border border-[var(--border)] p-2 text-[var(--dim)] ${btnOutline}`}>
+              <button type="button" aria-label={`Edit ${m.name}`} onClick={() => mulaiEdit(m)} className={`rounded-lg border border-[var(--border)] p-2 text-[var(--accent)] ${btnOutline}`}>
                 <Pencil size={15} />
               </button>
               <button type="button" aria-label={`Hapus ${m.name}`} onClick={() => del.mutate(m.id)} className={`rounded-lg border border-[var(--border)] p-2 text-red-600 ${btnOutline}`}>
@@ -5727,7 +5727,7 @@ function ModalForm({ judul, onClose, lebar = "md", children }: { judul: string; 
 /* Tombol aksi kecil di tabel (edit/hapus). */
 function BtnEdit({ onClick, label }: { onClick: () => void; label: string }) {
   return (
-    <button type="button" onClick={onClick} aria-label={label} title={label} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] ${btnOutline}`}>
+    <button type="button" onClick={onClick} aria-label={label} title={label} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--accent)] ${btnOutline}`}>
       <Pencil size={15} />
     </button>
   );
