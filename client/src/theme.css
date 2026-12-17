@@ -761,7 +761,7 @@ input, select, textarea {
    navy (terang) / biru transparan (gelap). Logo PTR tetap tampil. */
 .kaca-sidebar, .kaca-drawer {
   background-image: none;
-  background-color: rgb(255 255 255 / 0.52);
+  background-color: rgb(255 255 255 / 0.66); /* putih khas Apple (Zan, 13:04 WIB) */
   -webkit-backdrop-filter: blur(20px) saturate(1.7);
   backdrop-filter: blur(20px) saturate(1.7);
   border-right: 1px solid rgb(255 255 255 / 0.75);
@@ -782,7 +782,7 @@ input, select, textarea {
 }
 .ga-shell[data-theme="dark"] .kaca-sidebar,
 .ga-shell[data-theme="dark"] .kaca-drawer {
-  background-color: rgb(19 32 56 / 0.55);
+  background-color: rgb(8 14 26 / 0.68); /* hitam sedikit kebiruan (Zan, 13:04 WIB) */
   border-right-color: rgb(255 255 255 / 0.16);
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.38), 0 2px 6px rgb(0 0 0 / 0.3),
     inset 0 1px 0 rgb(255 255 255 / 0.22);
