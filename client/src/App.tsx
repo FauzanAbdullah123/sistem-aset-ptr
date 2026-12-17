@@ -8169,10 +8169,10 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
           </div>
           <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">Permintaan tiap divisi pada minggu yang dipilih ({labelMinggu(mingguRekap)}). Divisi yang belum mengajukan minggu itu ditandai supaya HRGA langsung tahu.</p>
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-[13px]">
+            <table className="w-full min-w-[780px] text-left text-[13px]">
               <thead>
                 <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
-                  <th className="py-2 pr-2">Divisi</th>
+                  <th className="w-[252px] py-2 pr-3">Divisi</th>
                   <th className="py-2 pr-2 text-right">Permintaan</th>
                   <th className="py-2 pr-2 text-right">Total Item</th>
                   <th className="py-2 pr-2 text-right">Menunggu Analisa</th>
@@ -8185,9 +8185,11 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
               <tbody className="divide-y divide-[var(--border)]">
                 {rekapMinggu.map((r) => (
                   <tr key={r.divisi} className="hover:bg-[var(--surface2)]">
-                    <td className="py-2.5 pr-2 font-bold text-[var(--text)]">
-                      {r.divisi}{" "}
-                      {r.baris === 0 && <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">Belum ada permintaan</span>}
+                    <td className="whitespace-nowrap py-2.5 pr-3 font-bold text-[var(--text)]">
+                      <span className="flex items-center gap-2">
+                        <span className="whitespace-nowrap">{r.divisi}</span>
+                        {r.baris === 0 && <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-100 px-2 py-1 text-[11px] font-bold leading-none text-amber-800 dark:bg-amber-950 dark:text-amber-300">Belum ada permintaan</span>}
+                      </span>
                     </td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.baris}</td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{r.totalItem}</td>
