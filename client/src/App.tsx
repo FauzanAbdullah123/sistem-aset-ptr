@@ -21,6 +21,38 @@ function useRecharts(): Recharts | null {
   }, []);
   return mod;
 }
+/* Kolom Aksi sticky hanya saat tabel benar-benar overflow horizontal
+   (Zan, 17 Des 2026: "kalo yg kejangkau mah gausah dipindah" — mis.
+   Daftar Aset tetap seperti semula). Tabel yang muat di wadahnya
+   tampil normal; yang lebih lebar dari wadah aksinya menempel kanan. */
+function useAksiStickyOverflow() {
+  useEffect(() => {
+    let raf = 0;
+    const teramati = new Set<Element>();
+    const ro = new ResizeObserver(() => jadwalkan());
+    function periksa() {
+      document.querySelectorAll<HTMLTableElement>("table.tabel-aksi-sticky").forEach((tabel) => {
+        const wadah = tabel.parentElement;
+        if (!wadah) return;
+        if (!teramati.has(wadah)) { teramati.add(wadah); ro.observe(wadah); }
+        if (!teramati.has(tabel)) { teramati.add(tabel); ro.observe(tabel); }
+        const overflow = wadah.scrollWidth > wadah.clientWidth + 1;
+        if (tabel.classList.contains("aksi-overflow") !== overflow) {
+          tabel.classList.toggle("aksi-overflow", overflow);
+        }
+      });
+    }
+    function jadwalkan() {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(periksa);
+    }
+    const mo = new MutationObserver(jadwalkan);
+    mo.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("resize", jadwalkan);
+    jadwalkan();
+    return () => { cancelAnimationFrame(raf); mo.disconnect(); ro.disconnect(); window.removeEventListener("resize", jadwalkan); };
+  }, []);
+}
 import {
 ArrowDown,
 ArrowUp,
@@ -10985,6 +11017,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
 /* ---------------- App utama ---------------- */
 
 export function App() {
+  useAksiStickyOverflow();
   const [user, setUser] = useState<string | null>(() =>
     localStorage.getItem("ptr-token") ? localStorage.getItem("ptr-user") : null,
   );

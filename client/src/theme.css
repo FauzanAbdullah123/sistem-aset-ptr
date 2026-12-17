@@ -1298,10 +1298,11 @@ input, select, textarea {
   @page { size: A4; margin: 18mm 15mm 15mm; }
 }
 
-/* Kolom Aksi menempel di kanan (Zan, 17 Des 2026): tombol edit/hapus/
-   detail selalu kejangkau tanpa menggulir tabel ke pinggir kanan. */
-.ga-shell .tabel-aksi-sticky th:last-child,
-.ga-shell .tabel-aksi-sticky td:last-child {
+/* Kolom Aksi menempel di kanan HANYA saat tabel overflow horizontal
+   (kelas .aksi-overflow dari useAksiStickyOverflow; Zan, 17 Des 2026:
+   yang sudah kejangkau tidak dipindah, tampil normal seperti semula). */
+.ga-shell .tabel-aksi-sticky.aksi-overflow th:last-child,
+.ga-shell .tabel-aksi-sticky.aksi-overflow td:last-child {
   position: sticky;
   right: 0;
   z-index: 2;
@@ -1311,9 +1312,9 @@ input, select, textarea {
   box-shadow: -10px 0 14px -10px rgb(15 42 67 / 0.28);
   padding-left: 10px;
 }
-.ga-shell[data-theme="dark"] .tabel-aksi-sticky th:last-child,
-.ga-shell[data-theme="dark"] .tabel-aksi-sticky td:last-child {
+.ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow th:last-child,
+.ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow td:last-child {
   box-shadow: -10px 0 14px -10px rgb(0 0 0 / 0.55);
 }
-.ga-shell .tabel-aksi-sticky tbody tr:hover td:last-child { background: var(--surface2); }
-.ga-shell .tabel-aksi-sticky td[colspan]:last-child { position: static; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ga-shell .tabel-aksi-sticky.aksi-overflow tbody tr:hover td:last-child { background: var(--surface2); }
+.ga-shell .tabel-aksi-sticky.aksi-overflow td[colspan]:last-child { position: static; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
