@@ -24,12 +24,19 @@ function useRecharts(): Recharts | null {
 /* Kolom Aksi sticky hanya saat tabel benar-benar overflow horizontal
    (Zan, 17 Des 2026: "kalo yg kejangkau mah gausah dipindah" — mis.
    Daftar Aset tetap seperti semula). Tabel yang muat di wadahnya
-   tampil normal; yang lebih lebar dari wadah aksinya menempel kanan. */
+   tampil normal; yang lebih lebar dari wadah aksinya menempel kanan.
+   Begitu scroll mentok ke kanan, aksi berhenti menempel dan duduk di
+   posisi alaminya (Zan, 17 Des 2026: "pada saat scrollingnya mentok
+   ke kanan baru si aksi nya jangan nempel lagi, tapi dibikin animasi
+   halus kyk apple"): bayangan + latar kaca sticky memudar bertahap
+   mengikuti sisa scroll (--aksi-tempel 1→0), jadi saat sticky lepas
+   di ujung tidak ada lompatan; scroll balik ke kiri menempel lagi. */
 function useAksiStickyOverflow() {
   useEffect(() => {
     let raf = 0;
     const teramati = new Set<Element>();
     const ro = new ResizeObserver(() => jadwalkan());
+    const kurangiGerak = window.matchMedia("(prefers-reduced-motion: reduce)");
     function periksa() {
       document.querySelectorAll<HTMLTableElement>("table").forEach((tabel) => {
         const wadah = tabel.parentElement;
@@ -37,8 +44,19 @@ function useAksiStickyOverflow() {
         if (!teramati.has(wadah)) { teramati.add(wadah); ro.observe(wadah); }
         if (!teramati.has(tabel)) { teramati.add(tabel); ro.observe(tabel); }
         const overflow = wadah.scrollWidth > wadah.clientWidth + 1;
-        if (tabel.classList.contains("tabel-aksi-sticky") && tabel.classList.contains("aksi-overflow") !== overflow) {
-          tabel.classList.toggle("aksi-overflow", overflow);
+        if (tabel.classList.contains("tabel-aksi-sticky")) {
+          if (tabel.classList.contains("aksi-overflow") !== overflow) {
+            tabel.classList.toggle("aksi-overflow", overflow);
+          }
+          const sisa = wadah.scrollWidth - wadah.clientWidth - wadah.scrollLeft;
+          const mentok = overflow && sisa <= 1;
+          tabel.classList.toggle("aksi-mentok", mentok);
+          /* Pudar halus ala Apple: penuh saat jauh dari ujung kanan,
+             menyatu ke nol di 140px terakhir sebelum mentok. */
+          const tempel = !overflow || mentok ? 0
+            : kurangiGerak.matches ? 1
+            : Math.min(1, Math.max(0, sisa / 140));
+          tabel.style.setProperty("--aksi-tempel", tempel.toFixed(3));
         }
         /* Scrollbar horizontal dibuat jelas (Zan, 17 Des 2026:
            bukan tombol Geser, scrolling-nya yang diperjelas):
@@ -54,8 +72,14 @@ function useAksiStickyOverflow() {
     const mo = new MutationObserver(jadwalkan);
     mo.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("resize", jadwalkan);
+    /* Scroll wadah tabel tidak bubble; tangkap di fase capture. */
+    document.addEventListener("scroll", jadwalkan, { capture: true, passive: true });
     jadwalkan();
-    return () => { cancelAnimationFrame(raf); mo.disconnect(); ro.disconnect(); window.removeEventListener("resize", jadwalkan); };
+    return () => {
+      cancelAnimationFrame(raf); mo.disconnect(); ro.disconnect();
+      window.removeEventListener("resize", jadwalkan);
+      document.removeEventListener("scroll", jadwalkan, { capture: true });
+    };
   }, []);
 }
 import {
