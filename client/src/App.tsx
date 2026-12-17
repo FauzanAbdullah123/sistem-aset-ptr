@@ -1583,23 +1583,24 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
   const labelCls = "mt-4 block text-sm font-semibold text-[var(--text)]";
 
   return (
-    <div className="login-kaca relative flex min-h-dvh flex-col items-center justify-center px-4 py-24 sm:py-16">
-      {/* Polos bersih (Zan, 17 Des 2026 13:17 WIB): gradasi tipis
-          di atas, logo PTR listrik ukuran wajar di kiri atas seperti
-          sebelumnya. Simbol tidak diganti/dihapus. */}
-      <div className="absolute left-5 top-5 flex items-center gap-3 sm:left-8 sm:top-7">
-        <div className="lencana-logo-login" title="PT Pintu Tiga Raharja">
-          <LogoListrik className="h-full w-full" />
+    <div className="login-kaca flex min-h-dvh flex-col lg:flex-row">
+      {/* Tata semula (Zan, 17 Des 2026 13:20 WIB: "logo PTR mah
+          tetep gede di pinggir"): logo PTR listrik tetap gede di
+          panel kiri seperti login lama, judul di bawahnya, panel
+          form kaca halus di kanan. Latar polos gradasi tipis di
+          atas saja, tanpa bola warna. Simbol tidak diganti/dihapus. */}
+      <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6 pb-4 pt-10 lg:px-10 lg:py-10">
+        <div className="relative w-[min(62vw,240px)] sm:w-[280px] lg:w-[min(72%,440px)]" title="PT Pintu Tiga Raharja">
+          <LogoListrik className="h-auto w-full" />
         </div>
-        <div>
-          <p className="text-base font-extrabold tracking-tight text-white sm:text-lg">
-            Sistem Manajemen GA
-          </p>
-          <div className="mt-0.5 text-[11px] uppercase tracking-[0.14em] text-[#c7d5e4]">
-            PT Pintu Tiga Raharja
-          </div>
+        <p className="mt-7 text-center text-2xl font-extrabold tracking-tight text-white">
+          Sistem Manajemen GA
+        </p>
+        <div className="mt-1.5 text-center text-[15px] uppercase tracking-[0.14em] text-[#aebfd0]">
+          PT Pintu Tiga Raharja
         </div>
       </div>
+      <div className="flex items-center justify-center px-4 pb-10 pt-6 lg:w-[600px] lg:px-12 lg:pb-0 lg:pr-32 lg:pt-0">
       <form
         onSubmit={submit}
         className="kaca-login animasi-panel-modal w-full max-w-sm rounded-3xl bg-[var(--surface)] p-6 shadow-2xl sm:p-7"
@@ -1655,6 +1656,7 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
           {pending ? "Memeriksa…" : "Masuk"}
         </button>
       </form>
+      </div>
     </div>
   );
 }

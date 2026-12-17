@@ -986,14 +986,12 @@ input, select, textarea {
   .ga-shell main .grid > .rounded-2xl:hover { transform: none; }
 }
 
-/* Login polos Liquid Glass halus (Zan, 17 Des 2026 13:17 WIB:
-   "polos aja ada gradient dikit di atas logo nya di bagian kiri
-   atas kyk tadi"). Versi sebelumnya terlalu ramai: bola biru/oranye
-   raksasa supaya panel 68% punya bahan bias, logo garis listrik
-   440px memenuhi layar, dan autofill browser membuat kolom hijau
-   zaitun. Sekarang latar navy polos + gradasi tipis di atas saja,
-   logo wajar di lencana kaca kiri atas, panel form kaca halus.
-   Logo PTR listrik, form, dan aturan sesi tidak disentuh. */
+/* Login polos Liquid Glass halus (Zan, 17 Des 2026 13:17-13:20
+   WIB): latar navy polos + gradasi tipis di atas saja, tanpa bola
+   warna raksasa, panel form kaca halus, autofill netral. Logo PTR
+   listrik tetap gede di panel kiri seperti login lama (440px
+   desktop, proporsional mobile), judul di bawahnya. Form dan
+   aturan sesi tidak disentuh. */
 .login-kaca {
   position: relative;
   isolation: isolate;
