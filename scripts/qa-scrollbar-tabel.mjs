@@ -69,7 +69,12 @@ cek("Detail Permintaan grup divisi tanpa scrollbar atas", /data-tanpa-scrollbar-
    ngebug saat scroll bawah lalu scrollbar ke kanan). */
 cek("sinkron judul tempel langsung di event scroll", app.includes("const saatScroll") && app.includes("tempelAktif.geserAwal - target.scrollLeft"));
 cek("scrollbar overlay + panel Aksi ikut sinkron langsung", app.includes("sinkronScrollbar.get(target)") && app.includes("sinkronAksi.get(target)") && app.includes("aturTempelAksi(tabel, target)"));
-cek("lebar kolom salinan tidak diukur ulang tiap frame", app.includes("salinan.dataset.lebarTabel"));
+/* Lebar kolom salinan disamakan ulang tiap periksa (Zan, 17 Des
+   2026 17:52 video: STATUS/AKSI judul tempel bergeser saat scroll
+   kanan karena lebar kolom salinan basi sementara tabel w-full
+   lebar totalnya tetap); ditulis hanya bila berubah, handler
+   scroll langsung tidak ikut mengukur. */
+cek("lebar kolom salinan disamakan ulang, STATUS/AKSI stay sejajar panel", app.includes("salinan.dataset.lebarKolom") && app.includes("const kunciLebar = lebarKolom.join") && !app.includes("salinan.dataset.lebarTabel"));
 /* Penutup scrollbar bawah solid menutupi Aksi, navy sama dengan
    bawahnya (Zan, 17 Des 2026 17:20). */
 cek("penutup bawah dibuat untuk tabel utama + rincian", app.includes("tutupScrollbarBawah") && app.includes("tutupRincianBawah") && app.includes("tabel-scrollbar-bawah-tutup"));

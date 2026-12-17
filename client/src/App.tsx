@@ -675,16 +675,29 @@ function useAksiStickyOverflow() {
           tabel, wadahScroll, salinan,
           geserAwal: kotakTabel.left - kotakWadah.left + wadahScroll.scrollLeft,
         };
-        /* Lebar kolom salinan hanya diukur ulang bila judulnya
-           berubah atau lebar tabel berubah; membaca offsetWidth
-           tiap frame scroll sesudah menulis gaya memaksa layout
-           ulang dan bikin geseran patah-patah. */
-        if (tandaBaru || salinan.dataset.lebarTabel !== String(tabel.offsetWidth)) {
-          salinan.dataset.lebarTabel = String(tabel.offsetWidth);
-          const thAsli = Array.from(tabel.tHead?.rows[0]?.cells ?? []);
+        /* Lebar kolom salinan disamakan ulang tiap periksa, ditulis
+           hanya bila benar-benar berubah (Zan, 17 Des 2026 17:52
+           video: scroll bawah judul detail nempel, pas scroll ke
+           kanan STATUS sama AKSI bergeser/terpotong, harusnya
+           stay). Penyebabnya: lebar kolom salinan dulu hanya
+           diukur bila judul berubah atau lebar tabel berubah,
+           padahal tabel detail w-full lebar totalnya tetap
+           sementara pembagian kolomnya berubah (isi/tombol Aksi
+           grup lain lebih lebar, font/scrollbar berubah) — salinan
+           STATUS/AKSI jadi lebih sempit dari panel bodi yang stay
+           menempel kanan, batas panelnya bergeser ke kiri.
+           Membaca offsetWidth judul asli di sini aman: periksa()
+           sudah membaca rect tabel/wadah, dan handler scroll
+           langsung (saatScroll) tidak ikut mengukur, jadi geseran
+           horizontal tetap sinkron pada frame yang sama. */
+        const thAsli = Array.from(tabel.tHead?.rows[0]?.cells ?? []);
+        const lebarKolom = thAsli.map((th) => th.offsetWidth);
+        const kunciLebar = lebarKolom.join(",");
+        if (tandaBaru || salinan.dataset.lebarKolom !== kunciLebar) {
+          salinan.dataset.lebarKolom = kunciLebar;
           const thSalinan = Array.from(salinan.tHead?.rows[0]?.cells ?? []);
           thSalinan.forEach((th, i) => {
-            const lebar = thAsli[i]?.offsetWidth ?? 0;
+            const lebar = lebarKolom[i] ?? 0;
             th.style.width = `${lebar}px`;
             th.style.minWidth = `${lebar}px`;
             th.style.maxWidth = `${lebar}px`;
