@@ -6519,6 +6519,8 @@ interface StokTransaksiFormState {
   divisi: string;
   dicatatOleh: string;
   keterangan: string;
+  /* Jenis master baru bila nama manual belum ada di katalog. */
+  jenisBarang: string;
 }
 
 /* Supplier terakhir suatu barang (Zan, 11 Des 2026): pemasok dari transaksi
@@ -6636,6 +6638,7 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
         tanggal: form.tanggal,
         jenis: form.jenis,
         barangId: b?.id ?? null,
+        jenisBarang: b ? undefined : ((form.jenisBarang || "AUL") as "ATK" | "AKB" | "OBT" | "ELK" | "KMN" | "AUL"),
         namaBarang: form.namaBarang.trim(),
         noNota: form.noNota.trim() || undefined,
         jumlah,
@@ -6743,7 +6746,7 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
             <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
-            <button onClick={() => { setEditingId(null); setError(""); setSatuanManual(false); setKatalogCari(""); setForm({ tanggal: new Date().toISOString().slice(0, 10), jenis: "MASUK", namaBarang: "", noNota: "", jumlah: "", satuan: "Pcs", hargaSatuan: "", supplier: "", gudangId: gudang.length === 1 ? String(gudang[0].id) : "", divisi: "", dicatatOleh: "", keterangan: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
+            <button onClick={() => { setEditingId(null); setError(""); setSatuanManual(false); setKatalogCari(""); setForm({ tanggal: new Date().toISOString().slice(0, 10), jenis: "MASUK", namaBarang: "", noNota: "", jumlah: "", satuan: "Pcs", hargaSatuan: "", supplier: "", gudangId: gudang.length === 1 ? String(gudang[0].id) : "", divisi: "", dicatatOleh: "", keterangan: "", jenisBarang: "AUL" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
               <Plus size={16} /> Catat Transaksi
             </button>
           </>
@@ -6884,6 +6887,21 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
                 <Field label="Nama Barang">
                   <input value={form.namaBarang} onChange={(e) => pilihBarang(e.target.value)} placeholder="Terisi dari katalog, atau ketik manual bila di luar katalog" className={inputCls} />
                 </Field>
+                {form.namaBarang.trim() !== "" && !barang.some((b) => b.namaBarang.toLowerCase() === form.namaBarang.trim().toLowerCase()) && (
+                  <div className="mt-2 grid gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <p className="text-sm text-[var(--text)]">
+                      <strong>{form.namaBarang.trim()}</strong> belum ada di katalog — barang baru ini akan dibuatkan di katalog/Stok Gudang saat transaksi disimpan, supaya stoknya terhitung.
+                    </p>
+                    <label className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 text-sm font-semibold text-[var(--text)] sm:w-64">
+                      <span>Jenis</span>
+                      <select aria-label="Jenis barang baru" value={form.jenisBarang || "AUL"} onChange={(e) => set("jenisBarang")(e.target.value)} className={inputCls}>
+                        {JENIS_BARANG.map((j) => (
+                          <option key={j.kode} value={j.kode}>{j.kode} — {j.nama}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -7020,7 +7038,7 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
                   {t.permintaanId != null && <p className="mt-1 text-xs font-semibold text-[var(--dim)]">Otomatis dari permintaan yang disetujui — ubah lewat menu Permintaan Divisi.</p>}
                   {t.permintaanId == null && (
                     <div className="mt-3 flex justify-end gap-2">
-                      <BtnEdit label={`Edit transaksi ${t.namaBarang}`} onClick={() => { setEditingId(t.id); setError(""); setSatuanManual(false); setKatalogCari(""); setForm({ tanggal: t.tanggal, jenis: t.jenis, namaBarang: t.namaBarang, noNota: t.noNota ?? "", jumlah: String(t.jumlah), satuan: t.satuan ?? "", hargaSatuan: t.hargaSatuan == null ? "" : String(t.hargaSatuan), supplier: t.supplier ?? "", gudangId: t.gudangId == null ? "" : String(t.gudangId), divisi: t.divisi ?? "", dicatatOleh: t.dicatatOleh ?? "", keterangan: t.keterangan ?? "" }); }} />
+                      <BtnEdit label={`Edit transaksi ${t.namaBarang}`} onClick={() => { setEditingId(t.id); setError(""); setSatuanManual(false); setKatalogCari(""); setForm({ tanggal: t.tanggal, jenis: t.jenis, namaBarang: t.namaBarang, noNota: t.noNota ?? "", jumlah: String(t.jumlah), satuan: t.satuan ?? "", hargaSatuan: t.hargaSatuan == null ? "" : String(t.hargaSatuan), supplier: t.supplier ?? "", gudangId: t.gudangId == null ? "" : String(t.gudangId), divisi: t.divisi ?? "", dicatatOleh: t.dicatatOleh ?? "", keterangan: t.keterangan ?? "", jenisBarang: "AUL" }); }} />
                       <BtnHapus label={`Hapus transaksi ${t.namaBarang}`} onClick={() => setHapusTarget(t)} />
                     </div>
                   )}
@@ -7067,7 +7085,7 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
                       <td className="whitespace-nowrap py-2.5">
                         {t.permintaanId == null ? (
                           <div className="flex gap-1.5">
-                            <BtnEdit label={`Edit transaksi ${t.namaBarang}`} onClick={() => { setEditingId(t.id); setError(""); setSatuanManual(false); setKatalogCari(""); setForm({ tanggal: t.tanggal, jenis: t.jenis, namaBarang: t.namaBarang, noNota: t.noNota ?? "", jumlah: String(t.jumlah), satuan: t.satuan ?? "", hargaSatuan: t.hargaSatuan == null ? "" : String(t.hargaSatuan), supplier: t.supplier ?? "", gudangId: t.gudangId == null ? "" : String(t.gudangId), divisi: t.divisi ?? "", dicatatOleh: t.dicatatOleh ?? "", keterangan: t.keterangan ?? "" }); }} />
+                            <BtnEdit label={`Edit transaksi ${t.namaBarang}`} onClick={() => { setEditingId(t.id); setError(""); setSatuanManual(false); setKatalogCari(""); setForm({ tanggal: t.tanggal, jenis: t.jenis, namaBarang: t.namaBarang, noNota: t.noNota ?? "", jumlah: String(t.jumlah), satuan: t.satuan ?? "", hargaSatuan: t.hargaSatuan == null ? "" : String(t.hargaSatuan), supplier: t.supplier ?? "", gudangId: t.gudangId == null ? "" : String(t.gudangId), divisi: t.divisi ?? "", dicatatOleh: t.dicatatOleh ?? "", keterangan: t.keterangan ?? "", jenisBarang: "AUL" }); }} />
                             <BtnHapus label={`Hapus transaksi ${t.namaBarang}`} onClick={() => setHapusTarget(t)} />
                           </div>
                         ) : (
