@@ -1797,6 +1797,28 @@ input, select, textarea {
   min-width: 0;
   padding-inline: 9px;
 }
+/* Kelola Pengguna: grid kolom tetap per jenis tombol (Zan, 17 Des
+   2026 screenshot pasengsol lagi sesudah tombol dirampingkan).
+   Baris tanpa tombol hapus (akun sendiri/Super Admin terakhir)
+   dulu menggeser edit/Reset/Nonaktifkan ke kanan, dan lebar
+   Aktifkan vs Nonaktifkan beda ikut menggeser. Grid 34/54/94/34
+   + slot kosong pengganti hapus membuat semua tombol sejajar di
+   posisi sama tiap baris, total selebar baris terlebar yang
+   sudah ada jadi tidak makan space tambahan. */
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) > div.aksi-pengguna-grid {
+  display: grid;
+  grid-template-columns: 34px 54px 94px 34px;
+  justify-content: end;
+}
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) > div.aksi-pengguna-grid > button,
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) > div.aksi-pengguna-grid > span {
+  width: 100%;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) > div.aksi-pengguna-grid > span.aksi-pengguna-kosong {
+  height: 34px;
+}
 
 
 /* Latar judul kolom abu solid ala iOS + teks tegas (Zan, 17 Des
@@ -1804,9 +1826,10 @@ input, select, textarea {
    "latar judul kolom abu solid kayak iOS"). Token --aksi-header
    di atas digelapkan jadi abu solid (terang #e7ebef, gelap
    #2c3038 abu netral iOS) sehingga baris judul jelas terpisah dari isi; teks
-   judul tebal warna teks utama, bukan dim tipis kayak isi. */
+   judul semibold wajar warna teks utama (Zan, 17 Des 2026: jangan
+   terlalu tebal), bukan dim tipis kayak isi. */
 .ga-shell .tabel-aksi-sticky thead th,
 .ga-shell .tabel-header-tempel thead th {
   color: var(--text);
-  font-weight: 800;
+  font-weight: 600;
 }

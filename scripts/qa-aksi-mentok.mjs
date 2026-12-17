@@ -53,8 +53,15 @@ cek("tombol Aksi tinggi seragam, ikon kotak tetap, teks ramping mengikuti isi",
   /td:last-child:not\(\[colspan\]\) button,[\s\S]*?height: 34px;/.test(css) &&
   /button:has\(> svg:only-child\)[\s\S]*?width: 34px;/.test(css) &&
   /button:not\(:has\(> svg:only-child\)\) \{[^}]*min-width: 0;[^}]*padding-inline: 9px;/.test(css));
-cek("teks judul kolom tebal kontras, bukan dim tipis",
-  /\.tabel-aksi-sticky thead th,[\s\S]*?color: var\(--text\);[\s\S]*?font-weight: 800;/.test(css) &&
+cek("Kelola Pengguna grid kolom tetap + slot kosong, rata antarbaris",
+  /aksi-pengguna-grid \{[^}]*display: grid;[^}]*grid-template-columns: 34px 54px 94px 34px;/.test(css) &&
+  app.includes('className="aksi-pengguna-grid flex items-center gap-1.5"') &&
+  app.includes('className="aksi-pengguna-kosong"'));
+cek("Status nempel hanya Permintaan (data-status-nempel), tabel lain normal",
+  app.includes('tabel.hasAttribute("data-status-nempel")') &&
+  (app.match(/data-status-nempel=""/g) || []).length === 1);
+cek("teks judul kolom semibold kontras, bukan dim tipis",
+  /\.tabel-aksi-sticky thead th,[\s\S]*?color: var\(--text\);[\s\S]*?font-weight: 600;/.test(css) &&
   css.includes("--aksi-header: #e7ebef;"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

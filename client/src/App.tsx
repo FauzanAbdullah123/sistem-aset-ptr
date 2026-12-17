@@ -136,16 +136,21 @@ function useAksiStickyOverflow() {
             : kurangiGerak.matches ? 1
             : Math.min(1, Math.max(0, sisa / 220));
           tabel.style.setProperty("--aksi-tempel", tempel.toFixed(3));
-          /* Kolom Status ikut melayang di sebelah panel Aksi saat
-             tabel meleber ke kanan (Zan, 17 Des 2026: baris 50,
-             Status harus kejangkau), jadi status tiap baris selalu
-             terlihat tanpa geser kanan. Ditandai dari judul kolom
-             "Status"; lebar Aksi jadi offset kanan Status. Mentok
-             kanan keduanya menyatu solid seperti Aksi. */
+          /* Yang nempel/melayang hanya Aksi (Zan, 17 Des 2026
+             klarifikasi), KECUALI status di Permintaan: status
+             Permintaan tetap ikut nempel bareng Aksi. Status tabel
+             lain (Kelola Pengguna, Stok, Pengadaan, Aset) tampil
+             normal di tempatnya. Tabel Permintaan ditandai
+             data-status-nempel; lebar Aksi jadi offset kanan
+             Status di tabel itu saja. */
           const kepala = Array.from(tabel.tHead?.rows[0]?.cells ?? []);
           const idxStatus = kepala.findIndex((th) => /^status$/i.test((th.textContent ?? "").trim()));
-          const adaStatus = idxStatus >= 0 && idxStatus < kepala.length - 1;
+          const adaStatus = tabel.hasAttribute("data-status-nempel")
+            && idxStatus >= 0 && idxStatus < kepala.length - 1;
           tabel.classList.toggle("ada-kolom-status", adaStatus);
+          if (!adaStatus) {
+            tabel.querySelectorAll(".kolom-status").forEach((el) => el.classList.remove("kolom-status"));
+          }
           if (adaStatus) {
             tabel.style.setProperty("--lebar-aksi", `${kepala[kepala.length - 1].offsetWidth}px`);
             kepala[idxStatus].classList.add("kolom-status");
@@ -8931,7 +8936,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                                   <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DITOLAK")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak semua ({g.menungguAnalisa + g.diajukan})</button>
                                 </div>
                               )}
-                              <table className="tabel-aksi-sticky animasi-buka w-full text-left text-[13px]">
+                              <table data-status-nempel="" className="tabel-aksi-sticky animasi-buka w-full text-left text-[13px]">
                                 <thead>
                                   <tr className="text-xs uppercase tracking-wide text-[var(--dim)]">
                                     <th className="py-1 pr-2">Tanggal</th>
@@ -11321,7 +11326,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                       {lihatStatusOnline && <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]"><StatusOnlinePengguna u={u} /></td>}
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{u.dibuat ? tanggalID(u.dibuat.slice(0, 10)) : "—"}</td>
                       <td className="whitespace-nowrap py-2.5">
-                        <div className="flex items-center gap-1.5">
+                        <div className="aksi-pengguna-grid flex items-center gap-1.5">
                           {bolehKelolaAkun(u) ? (
                             <BtnEdit label={`Edit pengguna ${u.nama}`} onClick={() => bukaEdit(u)} />
                           ) : (
@@ -11333,7 +11338,11 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                           <button type="button" disabled={adalahSaya(u) || superAdminTerakhir(u) || !bolehKelolaAkun(u) || setAktif.isPending} onClick={() => setAktif.mutate({ u, aktif: !u.aktif })} title={u.aktif ? "Nonaktifkan akun (tidak bisa login)" : "Aktifkan kembali"} className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs font-bold text-[var(--text)] disabled:opacity-40 ${btnOutline}`}>
                             {u.aktif ? "Nonaktifkan" : "Aktifkan"}
                           </button>
-                          {!adalahSaya(u) && !superAdminTerakhir(u) && bolehKelolaAkun(u) && <BtnHapus label={`Hapus pengguna ${u.nama}`} onClick={() => setHapusTarget(u)} />}
+                          {!adalahSaya(u) && !superAdminTerakhir(u) && bolehKelolaAkun(u) ? (
+                            <BtnHapus label={`Hapus pengguna ${u.nama}`} onClick={() => setHapusTarget(u)} />
+                          ) : (
+                            <span aria-hidden="true" className="aksi-pengguna-kosong" />
+                          )}
                         </div>
                       </td>
                     </tr>
