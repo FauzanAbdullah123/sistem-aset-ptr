@@ -60,6 +60,7 @@ ShoppingCart,
 FileSpreadsheet,
 Eye,
 Users,
+History,
 User,
 Sun,
 Moon
@@ -130,7 +131,7 @@ type Kendaraan = Data["kendaraan"][number];
 type Servis = Data["servis"][number];
 type Master = Data["masters"][number];
 type Category = Master["category"];
-type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monitoring-service" | "kartu-service" | "tambah" | "master" | "stok-barang" | "stok-transaksi" | "stok-permintaan" | "stok-summary-bulanan" | "stok-summary-mingguan" | "stok-pengadaan" | "kelola-pengguna" | "profil";
+type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monitoring-service" | "kartu-service" | "tambah" | "master" | "stok-barang" | "stok-transaksi" | "stok-permintaan" | "stok-summary-bulanan" | "stok-summary-mingguan" | "stok-pengadaan" | "kelola-pengguna" | "riwayat-perubahan" | "profil";
 
 /* ---------------- Manajemen Stok: tipe data ----------------
    Divisi modul Stok (file Excel HRGA): UFS, KINO GT, KINO MT, FFI,
@@ -5244,6 +5245,8 @@ const GRUP_VIEW: Record<View, string> = {
   "kartu-service": "Kendaraan",
   master: "Lainnya",
   "kelola-pengguna": "Lainnya",
+  "riwayat-perubahan": "Lainnya",
+  profil: "Lainnya",
   "stok-barang": "Stok",
   "stok-transaksi": "Stok",
   "stok-permintaan": "Stok",
@@ -10140,6 +10143,112 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
   );
 }
 
+/* ---------------- Riwayat Perubahan / audit log (Zan, 17 Des 2026) ----
+   Hanya Super Admin + Owner (server menolak peran lain). Filter
+   tanggal, pengguna, entitas. */
+type BarisAudit = {
+  id: number; waktu: string; pengguna: string | null; email: string | null;
+  peran: string | null; aksi: string; entitas: string;
+  entitasId: string | null; entitasNama: string | null; ringkasan: string;
+  perubahan: { sebelum?: unknown; sesudah?: unknown } | null;
+};
+const apiAudit = api as unknown as {
+  listAuditLog: (args: { token: string; tanggalDari?: string; tanggalSampai?: string; pengguna?: string; entitas?: string }) =>
+    Promise<{ tabelAda: boolean; riwayat: BarisAudit[] }>;
+};
+const ENTITAS_AUDIT = ["Aset", "Stok Barang", "Transaksi Stok", "Permintaan", "Pengadaan", "Kendaraan", "Servis Kendaraan", "Data Master", "Gudang", "Pengguna"];
+const LABEL_PERAN_AUDIT: Record<string, string> = { SUPER_ADMIN: "Super Admin", OWNER: "Owner", ADMIN: "HRGA", WAKIL_DIVISI: "Wakil Divisi" };
+
+function RiwayatPerubahanView() {
+  const [dari, setDari] = useState("");
+  const [sampai, setSampai] = useState("");
+  const [cariPengguna, setCariPengguna] = useState("");
+  const [entitas, setEntitas] = useState("");
+  const [terbuka, setTerbuka] = useState<number | null>(null);
+  const q = useQuery({
+    queryKey: ["audit", sesiEpoch(), dari, sampai, cariPengguna, entitas],
+    queryFn: () => apiAudit.listAuditLog({
+      token: sesiToken(),
+      ...(dari ? { tanggalDari: dari } : {}),
+      ...(sampai ? { tanggalSampai: sampai } : {}),
+      ...(cariPengguna.trim() ? { pengguna: cariPengguna.trim() } : {}),
+      ...(entitas ? { entitas } : {}),
+    }),
+  });
+  const riwayat = q.data?.riwayat ?? [];
+  const inputCls = "w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]";
+  return (
+    <section className="space-y-4">
+      <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm sm:p-5">
+        <h2 className="text-lg font-bold text-[var(--text)]">Riwayat Perubahan</h2>
+        <p className="mt-1 text-sm text-[var(--dim)]">Siapa menambah, mengubah, atau menghapus data apa dan kapan. Hanya Super Admin dan Owner yang bisa melihat halaman ini.</p>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="text-xs font-semibold text-[var(--dim)]">Dari tanggal
+            <input type="date" value={dari} onChange={(e) => setDari(e.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs font-semibold text-[var(--dim)]">Sampai tanggal
+            <input type="date" value={sampai} onChange={(e) => setSampai(e.target.value)} className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs font-semibold text-[var(--dim)]">Pengguna
+            <input type="search" value={cariPengguna} onChange={(e) => setCariPengguna(e.target.value)} placeholder="Nama atau email" className={`${inputCls} mt-1`} />
+          </label>
+          <label className="text-xs font-semibold text-[var(--dim)]">Jenis data
+            <select value={entitas} onChange={(e) => setEntitas(e.target.value)} className={`${inputCls} mt-1`}>
+              <option value="">Semua</option>
+              {ENTITAS_AUDIT.map((e) => <option key={e} value={e}>{e}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+      {q.isLoading ? (
+        <p role="status" className="text-sm text-[var(--dim)]">Memuat riwayat…</p>
+      ) : q.error ? (
+        <p className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4 text-sm font-semibold text-red-600">
+          {q.error instanceof Error ? q.error.message : "Gagal memuat riwayat"}
+        </p>
+      ) : q.data && !q.data.tabelAda ? (
+        <p className="rounded-2xl border border-yellow-500/50 bg-yellow-500/10 p-4 text-sm font-semibold text-yellow-700 dark:text-yellow-300">
+          Tabel audit log belum dibuat di database. Jalankan migrasi 202612170004_audit_log.sql di Supabase, sesudah itu perubahan data mulai tercatat di sini.
+        </p>
+      ) : riwayat.length === 0 ? (
+        <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-[var(--dim)]">Belum ada perubahan tercatat untuk filter ini.</p>
+      ) : (
+        <ol className="space-y-2">
+          {riwayat.map((r) => (
+            <li key={r.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <span className="rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-xs font-bold text-[var(--accent)]">{r.aksi}</span>
+                <span className="text-sm font-bold text-[var(--text)]">{r.ringkasan}</span>
+              </div>
+              <p className="mt-1 text-xs text-[var(--dim)]">
+                {formatWaktuSesi(r.waktu)} · {r.pengguna ?? "—"}{r.peran ? ` (${LABEL_PERAN_AUDIT[r.peran] ?? r.peran})` : ""}{r.email ? ` · ${r.email}` : ""}
+              </p>
+              {r.perubahan && (r.perubahan.sebelum != null || r.perubahan.sesudah != null) && (
+                <>
+                  <button type="button" onClick={() => setTerbuka(terbuka === r.id ? null : r.id)}
+                    className="mt-2 text-xs font-bold text-[var(--accent)]">
+                    {terbuka === r.id ? "Sembunyikan detail" : "Lihat detail perubahan"}
+                  </button>
+                  {terbuka === r.id && (
+                    <div className="mt-2 grid grid-cols-1 gap-2 lg:grid-cols-2">
+                      {r.perubahan.sebelum != null && (
+                        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[var(--bg)] p-3 text-xs text-[var(--text)]">{`Sebelum:\n${JSON.stringify(r.perubahan.sebelum, null, 2)}`}</pre>
+                      )}
+                      {r.perubahan.sesudah != null && (
+                        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[var(--bg)] p-3 text-xs text-[var(--text)]">{`Sesudah:\n${JSON.stringify(r.perubahan.sesudah, null, 2)}`}</pre>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
 /* ---------------- Kelola Pengguna (Zan 11 Des 2026) --------------
    HRGA/Owner membuat akun wakil divisi di sini; Super Admin juga bisa
    membuat/mengubah akun Owner/HRGA/Super Admin (mis. mempromosikan
@@ -11296,6 +11405,8 @@ export function App() {
       tambah: "Tambah Aset",
       master: "Master Data",
       "kelola-pengguna": "Kelola Pengguna",
+      "riwayat-perubahan": "Riwayat Perubahan",
+      profil: "Pengaturan Profil",
       "stok-barang": "Stok Gudang",
       "stok-transaksi": "Keluar Masuk Barang",
       "stok-permintaan": "Permintaan Divisi",
@@ -11610,12 +11721,16 @@ export function App() {
     { view: "monitoring-service", label: "Monitoring Service", short: "Servis", icon: <Wrench size={18} />, grup: "Kendaraan" },
     { view: "master", label: "Data Master", short: "Master", icon: <Database size={18} />, grup: "Lainnya", bawah: true },
     { view: "kelola-pengguna", label: "Kelola Pengguna", short: "Pengguna", icon: <Users size={18} />, grup: "Lainnya" },
+    { view: "riwayat-perubahan", label: "Riwayat Perubahan", short: "Riwayat", icon: <History size={18} />, grup: "Lainnya" },
   ];
 
   /* Wakil divisi hanya melihat Permintaan Divisi (Zan, 11 Des 2026):
      sidebar/drawer/nav bawah difilter di sini; penegakan sesungguhnya
      ada di server (getData + aksi admin-only). */
-  const navTampil = isWakil ? nav.filter((n) => n.view === "stok-permintaan") : nav;
+  const bolehRiwayat = pengguna?.role === "SUPER_ADMIN" || pengguna?.role === "OWNER";
+  const navTampil = isWakil
+    ? nav.filter((n) => n.view === "stok-permintaan")
+    : nav.filter((n) => n.view !== "riwayat-perubahan" || bolehRiwayat);
 
   /* Urutan bottom navigation mobile (Zan, 11 Des 2026): Dash, Aset,
      Kendaraan, Stok, Master. Dipisah dari urutan array nav (yang mengatur
@@ -12469,6 +12584,7 @@ export function App() {
           {data.data && viewAktif === "kelola-pengguna" && !isWakil && (
             <KelolaPenggunaView penggunaSaya={pengguna} notify={setNotice} />
           )}
+          {data.data && viewAktif === "riwayat-perubahan" && bolehRiwayat && <RiwayatPerubahanView />}
           {viewAktif === "profil" && (
             <ProfilView
               pengguna={pengguna as { id: number; nama: string; email: string; role: string; divisi: string | null; fotoUrl?: string | null } | null}

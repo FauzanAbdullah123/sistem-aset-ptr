@@ -959,6 +959,13 @@ const schemas = {
   deleteMaster: z.object({ token: tokenField, id: z.number().int().positive() }),
   /* Kelola Pengguna (HRGA saja — penegakan peran di aksi). */
   listPengguna: z.object({ token: tokenField }),
+  listAuditLog: z.object({
+    token: tokenField,
+    tanggalDari: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    tanggalSampai: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    pengguna: z.string().trim().max(120).optional(),
+    entitas: z.string().trim().max(60).optional(),
+  }),
   createPengguna: z.object({
     token: tokenField,
     nama: z.string().trim().min(2, "Nama lengkap wajib diisi").max(80),
@@ -1976,6 +1983,120 @@ async function hapusSesiLain(me, event) {
 }
 
 /* ---------------- Aksi ---------------- */
+
+/* ---------------- Audit log (Zan, 17 Des 2026) ----------------
+   Siapa edit apa kapan: setiap aksi tambah/ubah/hapus data penting
+   dicatat server-side ke tabel audit_log (migrasi 202612170004)
+   sesudah aksi berhasil. Pencatatan TIDAK boleh menggagalkan aksi
+   pengguna: tabel belum ada (migrasi belum jalan) atau insert gagal
+   = dilewati + dicatat di log server. Password/hash/token/foto
+   base64 tidak pernah masuk ringkasan/perubahan. */
+const AUDIT_AKSI = {
+  createAsset: ["Tambah", "Aset", "assets"], updateAsset: ["Ubah", "Aset", "assets"],
+  jualAsset: ["Jual", "Aset", "assets"], batalJualAsset: ["Batal Jual", "Aset", "assets"],
+  deleteAsset: ["Hapus", "Aset", "assets"], deleteAssets: ["Hapus Massal", "Aset", "assets"],
+  createKendaraan: ["Tambah", "Kendaraan", "kendaraan"], updateKendaraan: ["Ubah", "Kendaraan", "kendaraan"],
+  deleteKendaraan: ["Hapus", "Kendaraan", "kendaraan"],
+  createServis: ["Tambah", "Servis Kendaraan", "servis_kendaraan"], updateServis: ["Ubah", "Servis Kendaraan", "servis_kendaraan"],
+  deleteServis: ["Hapus", "Servis Kendaraan", "servis_kendaraan"],
+  addMaster: ["Tambah", "Data Master", "master_items"], updateMaster: ["Ubah", "Data Master", "master_items"],
+  deleteMaster: ["Hapus", "Data Master", "master_items"],
+  createStokGudang: ["Tambah", "Gudang", "stok_gudang"], updateStokGudang: ["Ubah", "Gudang", "stok_gudang"],
+  deleteStokGudang: ["Hapus", "Gudang", "stok_gudang"],
+  createStokBarang: ["Tambah", "Stok Barang", "stok_barang"], updateStokBarang: ["Ubah", "Stok Barang", "stok_barang"],
+  deleteStokBarang: ["Hapus", "Stok Barang", "stok_barang"],
+  createStokTransaksi: ["Tambah", "Transaksi Stok", "stok_transaksi"], updateStokTransaksi: ["Ubah", "Transaksi Stok", "stok_transaksi"],
+  deleteStokTransaksi: ["Hapus", "Transaksi Stok", "stok_transaksi"],
+  createPermintaan: ["Tambah", "Permintaan", "permintaan_barang"], createPermintaanMulti: ["Tambah", "Permintaan", "permintaan_barang"],
+  updatePermintaan: ["Ubah", "Permintaan", "permintaan_barang"], deletePermintaan: ["Hapus", "Permintaan", "permintaan_barang"],
+  createPengadaan: ["Tambah", "Pengadaan", "pengadaan"], updatePengadaan: ["Ubah", "Pengadaan", "pengadaan"],
+  updateStatusPengadaan: ["Ubah Status", "Pengadaan", "pengadaan"], deletePengadaan: ["Hapus", "Pengadaan", "pengadaan"],
+  uploadFotoTtdPengadaan: ["Upload Foto TTD", "Pengadaan", "pengadaan"], hapusFotoTtdPengadaan: ["Hapus Foto TTD", "Pengadaan", "pengadaan"],
+  terimaBarangPengadaan: ["Barang Diterima", "Pengadaan", "pengadaan"],
+  gabungPermintaanKePengadaan: ["Gabung ke Pengadaan", "Pengadaan", "pengadaan"],
+  createPengguna: ["Tambah", "Pengguna", "users"], updatePengguna: ["Ubah", "Pengguna", "users"],
+  resetPasswordPengguna: ["Reset Password", "Pengguna", "users"], setAktifPengguna: ["Ubah Status Aktif", "Pengguna", "users"],
+  deletePengguna: ["Hapus", "Pengguna", "users"],
+  updateProfil: ["Ubah Profil", "Pengguna", null], gantiEmail: ["Ganti Email", "Pengguna", null],
+  gantiPassword: ["Ganti Password", "Pengguna", null],
+};
+const AUDIT_KUNCI_TERLARANG = /password|hash|salt|token|secret|base64|foto/i;
+function auditBersihkan(nilai, kedalaman = 0) {
+  if (nilai == null || typeof nilai === "number" || typeof nilai === "boolean") return nilai;
+  if (typeof nilai === "string") return nilai.length > 160 ? `${nilai.slice(0, 160)}…` : nilai;
+  if (Array.isArray(nilai)) {
+    if (kedalaman >= 2) return `[${nilai.length} item]`;
+    return nilai.slice(0, 20).map((v) => auditBersihkan(v, kedalaman + 1));
+  }
+  if (typeof nilai === "object") {
+    if (kedalaman >= 2) return "[…]";
+    const hasil = {};
+    for (const [k, v] of Object.entries(nilai)) {
+      if (AUDIT_KUNCI_TERLARANG.test(k)) continue;
+      hasil[k] = auditBersihkan(v, kedalaman + 1);
+    }
+    return hasil;
+  }
+  return String(nilai);
+}
+function auditNamaEntitas(args, lama, result) {
+  const kandidat = [
+    args?.namaBarang, args?.nama, args?.nomorPolisi, args?.email, args?.emailBaru,
+    lama?.nama_barang, lama?.nama, lama?.nomor_polisi, lama?.email, lama?.kode_aset, lama?.kode_barang, lama?.kode,
+    result?.kode, result?.nama,
+  ];
+  const nama = kandidat.find((v) => typeof v === "string" && v.trim());
+  if (nama) return nama.trim().slice(0, 160);
+  if (Array.isArray(args?.items) && args.items.length) {
+    return `${args.items.length} item: ${args.items.map((i) => i?.namaBarang).filter(Boolean).slice(0, 3).join(", ")}`.slice(0, 160);
+  }
+  if (Array.isArray(args?.ids)) return `${args.ids.length} aset`;
+  return null;
+}
+async function auditAmbilLama(actionName, args) {
+  const info = AUDIT_AKSI[actionName];
+  if (!info || !info[2] || args?.id == null) return null;
+  try {
+    const rows = await db(`${info[2]}?id=eq.${q(args.id)}&select=*&limit=1`);
+    return rows?.[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+async function catatAudit(event, actionName, args, lama, result) {
+  const info = AUDIT_AKSI[actionName];
+  if (!info) return;
+  try {
+    const me = await penggunaDariSesi(event).catch(() => null);
+    if (!me) return;
+    const [aksi, entitas] = info;
+    const nama = auditNamaEntitas(args, lama, result);
+    const entitasId = args?.id ?? result?.id ?? null;
+    let ringkasan = `${aksi} ${entitas}${nama ? `: ${nama}` : ""}${entitasId != null ? ` (#${entitasId})` : ""}`;
+    if (lama?.status && args?.status && lama.status !== args.status) {
+      ringkasan += ` — status ${lama.status} → ${args.status}`;
+    }
+    if (lama?.role && args?.role && lama.role !== args.role) {
+      ringkasan += ` — peran ${lama.role} → ${args.role}`;
+    }
+    const perubahan = {};
+    if (lama) perubahan.sebelum = auditBersihkan(lama);
+    const sesudah = auditBersihkan(args ?? {});
+    delete sesudah.token;
+    if (Object.keys(sesudah).length) perubahan.sesudah = sesudah;
+    await db("audit_log", {
+      method: "POST",
+      body: {
+        user_id: me.id ?? null, user_nama: me.nama, user_email: me.email, user_role: me.role,
+        aksi, entitas, entitas_id: entitasId != null ? String(entitasId) : null,
+        entitas_nama: nama, ringkasan: ringkasan.slice(0, 500), perubahan,
+      },
+      headers: { prefer: "return=minimal" },
+    });
+  } catch (e) {
+    console.error("Audit log gagal dicatat:", actionName, e?.message || e);
+  }
+}
 
 const actions = {
   async register(ctx, args) {
@@ -3337,6 +3458,36 @@ const actions = {
 
   /* ---------------- Kelola Pengguna (HRGA/Owner/Super Admin) ---- */
 
+  async listAuditLog(ctx, args) {
+    /* Riwayat Perubahan hanya Super Admin + Owner (Zan, 17 Des 2026);
+       HRGA dan Wakil Divisi ditolak server. */
+    await requireSuperAdmin(ctx.event);
+    const filter = ["select=*", "order=created_at.desc", "limit=300"];
+    if (args.tanggalDari) filter.push(`created_at=gte.${args.tanggalDari}T00:00:00.000Z`);
+    if (args.tanggalSampai) filter.push(`created_at=lte.${args.tanggalSampai}T23:59:59.999Z`);
+    if (args.entitas) filter.push(`entitas=eq.${q(args.entitas)}`);
+    if (args.pengguna) { const cariPengguna = q(args.pengguna.replace(/[,()*]/g, " ").trim());
+      if (cariPengguna) filter.push(`or=(user_nama.ilike.*${cariPengguna}*,user_email.ilike.*${cariPengguna}*)`); }
+    let rows = [];
+    let tabelAda = true;
+    try {
+      rows = (await db(`audit_log?${filter.join("&")}`)) || [];
+    } catch {
+      tabelAda = false;
+    }
+    return {
+      result: {
+        tabelAda,
+        riwayat: rows.map((r) => ({
+          id: r.id, waktu: r.created_at, pengguna: r.user_nama, email: r.user_email,
+          peran: r.user_role, aksi: r.aksi, entitas: r.entitas,
+          entitasId: r.entitas_id, entitasNama: r.entitas_nama,
+          ringkasan: r.ringkasan, perubahan: r.perubahan ?? null,
+        })),
+      },
+    };
+  },
+
   async listPengguna(ctx) {
     const me = await requireAdmin(ctx.event);
     /* select=* + petakan hanya field aman (tanpa password_hash/salt),
@@ -3634,7 +3785,9 @@ export async function handler(event) {
     }
 
     const ctx = { event, ipHash: await ipHashDari(event) };
+    const auditLama = await auditAmbilLama(actionName, parsed.data);
     const { result, headers } = await action(ctx, parsed.data);
+    await catatAudit(event, actionName, parsed.data, auditLama, result);
     return jsonResponse(200, { result }, headers || {});
   } catch (e) {
     if (e instanceof UserError) {
