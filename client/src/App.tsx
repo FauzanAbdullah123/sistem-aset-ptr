@@ -179,6 +179,8 @@ const labelJenis = (kode: string | null | undefined) => {
   const j = JENIS_BARANG.find((x) => x.kode === kode);
   return j ? `${j.kode} — ${j.nama}` : (kode ?? "—");
 };
+/* Tampilan tabel/kartu: singkatan saja (Zan, 17 Des 2026). */
+const kodeJenis = (kode: string | null | undefined) => kode ?? "—";
 
 const CATEGORY_LABEL: Record<Category, string> = {
   jenis: "Jenis",
@@ -5878,7 +5880,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
                       <div className="min-w-0">
                         <p className="font-mono text-xs font-bold text-[var(--accent)]">{b.kodeBarang}</p>
                         <p className="mt-0.5 font-bold text-[var(--text)]">{b.namaBarang}</p>
-                        <p className="text-xs font-semibold text-[var(--dim)]">{labelJenis(b.jenisBarang)}</p>
+                        <p className="text-xs font-semibold text-[var(--dim)]">{kodeJenis(b.jenisBarang)}</p>
                         <p className="text-xs text-[var(--dim)]">{b.satuan ?? "—"} · {b.hargaSatuan == null ? "Harga belum diisi" : rupiah(b.hargaSatuan)}</p>
                       </div>
                       <PillStatus status={h?.perluRestock ? "Perlu Restock" : "Aman"} />
@@ -5923,7 +5925,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
                     return (
                       <tr key={b.id} className="hover:bg-[var(--surface2)]">
                         <td className="whitespace-nowrap py-2.5 pr-2 font-mono text-xs font-bold text-[var(--accent)]">{b.kodeBarang}</td>
-                        <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{labelJenis(b.jenisBarang)}</td>
+                        <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{kodeJenis(b.jenisBarang)}</td>
                         <td className="min-w-[190px] py-2.5 pr-2 font-semibold text-[var(--text)]">{b.namaBarang}</td>
                         <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{b.satuan ?? "—"}</td>
                         <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{b.hargaSatuan == null ? "—" : rupiah(b.hargaSatuan)}</td>
@@ -6179,7 +6181,7 @@ function MasterBarangStokView({ barang, notify }: { barang: StokBarang[]; notify
                   <div className="min-w-0">
                     <p className="font-mono text-xs font-bold text-[var(--accent)]">{b.kodeBarang}</p>
                     <p className="mt-0.5 font-bold text-[var(--text)]">{b.namaBarang}</p>
-                    <p className="text-xs font-semibold text-[var(--dim)]">{labelJenis(b.jenisBarang)}</p>
+                    <p className="text-xs font-semibold text-[var(--dim)]">{kodeJenis(b.jenisBarang)}</p>
                     <p className="text-xs text-[var(--dim)]">{b.satuan ?? "—"} · {b.hargaSatuan == null ? "Harga belum diisi" : rupiah(b.hargaSatuan)} · Stok minimum {b.stokMinimum}</p>
                   </div>
                   <div className="flex shrink-0 gap-1.5">
@@ -6208,7 +6210,7 @@ function MasterBarangStokView({ barang, notify }: { barang: StokBarang[]; notify
                 {tampilHalaman.map((b) => (
                   <tr key={b.id} className="hover:bg-[var(--surface2)]">
                     <td className="whitespace-nowrap py-2.5 pr-2 font-mono text-xs font-bold text-[var(--accent)]">{b.kodeBarang}</td>
-                    <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{labelJenis(b.jenisBarang)}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{kodeJenis(b.jenisBarang)}</td>
                     <td className="py-2.5 pr-2 font-semibold text-[var(--text)]">{b.namaBarang}</td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{b.satuan ?? "—"}</td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{b.hargaSatuan == null ? "—" : rupiah(b.hargaSatuan)}</td>
