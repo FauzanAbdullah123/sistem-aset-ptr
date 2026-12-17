@@ -1316,33 +1316,45 @@ input, select, textarea {
 .ga-shell {
   --aksi-header: #f5f8fb;
   --aksi-baris: #fbfcfd;
+  --aksi-header-tempel: #e6eef7;
+  --aksi-baris-tempel: #edf3fa;
 }
 .ga-shell[data-theme="dark"] {
   --aksi-header: #142238;
   --aksi-baris: #0e192d;
+  --aksi-header-tempel: #1b304e;
+  --aksi-baris-tempel: #132740;
 }
-/* Alpha latar Aksi mengikuti --aksi-tempel (Zan, 17 Des 2026:
-   pas scroll mentok kanan navy Aksi masih belang dengan kolom
-   lain). Token solid hanya perkiraan komposit kaca di atas
-   gradasi shell, tidak pernah persis di semua posisi. Saat
-   menempel penuh alpha 1 (solid menutup konten yang lewat di
-   belakangnya); mendekati mentok alpha memudar ke 0 sehingga
-   yang terlihat latar asli baris/header itu sendiri — persis
-   sewarna tetangganya, terang maupun gelap, tanpa belang dan
-   tanpa lompatan. Tabel yang muat tempelnya 0: latar asli penuh.
-   Header dilapisi di atas --surface2 yang sama dengan th lain. */
+/* Panel Aksi SOLID kuat, tidak pernah transparan (Zan, 17 Des
+   2026: "jangan dibikin transparan, strong aja"). Sebelumnya
+   alpha latar memudar mengikuti --aksi-tempel sampai tembus
+   penuh saat mentok kanan. Sekarang latar Aksi selalu alpha 1:
+   campuran dua warna solid (warna menempel → warna mentok)
+   mengikuti sisa geseran, jadi transisinya warna solid ke
+   warna solid, halus tanpa tembus pandang. Supaya mentok kanan
+   persis sewarna tetangganya (bukan perkiraan komposit kaca
+   yang belang), sel header/baris tabel ini sendiri disolidkan
+   dengan token yang sama: header = --aksi-header, baris =
+   --aksi-baris, hover = --aksi-header, terang maupun gelap. */
+.ga-shell .tabel-aksi-sticky thead th {
+  background: var(--aksi-header);
+}
+.ga-shell .tabel-aksi-sticky tbody td {
+  background: var(--aksi-baris);
+}
+.ga-shell .tabel-aksi-sticky tbody tr:hover td {
+  background: var(--aksi-header);
+}
 .ga-shell .tabel-aksi-sticky thead th:last-child {
-  background:
-    linear-gradient(color-mix(in srgb, var(--aksi-header) calc(var(--aksi-tempel, 0) * 100%), transparent), color-mix(in srgb, var(--aksi-header) calc(var(--aksi-tempel, 0) * 100%), transparent)),
-    var(--surface2);
+  background: color-mix(in srgb, var(--aksi-header-tempel) calc(var(--aksi-tempel, 0) * 100%), var(--aksi-header));
   transition: none;
 }
 .ga-shell .tabel-aksi-sticky tbody td:last-child:not([colspan]) {
-  background: color-mix(in srgb, var(--aksi-baris) calc(var(--aksi-tempel, 0) * 100%), transparent);
+  background: color-mix(in srgb, var(--aksi-baris-tempel) calc(var(--aksi-tempel, 0) * 100%), var(--aksi-baris));
   transition: none;
 }
 .ga-shell .tabel-aksi-sticky tbody tr:hover td:last-child:not([colspan]) {
-  background: color-mix(in srgb, var(--aksi-header) calc(var(--aksi-tempel, 0) * 100%), transparent);
+  background: color-mix(in srgb, var(--aksi-header-tempel) calc(var(--aksi-tempel, 0) * 100%), var(--aksi-header));
 }
 /* Baris tabel tanpa transisi warna latar: hover dan ganti mode
    langsung sewarna dengan sel Aksi yang solid, tidak ada yang
@@ -1377,18 +1389,18 @@ input, select, textarea {
   position: static;
   box-shadow: none;
 }
-/* Mentok kanan: latar Aksi tembus penuh (tempel 0), yang terlihat
-   latar asli header (--surface2, sama dengan th lain) dan baris
-   (kartu/hover tr) itu sendiri — persis sewarna, tanpa belang
-   navy, terang maupun gelap (Zan, 17 Des 2026). */
+/* Mentok kanan: latar Aksi SOLID persis sewarna header/baris
+   tetangganya (token solid yang sama, alpha 1, tidak tembus
+   pandang), tanpa belang navy dan tanpa bayangan melayang,
+   terang maupun gelap (Zan, 17 Des 2026). */
 .ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok thead th:last-child {
-  background: var(--surface2);
+  background: var(--aksi-header);
 }
 .ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok tbody td:last-child:not([colspan]) {
-  background: transparent;
+  background: var(--aksi-baris);
 }
 .ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok tbody tr:hover td:last-child:not([colspan]) {
-  background: transparent;
+  background: var(--aksi-header);
 }
 .ga-shell .tabel-aksi-sticky.aksi-overflow td[colspan]:last-child { position: static; box-shadow: none; }
 

@@ -16,16 +16,16 @@ cek("listener scroll dibersihkan", app.includes('document.removeEventListener("s
 cek("sticky tetap hanya tabel overflow", css.includes(".tabel-aksi-sticky.aksi-overflow th:last-child"));
 cek("tanpa backdrop-filter di kolom Aksi (sumber glitch navy gelap)", !/tabel-aksi-sticky[^}]*backdrop-filter/.test(css));
 cek("warna Aksi solid per mode, gelap langsung benar", css.includes("--aksi-header: #142238;") && css.includes("--aksi-baris: #0e192d;"));
-cek("alpha latar Aksi mengikuti tempel (mentok tembus = latar asli, tanpa belang)", (css.match(/color-mix\(in srgb, var\(--aksi-(header|baris)\) calc\(var\(--aksi-tempel, 0\) \* 100%\), transparent\)/g)||[]).length>=4);
+cek("latar Aksi solid kuat alpha 1, campuran dua warna solid (tidak transparan)", (css.match(/color-mix\(in srgb, var\(--aksi-(header|baris)-tempel\) calc\(var\(--aksi-tempel, 0\) \* 100%\), var\(--aksi-(header|baris)\)\)/g)||[]).length>=3 && !/--aksi-(header|baris)[^}]*transparent/.test(css));
+cek("sel tetangga solid token sama, mentok persis sewarna", css.includes(".tabel-aksi-sticky thead th {\n  background: var(--aksi-header);") && css.includes(".tabel-aksi-sticky tbody td {\n  background: var(--aksi-baris);"));
 cek("sel Aksi tanpa transisi warna tertunda", /\.tabel-aksi-sticky tbody td:last-child:not\(\[colspan\]\) \{[^}]*transition: none;/.test(css));
 cek("baris tabel tanpa transisi warna (ganti mode tidak tertinggal)", css.includes(".ga-shell tbody tr { transition: none; }"));
 cek("bayangan terang memudar", css.includes("rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.28))"));
 cek("bayangan gelap memudar", css.includes("rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.55))"));
 cek("mentok: sticky lepas posisi alami", /\.aksi-overflow\.aksi-mentok th:last-child,[\s\S]*?position: static;/.test(css));
 cek("mentok: tanpa latar/bayangan kaca", /\.aksi-overflow\.aksi-mentok td:last-child \{[^}]*box-shadow: none;/.test(css));
-cek("header Aksi dilapisi di atas surface2 yang sama dengan th lain", /thead th:last-child \{[\s\S]*?var\(--surface2\);/.test(css));
-cek("mentok: header Aksi persis surface2 th lain", /\.aksi-mentok thead th:last-child \{\s*background: var\(--surface2\);/.test(css));
-cek("mentok: sel Aksi tembus, latar baris asli yang terlihat", /\.aksi-mentok tbody td:last-child:not\(\[colspan\]\) \{\s*background: transparent;/.test(css));
+cek("mentok: header Aksi solid persis token header th lain", /\.aksi-mentok thead th:last-child \{\s*background: var\(--aksi-header\);/.test(css));
+cek("mentok: sel Aksi solid persis token baris, tidak transparan", /\.aksi-mentok tbody td:last-child:not\(\[colspan\]\) \{\s*background: var\(--aksi-baris\);/.test(css));
 cek("variabel surface/surface2 berganti di mode gelap", /\[data-theme="dark"\][\s\S]*?--surface2:/.test(css));
 cek("padding kolom dipertahankan anti-lompat", css.includes("padding-left: 10px;") && !/\.aksi-mentok td:last-child \{[^}]*padding/.test(css));
 cek("garis baris Aksi hilang saat menempel, muncul saat mentok (1 - tempel)",
