@@ -95,6 +95,13 @@ function useAksiStickyOverflow() {
       };
       const infoHeader: InfoHeader[] = [];
       document.querySelectorAll<HTMLTableElement>("table").forEach((tabel) => {
+        /* Salinan judul tempel BUKAN tabel data: jangan diproses.
+           Kemarin salinan ini ikut loop, wadah overlay-nya kena
+           kelas tabel-overflow-scroll (overflow-x scroll
+           !important) sehingga overlay judul punya scrollbar
+           native sendiri tepat di atas scrollbar atas detail —
+           itulah "2 scroll yg saling menimpa" (Zan, 17 Des 2026). */
+        if (tabel.closest(".tabel-header-tempel")) return;
         const wadah = tabel.parentElement;
         if (!wadah) return;
         if (!teramati.has(wadah)) { teramati.add(wadah); ro.observe(wadah); }
@@ -171,16 +178,25 @@ function useAksiStickyOverflow() {
            wadahnya bukan kontainer scroll, jadi tidak dapat overlay
            yang posisinya/sinkronnya salah. */
         const bisaScroll = ["auto", "scroll"].includes(getComputedStyle(wadah).overflowX);
+        /* Tabel detail/rincian bersarang di dalam sel datatable;
+           tabel utama wadahnya sendiri yang bisa scroll. */
+        const bersarang = !bisaScroll;
         /* Isi kurang dari 5 baris: jangan ada scrollbar atas
            (Zan, 17 Des 2026); scrollbar bawah tetap bila overflow. */
-        const barisCukup = (tabel.tBodies[0]?.rows.length ?? 0) >= 5;
+        const jumlahBaris = tabel.tBodies[0]?.rows.length ?? 0;
+        const barisCukup = jumlahBaris >= 5;
         const tanpaAtas = tabel.hasAttribute("data-tanpa-scrollbar-atas") || !barisCukup;
-        /* Judul kolom menempel di bawah navbar (Zan, 17 Des 2026):
-           layak bila isi >= 5 baris, bukan form cetak/modal, judul
-           aslinya sudah lewat di atas navbar, dan badan tabel masih
-           di bawahnya. Salinannya dibuat sesudah loop (hanya satu
-           yang tampil: tabel terdalam/terakhir yang judulnya lewat,
-           supaya rincian tidak bertumpuk dengan tabel induknya). */
+        /* Judul kolom menempel di bawah navbar HANYA untuk tabel
+           detail/rincian berdata banyak (Zan, 17 Des 2026 16:20:
+           "judul table yg paling atas jangan ikut2 an nempel juga,
+           yg nempel cuman detail tabel aja" + "judul tabel detail
+           nempel kalau datanya banyak saja; data sedikit tidak
+           nempel"). Data banyak = >= 20 baris DAN tinggi tabel
+           melebihi layar (scroll vertikalnya memang panjang).
+           Judul tabel utama tidak pernah menempel. Salinannya
+           dibuat sesudah loop, hanya satu yang tampil. */
+        const dataBanyak = jumlahBaris >= 20
+          && tabel.getBoundingClientRect().height > window.innerHeight;
         let wadahScrollHeader: HTMLElement | null = bisaScroll ? wadah : wadah.parentElement;
         while (wadahScrollHeader && !["auto", "scroll"].includes(getComputedStyle(wadahScrollHeader).overflowX)) {
           wadahScrollHeader = wadahScrollHeader.parentElement;
@@ -189,7 +205,7 @@ function useAksiStickyOverflow() {
         const kotakHeader = tabel.tHead?.getBoundingClientRect();
         const kotakTabelHeader = tabel.getBoundingClientRect();
         const tinggiHeaderAwal = tabel.tHead?.offsetHeight ?? 0;
-        const layakHeader = barisCukup && !!kotakHeader && tinggiHeaderAwal > 0
+        const layakHeader = bersarang && dataBanyak && !!kotakHeader && tinggiHeaderAwal > 0
           && kotakTabelHeader.width > 0 && wadahScrollHeader.clientWidth > 0
           && !tabel.closest(".area-cetak") && !tabel.closest('[role="dialog"]')
           && kotakHeader.bottom <= atasTempel + 1
@@ -227,7 +243,14 @@ function useAksiStickyOverflow() {
           atas.style.top = `${layakHeader ? atasTempel + tinggiHeader : kotak.top + tinggiHeader}px`;
           info.scrollbarAtasEl = atas;
           atas.style.width = `${wadah.clientWidth}px`;
-          atas.style.display = kotak.bottom < 0 || kotak.top > window.innerHeight ? "none" : "";
+          /* Judul tabel utama tidak menempel (Zan, 17 Des 2026):
+             begitu judul aslinya lewat di atas navbar, scrollbar
+             atasnya ikut hilang — jangan melayang menimpa judul/
+             scrollbar tabel detail yang sedang menempel (itu "2
+             scroll yg saling menimpa" di screenshot Zan). Scrollbar
+             bawah native tetap stay. */
+          const judulLewat = !!kotakHeader && kotakHeader.bottom <= atasTempel + 1;
+          atas.style.display = kotak.bottom < 0 || kotak.top > window.innerHeight || judulLewat ? "none" : "";
           if (Math.abs(atas.scrollLeft - wadah.scrollLeft) > 0.5) {
             atas.scrollLeft = wadah.scrollLeft;
           }
@@ -292,7 +315,6 @@ function useAksiStickyOverflow() {
            dengan wadah scroll luar, lebar terlihatnya selebar wadah,
            panel Aksi melayang + mentok kanan menyatu tetap dari
            aturan umum di atas, scrollbar lewat di belakang Aksi. */
-        const bersarang = !bisaScroll;
         let wadahRincian: HTMLElement | null = null;
         if (bersarang) {
           wadahRincian = wadah.parentElement;
@@ -404,7 +426,12 @@ function useAksiStickyOverflow() {
         let overlay = headerTempel.get(tabel) ?? null;
         if (info !== pemenang) {
           if (overlay) overlay.style.display = "none";
-          if (info.layak) {
+          /* Saat judul detail menempel, hanya SATU scrollbar atas
+             yang boleh tampil: punya detail itu, tepat di bawah
+             judul tempelnya. Scrollbar atas tabel lain (utama/
+             detail lain) disembunyikan supaya tidak ada 2 scroll
+             saling menimpa (Zan, 17 Des 2026). */
+          if (pemenang) {
             if (info.scrollbarAtasEl) info.scrollbarAtasEl.style.display = "none";
             if (info.tutupEl) info.tutupEl.style.display = "none";
           }

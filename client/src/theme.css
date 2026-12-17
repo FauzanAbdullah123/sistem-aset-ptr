@@ -1698,16 +1698,19 @@ input, select, textarea {
 .ga-shell .tabel-aksi-sticky > tbody[class*="divide-y"] > tr:not(:last-child) > td.kolom-status {
   border-bottom: 1px solid color-mix(in srgb, var(--border) calc((1 - var(--aksi-tempel, 0)) * 100%), transparent);
 }
-/* Judul kolom tabel menempel ke atas wadah gulirnya (modal Gabung
-   Permintaan: Status di ujung kanan tetap kejangkau saat daftar
-   panjang digulir). Di tabel halaman wadah overflow-x tidak
-   menggulir vertikal, jadi aturan ini tidak menggeser apa pun;
-   yang menempel mengikuti guliran halaman adalah salinan fixed
-   .tabel-header-tempel di bawah. */
-.ga-shell .tabel-aksi-sticky thead th {
+/* Judul kolom HANYA tabel detail/rincian yang menempel (Zan,
+   17 Des 2026: "judul table yg paling atas jangan ikut2 an nempel
+   juga, yg nempel cuman detail tabel aja"). Tabel utama judulnya
+   tidak sticky sama sekali; detail di dalam sel datatable yang
+   berdata banyak menempel lewat salinan fixed .tabel-header-tempel
+   (JS), aturan sticky ini hanya penopang di wadah gulir detail. */
+.ga-shell td .tabel-aksi-sticky thead th {
   position: sticky;
   top: 0;
   z-index: 3;
+}
+.ga-shell .tabel-header-tempel thead th {
+  position: static;
 }
 .ga-shell .tabel-aksi-sticky.aksi-overflow thead th:last-child,
 .ga-shell .tabel-aksi-sticky.aksi-overflow thead th.kolom-status {
@@ -1719,7 +1722,9 @@ input, select, textarea {
 .ga-shell .tabel-header-tempel {
   position: fixed;
   z-index: 18;
-  overflow: hidden;
+  /* !important: overlay judul tidak boleh punya scrollbar sendiri
+     (2 scroll saling menimpa, Zan 17 Des 2026). */
+  overflow: hidden !important;
   background: var(--aksi-header);
   box-shadow: 0 12px 18px -12px rgb(15 42 67 / 0.35);
 }

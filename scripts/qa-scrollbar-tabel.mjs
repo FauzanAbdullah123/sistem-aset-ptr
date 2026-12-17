@@ -46,5 +46,15 @@ cek("scrollbar atas rincian di bawah judul kolom, hanya >=5 baris", app.includes
 cek("overlay rincian sinkron dua arah dengan wadah luar", app.includes("wadahScroll.scrollLeft = el!.scrollLeft") && app.includes("el.scrollLeft = wadahRincian!.scrollLeft"));
 cek("strip bawah rincian dicadangkan baris terakhir", css.includes("table.ada-scrollbar-bawah tbody > tr:last-child > td"));
 cek("overlay rincian yatim dibuang", app.includes("tabelRincianOverlay"));
+/* Judul menempel hanya detail berdata banyak, satu scrollbar atas
+   (Zan, 17 Des 2026 16:20: 2 scroll saling menimpa, judul utama
+   jangan ikut nempel, detail nempel kalau datanya banyak saja). */
+cek("judul tempel hanya tabel detail bersarang", app.includes("const layakHeader = bersarang && dataBanyak"));
+cek("data banyak = >=20 baris + lebih tinggi dari layar", app.includes("jumlahBaris >= 20") && app.includes("getBoundingClientRect().height > window.innerHeight"));
+cek("scrollbar atas utama hilang saat judulnya lewat navbar", app.includes("judulLewat") && app.includes("kotakHeader.bottom <= atasTempel + 1"));
+cek("saat detail nempel scrollbar atas tabel lain disembunyikan", /if \(pemenang\) \{[\s\S]*?scrollbarAtasEl\.style\.display = "none"/.test(app));
+cek("sticky judul CSS hanya tabel di dalam sel detail", css.includes("td .tabel-aksi-sticky thead th {") && !/^\.ga-shell \.tabel-aksi-sticky thead th \{\n  position: sticky;/m.test(css));
+cek("salinan judul tempel dilewati loop (tidak dapat scrollbar sendiri)", app.includes('tabel.closest(".tabel-header-tempel")) return'));
+cek("overlay judul overflow hidden !important", /\.tabel-header-tempel \{[^}]*overflow: hidden !important;/.test(css));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);
