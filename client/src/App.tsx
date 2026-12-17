@@ -59,6 +59,7 @@ ShoppingCart,
 FileSpreadsheet,
 Eye,
 Users,
+User,
 Sun,
 Moon
 } from "lucide-react";
@@ -127,7 +128,7 @@ type Kendaraan = Data["kendaraan"][number];
 type Servis = Data["servis"][number];
 type Master = Data["masters"][number];
 type Category = Master["category"];
-type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monitoring-service" | "kartu-service" | "tambah" | "master" | "stok-barang" | "stok-transaksi" | "stok-permintaan" | "stok-summary-bulanan" | "stok-summary-mingguan" | "stok-pengadaan" | "kelola-pengguna";
+type View = "dashboard" | "aset" | "dashboard-kendaraan" | "kendaraan" | "monitoring-service" | "kartu-service" | "tambah" | "master" | "stok-barang" | "stok-transaksi" | "stok-permintaan" | "stok-summary-bulanan" | "stok-summary-mingguan" | "stok-pengadaan" | "kelola-pengguna" | "profil";
 
 /* ---------------- Manajemen Stok: tipe data ----------------
    Divisi modul Stok (file Excel HRGA): UFS, KINO GT, KINO MT, FFI,
@@ -10170,6 +10171,357 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
    menghapus/menonaktifkan diri sendiri, tidak bisa
    menghapus/menonaktifkan/menurunkan peran Super Admin terakhir.
    Akun nonaktif tidak bisa login. */
+/* ---------------- Pengaturan Profil (Zan, 17 Des 2026) ----------------
+   Seperti NHC: Informasi Profil (foto + nama), Keamanan Akun
+   (email + password), Perangkat Login (daftar sesi). Hanya akun
+   sendiri; identitas diambil server dari sesi. */
+type SesiPerangkat = {
+  id: number; perangkat: string; ip: string | null;
+  dibuat: string | null; terakhirOnline: string | null; saatIni: boolean;
+};
+type ProfilSaya = {
+  id: number; nama: string; email: string; role: string;
+  divisi: string | null; fotoUrl: string | null;
+};
+const apiProfil = api as unknown as {
+  getProfil: (args: { token: string }) => Promise<{ profil: ProfilSaya; sesi: SesiPerangkat[] }>;
+  updateProfil: (args: { token: string; nama: string; foto?: { dataBase64: string; mimeType: string }; hapusFoto?: boolean }) => Promise<{ ok: boolean; nama: string; fotoUrl: string | null }>;
+  gantiEmail: (args: { token: string; emailBaru: string; password: string }) => Promise<{ ok: boolean; email: string }>;
+  gantiPassword: (args: { token: string; passwordLama: string; passwordBaru: string }) => Promise<{ ok: boolean; sesiLainKeluar: number }>;
+  logoutSemuaSesiLain: (args: { token: string }) => Promise<{ ok: boolean; keluar: number }>;
+};
+
+function formatWaktuSesi(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function ProfilView({ pengguna, notify, onNamaBerubah }: {
+  pengguna: { id: number; nama: string; email: string; role: string; divisi: string | null; fotoUrl?: string | null } | null;
+  notify: (m: string) => void;
+  onNamaBerubah: (nama: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const profilQ = useQuery({ queryKey: ["profil", sesiEpoch()], queryFn: () => apiProfil.getProfil({ token: sesiToken() }) });
+  const profil = profilQ.data?.profil ?? null;
+  const sesi = profilQ.data?.sesi ?? [];
+
+  const [nama, setNama] = useState("");
+  const [namaAwal, setNamaAwal] = useState("");
+  const [fileFoto, setFileFoto] = useState<File | null>(null);
+  const [pratinjauFoto, setPratinjauFoto] = useState<string | null>(null);
+  const [hapusFoto, setHapusFoto] = useState(false);
+  const [errorProfil, setErrorProfil] = useState("");
+
+  const [formEmailTerbuka, setFormEmailTerbuka] = useState(false);
+  const [emailBaru, setEmailBaru] = useState("");
+  const [passwordEmail, setPasswordEmail] = useState("");
+  const [errorEmail, setErrorEmail] = useState("");
+
+  const [formPasswordTerbuka, setFormPasswordTerbuka] = useState(false);
+  const [passwordLama, setPasswordLama] = useState("");
+  const [passwordBaru, setPasswordBaru] = useState("");
+  const [passwordKonfirmasi, setPasswordKonfirmasi] = useState("");
+  const [errorPassword, setErrorPassword] = useState("");
+
+  const [konfirmasiKeluarSemua, setKonfirmasiKeluarSemua] = useState(false);
+  const [errorSesi, setErrorSesi] = useState("");
+
+  useEffect(() => {
+    if (profil && namaAwal === "") {
+      setNama(profil.nama);
+      setNamaAwal(profil.nama);
+    }
+  }, [profil, namaAwal]);
+
+  function segarkan() {
+    void queryClient.invalidateQueries({ queryKey: ["profil", sesiEpoch()] });
+    void queryClient.invalidateQueries({ queryKey: ["data", sesiEpoch()] });
+  }
+
+  function pilihFoto(file: File | undefined) {
+    setErrorProfil("");
+    if (!file) return;
+    if (!["image/png", "image/jpeg"].includes(file.type)) {
+      setErrorProfil("Foto profil harus berformat PNG atau JPG/JPEG");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setErrorProfil("Ukuran foto profil maksimal 2 MB");
+      return;
+    }
+    setFileFoto(file);
+    setHapusFoto(false);
+    setPratinjauFoto(URL.createObjectURL(file));
+  }
+
+  const simpanProfil = useMutation({
+    mutationFn: async () => {
+      const foto = fileFoto ? await kompresFoto(fileFoto) : undefined;
+      return apiProfil.updateProfil({ token: sesiToken(), nama: nama.trim(), foto, hapusFoto: hapusFoto || undefined });
+    },
+    onSuccess: (r) => {
+      setNamaAwal(r.nama);
+      setFileFoto(null);
+      setPratinjauFoto(null);
+      setHapusFoto(false);
+      onNamaBerubah(r.nama);
+      segarkan();
+      notify("Profil berhasil disimpan");
+    },
+    onError: (e) => setErrorProfil(e instanceof Error ? e.message : "Gagal menyimpan profil"),
+  });
+
+  const simpanEmail = useMutation({
+    mutationFn: () => apiProfil.gantiEmail({ token: sesiToken(), emailBaru: emailBaru.trim(), password: passwordEmail }),
+    onSuccess: () => {
+      setFormEmailTerbuka(false);
+      setEmailBaru("");
+      setPasswordEmail("");
+      segarkan();
+      notify("Email berhasil diganti. Sesi ini tetap masuk.");
+    },
+    onError: (e) => setErrorEmail(e instanceof Error ? e.message : "Gagal mengganti email"),
+  });
+
+  const simpanPassword = useMutation({
+    mutationFn: () => apiProfil.gantiPassword({ token: sesiToken(), passwordLama, passwordBaru }),
+    onSuccess: (r) => {
+      setFormPasswordTerbuka(false);
+      setPasswordLama("");
+      setPasswordBaru("");
+      setPasswordKonfirmasi("");
+      segarkan();
+      notify(r.sesiLainKeluar > 0
+        ? `Password berhasil diganti. ${r.sesiLainKeluar} sesi perangkat lain dikeluarkan.`
+        : "Password berhasil diganti.");
+    },
+    onError: (e) => setErrorPassword(e instanceof Error ? e.message : "Gagal mengganti password"),
+  });
+
+  const keluarSemua = useMutation({
+    mutationFn: () => apiProfil.logoutSemuaSesiLain({ token: sesiToken() }),
+    onSuccess: (r) => {
+      setKonfirmasiKeluarSemua(false);
+      segarkan();
+      notify(r.keluar > 0
+        ? `${r.keluar} sesi perangkat lain dikeluarkan. Sesi ini tetap masuk.`
+        : "Tidak ada sesi perangkat lain.");
+    },
+    onError: (e) => setErrorSesi(e instanceof Error ? e.message : "Gagal mengeluarkan sesi lain"),
+  });
+
+  const fotoTampil = hapusFoto ? null : (pratinjauFoto ?? profil?.fotoUrl ?? pengguna?.fotoUrl ?? null);
+  const inisial = (profil?.nama ?? pengguna?.nama ?? "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
+  const adaPerubahanProfil = nama.trim() !== namaAwal || fileFoto != null || hapusFoto;
+  const kartuCls = "rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5";
+  const judulKartuCls = "text-base font-bold text-[var(--text)]";
+  const tombolUtamaCls = `rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60 ${btnAksi}`;
+  const tombolGarisCls = `rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-60 ${btnOutline}`;
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-xl font-bold text-[var(--text)]">Pengaturan Profil</h2>
+        <p className="mt-0.5 text-sm text-[var(--dim)]">Kelola informasi profil, keamanan akun, dan perangkat yang sedang login.</p>
+      </div>
+
+      {profilQ.isLoading && <p className="text-sm text-[var(--dim)]">Memuat profil…</p>}
+      {profilQ.isError && (
+        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">
+          Gagal memuat profil. Coba muat ulang halaman.
+        </p>
+      )}
+
+      <section className={kartuCls} aria-label="Informasi Profil">
+        <h3 className={judulKartuCls}>Informasi Profil</h3>
+        <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
+          {fotoTampil ? (
+            <img src={fotoTampil} alt="Foto profil" className="h-20 w-20 shrink-0 rounded-full object-cover" />
+          ) : (
+            <span aria-hidden className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-2xl font-bold text-white">{inisial}</span>
+          )}
+          <div className="min-w-0">
+            <div className="flex flex-wrap gap-2">
+              <label className={`${tombolGarisCls} cursor-pointer`}>
+                Ganti Foto
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  aria-label="Ganti foto profil"
+                  className="hidden"
+                  onChange={(e) => { pilihFoto(e.target.files?.[0]); e.target.value = ""; }}
+                />
+              </label>
+              {(profil?.fotoUrl || fileFoto) && !hapusFoto && (
+                <button type="button" onClick={() => { setFileFoto(null); setPratinjauFoto(null); setHapusFoto(true); }} className="rounded-xl px-4 py-2.5 text-sm font-bold text-red-600 hover:bg-[var(--surface2)] dark:text-red-400">
+                  Hapus Foto
+                </button>
+              )}
+            </div>
+            <p className="mt-2 text-xs text-[var(--dim)]">Format PNG atau JPG/JPEG, ukuran di bawah 2 MB.</p>
+          </div>
+        </div>
+        <form
+          className="mt-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setErrorProfil("");
+            if (nama.trim().length < 2) return setErrorProfil("Nama lengkap wajib diisi");
+            simpanProfil.mutate();
+          }}
+        >
+          <Field label="Nama Lengkap">
+            <input value={nama} onChange={(e) => setNama(e.target.value)} className={inputCls} autoComplete="name" />
+          </Field>
+          {errorProfil && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{errorProfil}</p>}
+          <div className="mt-4 flex justify-end">
+            <button type="submit" disabled={!adaPerubahanProfil || simpanProfil.isPending} className={tombolUtamaCls}>
+              {simpanProfil.isPending ? "Menyimpan…" : "Simpan"}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section className={kartuCls} aria-label="Keamanan Akun">
+        <h3 className={judulKartuCls}>Keamanan Akun</h3>
+        <div className="mt-2 divide-y divide-[var(--border)]">
+          <div className="py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[var(--text)]">Email</p>
+                <p className="truncate text-sm text-[var(--dim)]">{profil?.email ?? pengguna?.email ?? "—"}</p>
+              </div>
+              <button type="button" onClick={() => { setFormEmailTerbuka((b) => !b); setErrorEmail(""); }} className={tombolGarisCls}>
+                Ganti Email
+              </button>
+            </div>
+            {formEmailTerbuka && (
+              <form
+                className="animasi-buka mt-3 grid gap-3 sm:grid-cols-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setErrorEmail("");
+                  if (!emailBaru.trim()) return setErrorEmail("Email baru wajib diisi");
+                  if (!passwordEmail) return setErrorEmail("Password saat ini wajib diisi");
+                  simpanEmail.mutate();
+                }}
+              >
+                <Field label="Email Baru">
+                  <input type="email" value={emailBaru} onChange={(e) => setEmailBaru(e.target.value)} className={inputCls} autoComplete="email" />
+                </Field>
+                <Field label="Password Saat Ini">
+                  <input type="password" value={passwordEmail} onChange={(e) => setPasswordEmail(e.target.value)} className={inputCls} autoComplete="current-password" />
+                </Field>
+                {errorEmail && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300 sm:col-span-2">{errorEmail}</p>}
+                <div className="flex justify-end gap-2 sm:col-span-2">
+                  <button type="button" onClick={() => setFormEmailTerbuka(false)} className={tombolGarisCls}>Batal</button>
+                  <button type="submit" disabled={simpanEmail.isPending} className={tombolUtamaCls}>
+                    {simpanEmail.isPending ? "Menyimpan…" : "Simpan Email"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+          <div className="py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-[var(--text)]">Password</p>
+                <p className="text-sm text-[var(--dim)]">••••••••</p>
+              </div>
+              <button type="button" onClick={() => { setFormPasswordTerbuka((b) => !b); setErrorPassword(""); }} className={tombolGarisCls}>
+                Ganti Password
+              </button>
+            </div>
+            {formPasswordTerbuka && (
+              <form
+                className="animasi-buka mt-3 grid gap-3 sm:grid-cols-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setErrorPassword("");
+                  if (!passwordLama) return setErrorPassword("Password lama wajib diisi");
+                  if (!/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,}$/.test(passwordBaru)) {
+                    return setErrorPassword("Password minimal 8 karakter dan harus mengandung huruf besar, angka, dan simbol");
+                  }
+                  if (passwordBaru !== passwordKonfirmasi) return setErrorPassword("Konfirmasi password baru tidak sama");
+                  simpanPassword.mutate();
+                }}
+              >
+                <Field label="Password Lama">
+                  <input type="password" value={passwordLama} onChange={(e) => setPasswordLama(e.target.value)} className={inputCls} autoComplete="current-password" />
+                </Field>
+                <Field label="Password Baru">
+                  <input type="password" value={passwordBaru} onChange={(e) => setPasswordBaru(e.target.value)} className={inputCls} autoComplete="new-password" />
+                </Field>
+                <Field label="Konfirmasi Password Baru">
+                  <input type="password" value={passwordKonfirmasi} onChange={(e) => setPasswordKonfirmasi(e.target.value)} className={inputCls} autoComplete="new-password" />
+                </Field>
+                <p className="self-end text-xs text-[var(--dim)]">Minimal 8 karakter, ada huruf besar, angka, dan simbol. Sesi perangkat lain akan dikeluarkan.</p>
+                {errorPassword && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300 sm:col-span-2">{errorPassword}</p>}
+                <div className="flex justify-end gap-2 sm:col-span-2">
+                  <button type="button" onClick={() => setFormPasswordTerbuka(false)} className={tombolGarisCls}>Batal</button>
+                  <button type="submit" disabled={simpanPassword.isPending} className={tombolUtamaCls}>
+                    {simpanPassword.isPending ? "Menyimpan…" : "Simpan Password"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className={kartuCls} aria-label="Perangkat Login">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className={judulKartuCls}>Perangkat Login</h3>
+            <p className="mt-0.5 text-sm text-[var(--dim)]">Sesi yang sedang masuk ke akun ini.</p>
+          </div>
+          {sesi.some((s) => !s.saatIni) && !konfirmasiKeluarSemua && (
+            <button type="button" onClick={() => { setKonfirmasiKeluarSemua(true); setErrorSesi(""); }} className="rounded-xl border border-red-300 px-4 py-2.5 text-sm font-bold text-red-600 disabled:opacity-60 dark:border-red-900 dark:text-red-400">
+              Keluar dari Semua Perangkat Lain
+            </button>
+          )}
+        </div>
+        {konfirmasiKeluarSemua && (
+          <div className="animasi-buka mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-3">
+            <p className="text-sm text-[var(--text)]">Semua sesi perangkat lain akan dikeluarkan. Sesi perangkat ini tetap masuk.</p>
+            <div className="mt-3 flex justify-end gap-2">
+              <button type="button" onClick={() => setKonfirmasiKeluarSemua(false)} className={tombolGarisCls}>Batal</button>
+              <button type="button" disabled={keluarSemua.isPending} onClick={() => keluarSemua.mutate()} className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60">
+                {keluarSemua.isPending ? "Mengeluarkan…" : "Ya, Keluarkan"}
+              </button>
+            </div>
+          </div>
+        )}
+        {errorSesi && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{errorSesi}</p>}
+        <div className="mt-2 divide-y divide-[var(--border)]">
+          {sesi.length === 0 && !profilQ.isLoading && (
+            <p className="py-3 text-sm text-[var(--dim)]">Tidak ada sesi tercatat.</p>
+          )}
+          {sesi.map((s) => (
+            <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--text)]">
+                  {s.perangkat}
+                  {s.saatIni && (
+                    <span className="rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-bold text-green-800 dark:bg-green-950 dark:text-green-200">SESI SAAT INI</span>
+                  )}
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--dim)]">
+                  {s.ip ? `IP ${s.ip} · ` : ""}Terakhir online {formatWaktuSesi(s.terakhirOnline)}
+                </p>
+              </div>
+              <p className="text-xs text-[var(--dim)]">Masuk {formatWaktuSesi(s.dibuat)}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: number; nama: string; email: string; role: string; divisi: string | null } | null; notify: (m: string) => void }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<{ nama: string; email: string; password: string; role: Peran; divisi: string } | null>(null);
@@ -10678,7 +11030,7 @@ export function App() {
      Divisi (viewAktif dipaksa ke sana di bawah + di render). */
   const pengguna = data.data?.pengguna ?? null;
   const isWakil = pengguna?.role === "WAKIL_DIVISI";
-  const viewAktif: View = isWakil ? "stok-permintaan" : view;
+  const viewAktif: View = isWakil && view !== "profil" ? "stok-permintaan" : view;
 
   /* Ganti akun (logout/login) tidak boleh mewariskan apa pun dari
      pengguna sebelumnya: cache query dibuang (prefix ["data"] &
@@ -11305,7 +11657,8 @@ export function App() {
 
   /* Judul halaman aktif untuk navbar atas. */
   const judulHalaman =
-    viewAktif === "tambah" ? "Tambah Aset"
+    viewAktif === "profil" ? "Pengaturan Profil"
+    : viewAktif === "tambah" ? "Tambah Aset"
     : viewAktif === "kartu-service" ? "Kartu Service"
     : nav.find((n) => n.view === viewAktif)?.label ?? "Sistem Manajemen GA";
   const inisialPengguna = user.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
@@ -11372,9 +11725,13 @@ export function App() {
                   aria-expanded={menuPenggunaTerbuka}
                   className={`flex items-center gap-2 rounded-lg border border-[var(--border)] py-1.5 pl-1.5 pr-2 text-sm font-semibold text-[var(--text)] ${btnOutline}`}
                 >
-                  <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-bold text-white">
-                    {inisialPengguna}
-                  </span>
+                  {(pengguna as { fotoUrl?: string | null } | null)?.fotoUrl ? (
+                    <img src={(pengguna as { fotoUrl?: string | null }).fotoUrl ?? undefined} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />
+                  ) : (
+                    <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-bold text-white">
+                      {inisialPengguna}
+                    </span>
+                  )}
                   <span className="hidden max-w-40 truncate sm:block">{user}</span>
                   <ChevronDown size={15} className="shrink-0 text-[var(--dim)]" />
                 </button>
@@ -11384,6 +11741,14 @@ export function App() {
                       <p className="truncate text-sm font-bold text-[var(--text)]">{user}</p>
                       <p className="truncate text-xs text-[var(--dim)]">{pengguna ? labelPeran(pengguna.role, pengguna.divisi) : "Memuat…"}</p>
                     </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setMenuPenggunaTerbuka(false); setView("profil"); }}
+                      className={`mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface2)] ${btnTeks}`}
+                    >
+                      <User size={16} /> Pengaturan Profil
+                    </button>
                     <button
                       type="button"
                       role="menuitem"
@@ -12040,6 +12405,13 @@ export function App() {
           {data.data && viewAktif === "master" && <MasterView masters={masters} gudang={data.data?.gudang ?? []} barang={data.data?.stokBarang ?? []} notify={setNotice} />}
           {data.data && viewAktif === "kelola-pengguna" && !isWakil && (
             <KelolaPenggunaView penggunaSaya={pengguna} notify={setNotice} />
+          )}
+          {viewAktif === "profil" && (
+            <ProfilView
+              pengguna={pengguna as { id: number; nama: string; email: string; role: string; divisi: string | null; fotoUrl?: string | null } | null}
+              notify={setNotice}
+              onNamaBerubah={(nama) => { localStorage.setItem("ptr-user", nama); setUser(nama); }}
+            />
           )}
           </div>
         </main>

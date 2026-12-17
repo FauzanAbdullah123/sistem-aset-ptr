@@ -395,18 +395,35 @@ function parseCookies(event) {
   return out;
 }
 
-async function buatSesi(email, nama) {
+function ipDari(event) {
+  return (
+    event?.headers?.["x-real-ip"] ||
+    (event?.headers?.["x-forwarded-for"] || "").split(",")[0]?.trim() ||
+    event?.headers?.["x-nf-client-connection-ip"] ||
+    null
+  );
+}
+
+async function buatSesi(email, nama, event) {
   const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
-  await db("sessions", {
-    method: "POST",
-    body: {
-      token_hash: await sha256Hex(token),
-      email,
-      nama,
-      expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-    headers: { prefer: "return=minimal" },
-  });
+  const dasar = {
+    token_hash: await sha256Hex(token),
+    email,
+    nama,
+    expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+  };
+  /* Perangkat Login (Zan, 17 Des 2026): IP + user-agent dicatat mulai
+     sekarang (migrasi 202612170003). Pra-migrasi kolomnya belum ada:
+     jatuh ke insert dasar supaya login tidak pernah gagal. */
+  try {
+    await db("sessions", {
+      method: "POST",
+      body: { ...dasar, ip_address: ipDari(event), user_agent: (event?.headers?.["user-agent"] || "").slice(0, 300) || null },
+      headers: { prefer: "return=minimal" },
+    });
+  } catch {
+    await db("sessions", { method: "POST", body: dasar, headers: { prefer: "return=minimal" } });
+  }
   /* Login = aktivitas: catat terakhir aktif pengguna (abaikan gagal,
      mis. pra-migrasi 202612120001). */
   await db(`users?email=eq.${q(email)}`, {
@@ -485,6 +502,7 @@ async function penggunaDariSesi(event) {
     role:
       u.role === "SUPER_ADMIN" || u.role === "OWNER" || u.role === "WAKIL_DIVISI" ? u.role : "ADMIN",
     divisi: u.divisi ?? null,
+    fotoKey: u.foto_key ?? null,
     aktif: u.aktif !== false,
   };
 }
@@ -538,10 +556,7 @@ async function namaHrga() {
 /* ---------------- Rate limit login / daftar ---------------- */
 
 async function ipHashDari(event) {
-  const ip =
-    event.headers["x-nf-client-connection-ip"] ||
-    (event.headers["x-forwarded-for"] || "").split(",")[0]?.trim() ||
-    "unknown";
+  const ip = ipDari(event) || "unknown";
   return sha256Hex(ip);
 }
 
@@ -766,6 +781,26 @@ const schemas = {
   /* Ping aktivitas client (idle timeout): memperbarui last_seen_at
      sesi lewat requireSession, tanpa memuat data apa pun. */
   sentuhSesi: z.object({ token: tokenField }),
+  /* Pengaturan Profil (Zan, 17 Des 2026): hanya akun sendiri,
+     identitas diambil dari sesi — client tidak mengirim id target. */
+  getProfil: z.object({ token: tokenField }),
+  updateProfil: z.object({
+    token: tokenField,
+    nama: z.string().trim().min(2, "Nama lengkap wajib diisi").max(80),
+    foto: fotoInput,
+    hapusFoto: z.boolean().optional(),
+  }),
+  gantiEmail: z.object({
+    token: tokenField,
+    emailBaru: z.string().trim().toLowerCase().email("Email tidak valid").max(100),
+    password: z.string().min(1, "Password saat ini wajib diisi").max(100),
+  }),
+  gantiPassword: z.object({
+    token: tokenField,
+    passwordLama: z.string().min(1, "Password lama wajib diisi").max(100),
+    passwordBaru: passwordKuat,
+  }),
+  logoutSemuaSesiLain: z.object({ token: tokenField }),
   getData: z.object({ token: tokenField }),
   createAsset: z.object({
     token: tokenField,
@@ -1887,6 +1922,59 @@ async function penerimaanPengadaan(pengadaanId) {
     .filter((r) => r.pengadaanId === pengadaanId);
 }
 
+
+/* ---------------- Pengaturan Profil (Zan, 17 Des 2026) ----------------
+   Semua aksi profil hanya menyentuh akun dari sesi yang login;
+   client tidak pernah mengirim id/email target. */
+
+function labelPerangkat(userAgent) {
+  const ua = String(userAgent || "");
+  if (!ua) return "Perangkat tidak tercatat";
+  const os = /Android/i.test(ua) ? "Android"
+    : /iPhone/i.test(ua) ? "iPhone"
+    : /iPad/i.test(ua) ? "iPad"
+    : /Windows/i.test(ua) ? "Windows"
+    : /Macintosh|Mac OS/i.test(ua) ? "Mac"
+    : /Linux/i.test(ua) ? "Linux" : "Perangkat lain";
+  const browser = /Edg\//i.test(ua) ? "Edge"
+    : /OPR\/|Opera/i.test(ua) ? "Opera"
+    : /Firefox\//i.test(ua) ? "Firefox"
+    : /Chrome\//i.test(ua) ? "Chrome"
+    : /Safari\//i.test(ua) ? "Safari" : "";
+  return browser ? `${os} · ${browser}` : os;
+}
+
+async function barisPenggunaSaya(me) {
+  const rows = await db(`users?id=eq.${me.id}&select=*&limit=1`);
+  const u = rows?.[0];
+  if (!u) throw new UserError("Sesi berakhir, silakan masuk lagi", 401);
+  return u;
+}
+
+async function verifikasiPasswordSaya(me, password) {
+  const u = await barisPenggunaSaya(me);
+  const hash = await hashPassword(password, u.salt || "00".repeat(16));
+  if (!samaKonstan(hash, u.password_hash)) {
+    throw new UserError("Password saat ini salah", 400);
+  }
+  return u;
+}
+
+async function hashSesiSaatIni(event) {
+  const token = parseCookies(event)[COOKIE_SESI];
+  return token ? sha256Hex(token) : "";
+}
+
+/* Keluarkan semua sesi lain akun ini; sesi saat ini tetap masuk. */
+async function hapusSesiLain(me, event) {
+  const hash = await hashSesiSaatIni(event);
+  const terhapus = await db(
+    `sessions?email=eq.${q(me.email)}&token_hash=neq.${q(hash)}`,
+    { method: "DELETE", headers: { prefer: "return=representation" } },
+  ).catch(() => []);
+  return Array.isArray(terhapus) ? terhapus.length : 0;
+}
+
 /* ---------------- Aksi ---------------- */
 
 const actions = {
@@ -1922,7 +2010,7 @@ const actions = {
       }
       throw e;
     }
-    const cookie = await buatSesi(args.email, args.nama);
+    const cookie = await buatSesi(args.email, args.nama, ctx.event);
     return {
       result: { ok: true, nama: args.nama, pesan: "Akun berhasil dibuat", token: "cookie-session" },
       headers: { "set-cookie": cookie },
@@ -1954,7 +2042,7 @@ const actions = {
     }
     const [, cookie] = await Promise.all([
       catatPercobaan(email, ctx.ipHash, true),
-      buatSesi(email, user.nama),
+      buatSesi(email, user.nama, ctx.event),
     ]);
     return {
       result: { ok: true, nama: user.nama, pesan: "Login berhasil", token: "cookie-session" },
@@ -1982,6 +2070,122 @@ const actions = {
     };
   },
 
+
+  async getProfil(ctx) {
+    const me = await penggunaDariSesi(ctx.event);
+    const hash = await hashSesiSaatIni(ctx.event);
+    const rows = await db(`sessions?email=eq.${q(me.email)}&select=*&order=created_at.desc`);
+    const sesi = (rows || [])
+      .filter((r) => new Date(r.expires_at).getTime() > Date.now())
+      .map((r) => ({
+        id: r.id,
+        perangkat: labelPerangkat(r.user_agent),
+        ip: r.ip_address ?? null,
+        dibuat: r.created_at ?? null,
+        terakhirOnline: r.last_seen_at ?? r.created_at ?? null,
+        saatIni: r.token_hash === hash,
+      }))
+      .sort((a, b) => Number(b.saatIni) - Number(a.saatIni));
+    return {
+      result: {
+        profil: {
+          id: me.id, nama: me.nama, email: me.email, role: me.role,
+          divisi: me.divisi, fotoUrl: await fotoSignedUrl(me.fotoKey),
+        },
+        sesi,
+      },
+    };
+  },
+
+  async updateProfil(ctx, args) {
+    const me = await penggunaDariSesi(ctx.event);
+    const patch = { nama: args.nama };
+    let fotoKeyBaru = null;
+    if (args.foto) {
+      if (!["image/png", "image/jpeg"].includes(args.foto.mimeType)) {
+        throw new UserError("Foto profil harus berformat PNG atau JPG/JPEG", 400);
+      }
+      const bytes = Buffer.from(args.foto.dataBase64, "base64");
+      if (bytes.length === 0 || bytes.length > 2 * 1024 * 1024) {
+        throw new UserError("Ukuran foto profil maksimal 2 MB", 400);
+      }
+      if (!cekMagicBytes(bytes, args.foto.mimeType)) {
+        throw new UserError("File foto tidak valid", 400);
+      }
+      fotoKeyBaru = await saveFoto(args.foto);
+      patch.foto_key = fotoKeyBaru;
+    } else if (args.hapusFoto) {
+      patch.foto_key = null;
+    }
+    try {
+      await db(`users?id=eq.${me.id}`, {
+        method: "PATCH", body: patch, headers: { prefer: "return=minimal" },
+      });
+    } catch (e) {
+      if (fotoKeyBaru) await hapusFotoStorage(fotoKeyBaru);
+      if ("foto_key" in patch) {
+        throw new UserError("Migrasi foto profil (202612170003) belum dijalankan di Supabase", 400);
+      }
+      throw e;
+    }
+    if (("foto_key" in patch) && me.fotoKey && me.fotoKey !== patch.foto_key) {
+      await hapusFotoStorage(me.fotoKey);
+    }
+    await db(`sessions?email=eq.${q(me.email)}`, {
+      method: "PATCH", body: { nama: args.nama }, headers: { prefer: "return=minimal" },
+    }).catch(() => {});
+    const fotoKey = "foto_key" in patch ? patch.foto_key : me.fotoKey;
+    return { result: { ok: true, nama: args.nama, fotoUrl: await fotoSignedUrl(fotoKey) } };
+  },
+
+  async gantiEmail(ctx, args) {
+    const me = await penggunaDariSesi(ctx.event);
+    await verifikasiPasswordSaya(me, args.password);
+    if (args.emailBaru === me.email) {
+      throw new UserError("Email baru sama dengan email saat ini", 400);
+    }
+    const ada = await db(`users?email=eq.${q(args.emailBaru)}&select=id&limit=1`);
+    if (ada && ada.length > 0) {
+      throw new UserError("Email itu sudah dipakai akun lain", 409);
+    }
+    try {
+      await db(`users?id=eq.${me.id}`, {
+        method: "PATCH", body: { email: args.emailBaru }, headers: { prefer: "return=minimal" },
+      });
+    } catch (e) {
+      if (e.status === 409) throw new UserError("Email itu sudah dipakai akun lain", 409);
+      throw e;
+    }
+    /* Sesi mengikuti email baru supaya tidak terkunci keluar. */
+    await db(`sessions?email=eq.${q(me.email)}`, {
+      method: "PATCH", body: { email: args.emailBaru }, headers: { prefer: "return=minimal" },
+    });
+    return { result: { ok: true, email: args.emailBaru } };
+  },
+
+  async gantiPassword(ctx, args) {
+    const me = await penggunaDariSesi(ctx.event);
+    await verifikasiPasswordSaya(me, args.passwordLama);
+    if (args.passwordBaru === args.passwordLama) {
+      throw new UserError("Password baru tidak boleh sama dengan password lama", 400);
+    }
+    const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    const passwordHash = await hashPassword(args.passwordBaru, salt);
+    await db(`users?id=eq.${me.id}`, {
+      method: "PATCH",
+      body: { password_hash: passwordHash, salt },
+      headers: { prefer: "return=minimal" },
+    });
+    const sesiLainKeluar = await hapusSesiLain(me, ctx.event);
+    return { result: { ok: true, sesiLainKeluar } };
+  },
+
+  async logoutSemuaSesiLain(ctx) {
+    const me = await penggunaDariSesi(ctx.event);
+    const keluar = await hapusSesiLain(me, ctx.event);
+    return { result: { ok: true, keluar } };
+  },
+
   async getData(ctx) {
     /* ensureMaster paralel dengan cek sesi (tidak saling tergantung;
        ter-cache 60 detik per instance). */
@@ -2005,7 +2209,7 @@ const actions = {
       const namaById = new Map((userRows || []).map((u) => [u.id, u.nama]));
       return {
         result: {
-          pengguna: { id: me.id, nama: me.nama, email: me.email, role: me.role, divisi: me.divisi },
+          pengguna: { id: me.id, nama: me.nama, email: me.email, role: me.role, divisi: me.divisi, fotoUrl: await fotoSignedUrl(me.fotoKey) },
           namaHrga: null,
           masters: [],
           assets: [],
@@ -2063,7 +2267,7 @@ const actions = {
     ]);
     return {
       result: {
-        pengguna: { id: me.id, nama: me.nama, email: me.email, role: me.role, divisi: me.divisi },
+        pengguna: { id: me.id, nama: me.nama, email: me.email, role: me.role, divisi: me.divisi, fotoUrl: await fotoSignedUrl(me.fotoKey) },
         namaHrga: namaHrgaValue,
         masters: (masters || []).map((m) => ({
           id: m.id,
