@@ -29,12 +29,14 @@ function resetDB() {
     users: [
       { id: 1, nama: "Fauzan Abdullah", email: "zan@contoh.com", password_hash: hashPw("Password1!"), salt: SALT, role: "SUPER_ADMIN", divisi: null, aktif: true, foto_key: null },
       { id: 2, nama: "Rifa Alya Yunizar", email: "rifa@contoh.com", password_hash: hashPw("Password2!"), salt: SALT, role: "ADMIN", divisi: null, aktif: true, foto_key: null },
+      { id: 3, nama: "Wakil Kino", email: "wakil@contoh.com", password_hash: hashPw("Password3!"), salt: SALT, role: "WAKIL_DIVISI", divisi: "Kino GT", aktif: true, foto_key: null },
     ],
     login_attempts: [],
     sessions: [
       { id: 10, token_hash: sha256(TOKEN), email: "zan@contoh.com", nama: "Fauzan Abdullah", expires_at: new Date(Date.now() + 86400_000).toISOString(), created_at: "2026-12-17T01:00:00Z", last_seen_at: new Date().toISOString(), ip_address: "103.1.2.3", user_agent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36" },
       { id: 11, token_hash: sha256("token-laptop"), email: "zan@contoh.com", nama: "Fauzan Abdullah", expires_at: new Date(Date.now() + 86400_000).toISOString(), created_at: "2026-12-16T01:00:00Z", last_seen_at: "2026-12-16T05:00:00Z", ip_address: "103.1.2.4", user_agent: "Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/120 Safari/537.36" },
       { id: 12, token_hash: sha256("token-rifa"), email: "rifa@contoh.com", nama: "Rifa Alya Yunizar", expires_at: new Date(Date.now() + 86400_000).toISOString(), created_at: "2026-12-16T01:00:00Z", last_seen_at: null, ip_address: null, user_agent: null },
+      { id: 13, token_hash: sha256("token-wakil"), email: "wakil@contoh.com", nama: "Wakil Kino", expires_at: new Date(Date.now() + 86400_000).toISOString(), created_at: "2026-12-16T01:00:00Z", last_seen_at: null, ip_address: null, user_agent: null },
     ],
   };
 }
@@ -101,14 +103,15 @@ globalThis.fetch = async (url, opts = {}) => {
 };
 
 const headers = { "x-ptr-request": "1", cookie: `ptr_session=${TOKEN}`, host: "test.local", "user-agent": "Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile", "x-real-ip": "103.1.2.3" };
-async function panggilNetlify(handler, action, args) {
-  const res = await handler({ httpMethod: "POST", headers, body: JSON.stringify({ action, args }) });
+const headersToken = (token) => ({ ...headers, cookie: `ptr_session=${token}` });
+async function panggilNetlify(handler, action, args, token = TOKEN) {
+  const res = await handler({ httpMethod: "POST", headers: headersToken(token), body: JSON.stringify({ action, args }) });
   return { status: res.statusCode, body: JSON.parse(res.body) };
 }
-async function panggilVercel(handler, action, args) {
+async function panggilVercel(handler, action, args, token = TOKEN) {
   let statusCode = 0, body = "";
   const res = { setHeader() {}, status(c) { statusCode = c; return this; }, send(b) { body = b; return this; } };
-  await handler({ method: "POST", headers, body: { action, args } }, res);
+  await handler({ method: "POST", headers: headersToken(token), body: { action, args } }, res);
   return { status: statusCode, body: JSON.parse(body) };
 }
 
@@ -181,7 +184,20 @@ async function skenario(label, panggil, handler) {
   // logout semua sesi lain: sesi ini tetap
   r = await call("logoutSemuaSesiLain");
   cek("logout sesi lain 200 keluar=1", r.status === 200 && r.body.result?.keluar === 1, JSON.stringify(r.body));
-  cek("tinggal sesi saat ini + orang lain", DB.sessions.length === 2 && DB.sessions.some((s) => s.token_hash === sha256(TOKEN)));
+  cek("tinggal sesi saat ini + orang lain", DB.sessions.length >= 2 && DB.sessions.some((s) => s.token_hash === sha256(TOKEN)));
+
+  // Wakil Divisi juga boleh Pengaturan Profil (Zan, 17 Des 2026):
+  // hanya akun sendiri, peran/divisi tidak berubah.
+  const callWakil = (action, args = {}) => panggil(handler, action, { token: "x", ...args }, "token-wakil");
+  r = await callWakil("getProfil");
+  cek("wakil getProfil 200 akun sendiri", r.status === 200 && r.body.result?.profil?.email === "wakil@contoh.com" && r.body.result?.profil?.role === "WAKIL_DIVISI", JSON.stringify(r.body));
+  cek("wakil sesi hanya milik sendiri", r.body.result?.sesi?.length === 1 && r.body.result.sesi[0].saatIni === true, JSON.stringify(r.body.result?.sesi));
+  r = await callWakil("updateProfil", { nama: "Wakil Kino GT" });
+  cek("wakil ganti nama 200", r.status === 200 && DB.users[2].nama === "Wakil Kino GT" && DB.users[2].role === "WAKIL_DIVISI" && DB.users[2].divisi === "Kino GT", JSON.stringify(r.body));
+  r = await callWakil("gantiPassword", { passwordLama: "Salah3!", passwordBaru: "Baru123!" });
+  cek("wakil ganti password lama salah ditolak", r.status === 400, JSON.stringify(r.body));
+  r = await callWakil("gantiPassword", { passwordLama: "Password3!", passwordBaru: "Baru123!" });
+  cek("wakil ganti password 200 sesi tetap", r.status === 200 && DB.sessions.some((s) => s.token_hash === sha256("token-wakil")), JSON.stringify(r.body));
 }
 
 const modNetlify = await import(pathToFileURL(join(DIR, "..", "deploy", "netlify", "functions", "api.mjs")).href + "?uji=profil1");

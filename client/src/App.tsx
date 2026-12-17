@@ -11165,11 +11165,14 @@ export function App() {
     if (g) setGrupTerbuka((prev) => (prev[g] ? prev : { ...prev, [g]: true }));
   }, [viewAktif]);
 
-  /* Wakil divisi: halaman awal + satu-satunya halaman adalah Permintaan
-     Divisi. Efek ini menjaga wakil tetap di sana walau view sempat
-     berubah (mis. setelah login yang awalnya membuka dashboard). */
+  /* Wakil divisi: halaman awal adalah Permintaan Divisi, dan itu
+     satu-satunya halaman kerja wakil — tetapi Pengaturan Profil
+     tetap boleh dibuka wakil seperti peran lain (Zan, 17 Des 2026).
+     Efek ini menjaga wakil tetap di Permintaan/Profil walau view
+     sempat berubah (mis. setelah login yang awalnya membuka
+     dashboard). */
   useEffect(() => {
-    if (isWakil && view !== "stok-permintaan") setView("stok-permintaan");
+    if (isWakil && view !== "stok-permintaan" && view !== "profil") setView("stok-permintaan");
   }, [isWakil, view]);
 
   /* Sesi idle timeout 20 menit (Zan, 11 Des 2026): aktivitas pengguna
@@ -11633,9 +11636,10 @@ export function App() {
   }
 
   function go(v: View) {
-    /* Wakil divisi tidak bisa pindah ke menu lain (pengaman UI;
-       server juga menolak aksinya). */
-    if (isWakil && v !== "stok-permintaan") return;
+    /* Wakil divisi tidak bisa pindah ke menu kerja lain (pengaman UI;
+       server juga menolak aksinya). Pengaturan Profil pengecualian:
+       semua peran yang login boleh membuka profilnya sendiri. */
+    if (isWakil && v !== "stok-permintaan" && v !== "profil") return;
     if (v !== "tambah") setEditing(null);
     if (v !== "kartu-service") setKartuPlat(null);
     setView(v);
