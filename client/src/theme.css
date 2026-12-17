@@ -1437,11 +1437,14 @@ input, select, textarea {
     -6px 0 14px -6px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.34)),
     inset 1px 0 0 rgb(255 255 255 / calc(var(--aksi-tempel, 1) * 0.75));
   /* Pemisah vertikal hanya terasa saat menempel; mentok kanan
-     menyatu tanpa pemisah (Zan, 17 Des 2026). Transisi bayangan
-     pendek supaya pudarnya halus ala Apple, tanpa garis sisa. */
-  transition: box-shadow 120ms linear;
+     menyatu tanpa pemisah (Zan, 17 Des 2026). Tanpa transisi
+     bayangan: bayangannya sudah memudar mengikuti --aksi-tempel
+     tiap frame scroll, transisi yang dimulai ulang tiap frame
+     membuat tepi panel mengejar terus terasa geter (Zan, 17 Des
+     2026 17:56). Padding kiri rapat supaya panel Status+Aksi
+     tidak terlalu jauh jaraknya. */
   border-left: none;
-  padding-left: 10px;
+  padding-left: 6px;
 }
 .ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow th:last-child,
 .ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow td:last-child {
@@ -1761,6 +1764,16 @@ input, select, textarea {
 .ga-shell .tabel-aksi-sticky thead th.kolom-status {
   background: var(--aksi-header);
   transition: none;
+  /* Jarak STATUS ke AKSI jangan terlalu jauh (Zan, 17 Des 2026):
+     judul + badge STATUS rata kanan menempel ke panel Aksi,
+     padding kanan kecil, jadi panel Status+Aksi rapat wajar
+     berapa pun panjang badge-nya. */
+  text-align: right;
+  padding-right: 6px;
+}
+.ga-shell .tabel-aksi-sticky tbody td.kolom-status {
+  text-align: right;
+  padding-right: 6px;
 }
 .ga-shell .tabel-aksi-sticky tbody td.kolom-status {
   background: color-mix(in srgb, var(--aksi-baris-tempel) calc(var(--aksi-tempel, 0) * 100%), var(--aksi-baris));
@@ -1785,7 +1798,6 @@ input, select, textarea {
     -22px 0 34px -14px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.45)),
     -6px 0 14px -6px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.34)),
     inset 1px 0 0 rgb(255 255 255 / calc(var(--aksi-tempel, 1) * 0.75));
-  transition: box-shadow 120ms linear;
   border-left: none;
 }
 .ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow th.kolom-status,
@@ -1852,6 +1864,10 @@ input, select, textarea {
 }
 .ga-shell[data-theme="dark"] .tabel-header-tempel {
   box-shadow: 0 12px 18px -12px rgb(0 0 0 / 0.65);
+}
+.ga-shell .tabel-header-tempel-isi {
+  position: relative;
+  height: 100%;
 }
 .ga-shell .tabel-header-tempel table {
   position: absolute;

@@ -67,8 +67,22 @@ function useAksiStickyOverflow() {
     const kurangiGerak = window.matchMedia("(prefers-reduced-motion: reduce)");
     let tempelAktif: {
       tabel: HTMLTableElement; wadahScroll: HTMLElement;
-      salinan: HTMLTableElement; geserAwal: number;
+      salinan: HTMLTableElement; overlay: HTMLElement; geserAwal: number;
     } | null = null;
+    /* Struktur DOM berubah (mutasi React) vs sekadar scroll/resize:
+       penandaan sel Status per baris hanya perlu saat struktur
+       berubah, bukan tiap periksa. */
+    let strukturBerubah = true;
+    const scrollTopTerakhir = new WeakMap<HTMLElement, number>();
+    const cacheBisaScroll = new WeakMap<HTMLElement, boolean>();
+    const bisaScrollDari = (el: HTMLElement) => {
+      let v = cacheBisaScroll.get(el);
+      if (v === undefined) {
+        v = ["auto", "scroll"].includes(getComputedStyle(el).overflowX);
+        cacheBisaScroll.set(el, v);
+      }
+      return v;
+    };
     const sinkronScrollbar = new Map<HTMLElement, Set<HTMLElement>>();
     const sinkronAksi = new Map<HTMLElement, Set<HTMLTableElement>>();
     const tutupSinkron = new Map<HTMLTableElement, Set<HTMLElement>>();
@@ -102,15 +116,23 @@ function useAksiStickyOverflow() {
       const tempel = !overflow || mentok ? 0
         : kurangiGerak.matches ? 1
         : Math.min(1, Math.max(0, sisa / 220));
-      aturGaya(tabel, "--aksi-tempel", tempel.toFixed(3));
+      aturGaya(tabel, "--aksi-tempel", tempel.toFixed(2));
       tutupSinkron.get(tabel)?.forEach((tutup) => {
-        if (tutup.isConnected) aturGaya(tutup, "--aksi-tempel", tempel.toFixed(3));
+        if (tutup.isConnected) aturGaya(tutup, "--aksi-tempel", tempel.toFixed(2));
       });
       return tempel;
     };
     const wadahOverlay = new Set<Element>();
     const ro = new ResizeObserver(() => jadwalkan());
+    let mo: MutationObserver;
     function periksa() {
+      mo.disconnect();
+      try { periksaInti(); } finally {
+        strukturBerubah = false;
+        mo.observe(document.body, { childList: true, subtree: true });
+      }
+    }
+    function periksaInti() {
       /* Registry sinkron-scroll dibangun ulang tiap periksa dari
          tabel/overlay yang benar-benar ada sekarang. */
       sinkronScrollbar.clear();
@@ -181,7 +203,7 @@ function useAksiStickyOverflow() {
              sisa scroll dari wadah itu supaya panel melayangnya
              ikut menyala. */
           let wadahAksi: HTMLElement | null = wadah;
-          while (wadahAksi && !["auto", "scroll"].includes(getComputedStyle(wadahAksi).overflowX)) {
+          while (wadahAksi && !bisaScrollDari(wadahAksi)) {
             wadahAksi = wadahAksi.parentElement;
           }
           wadahAksi = wadahAksi ?? wadah;
@@ -206,12 +228,14 @@ function useAksiStickyOverflow() {
             tabel.querySelectorAll(".kolom-status").forEach((el) => el.classList.remove("kolom-status"));
           }
           if (adaStatus) {
-            tabel.style.setProperty("--lebar-aksi", `${kepala[kepala.length - 1].offsetWidth}px`);
+            aturGaya(tabel, "--lebar-aksi", `${kepala[kepala.length - 1].offsetWidth}px`);
             kepala[idxStatus].classList.add("kolom-status");
-            tabel.querySelectorAll<HTMLTableRowElement>("tbody > tr").forEach((baris) => {
-              const sel = Array.from(baris.cells).find((c) => c.cellIndex === idxStatus && !c.hasAttribute("colspan"));
-              sel?.classList.add("kolom-status");
-            });
+            if (strukturBerubah) {
+              tabel.querySelectorAll<HTMLTableRowElement>("tbody > tr").forEach((baris) => {
+                const sel = Array.from(baris.cells).find((c) => c.cellIndex === idxStatus && !c.hasAttribute("colspan"));
+                sel?.classList.add("kolom-status");
+              });
+            }
           }
         }
         /* Scrollbar horizontal dibuat jelas (Zan, 17 Des 2026:
@@ -236,7 +260,7 @@ function useAksiStickyOverflow() {
            Tabel bersarang di dalam sel (rincian unit/permintaan)
            wadahnya bukan kontainer scroll, jadi tidak dapat overlay
            yang posisinya/sinkronnya salah. */
-        const bisaScroll = ["auto", "scroll"].includes(getComputedStyle(wadah).overflowX);
+        const bisaScroll = bisaScrollDari(wadah);
         /* Tabel detail/rincian bersarang di dalam sel datatable;
            tabel utama wadahnya sendiri yang bisa scroll. */
         const bersarang = !bisaScroll;
@@ -257,7 +281,7 @@ function useAksiStickyOverflow() {
         const dataBanyak = jumlahBaris >= 20
           && tabel.getBoundingClientRect().height > window.innerHeight;
         let wadahScrollHeader: HTMLElement | null = bisaScroll ? wadah : wadah.parentElement;
-        while (wadahScrollHeader && !["auto", "scroll"].includes(getComputedStyle(wadahScrollHeader).overflowX)) {
+        while (wadahScrollHeader && !bisaScrollDari(wadahScrollHeader)) {
           wadahScrollHeader = wadahScrollHeader.parentElement;
         }
         wadahScrollHeader = wadahScrollHeader ?? wadah;
@@ -424,7 +448,7 @@ function useAksiStickyOverflow() {
         let wadahRincian: HTMLElement | null = null;
         if (bersarang) {
           wadahRincian = wadah.parentElement;
-          while (wadahRincian && !["auto", "scroll"].includes(getComputedStyle(wadahRincian).overflowX)) {
+          while (wadahRincian && !bisaScrollDari(wadahRincian)) {
             wadahRincian = wadahRincian.parentElement;
           }
         }
@@ -634,8 +658,11 @@ function useAksiStickyOverflow() {
           overlay = document.createElement("div");
           overlay.className = "tabel-header-tempel";
           overlay.setAttribute("aria-hidden", "true");
+          const isiOverlay = document.createElement("div");
+          isiOverlay.className = "tabel-header-tempel-isi";
           const salinan = document.createElement("table");
-          overlay.appendChild(salinan);
+          isiOverlay.appendChild(salinan);
+          overlay.appendChild(isiOverlay);
           (document.querySelector(".ga-shell") ?? document.body).appendChild(overlay);
           headerTempel.set(tabel, overlay);
           tabelHeaderTempel.add(tabel);
@@ -646,7 +673,7 @@ function useAksiStickyOverflow() {
             tabel.tHead?.rows[0]?.cells[idx]?.querySelector("button")?.click();
           });
         }
-        const salinan = overlay.firstElementChild as HTMLTableElement;
+        const salinan = overlay.querySelector("table") as HTMLTableElement;
         const tanda = tabel.tHead?.innerHTML ?? "";
         const tandaBaru = salinan.dataset.tanda !== tanda;
         if (tandaBaru) {
@@ -667,14 +694,27 @@ function useAksiStickyOverflow() {
         aturGaya(overlay, "height", `${tinggiHeader}px`);
         if (overlay.style.display !== "") overlay.style.display = "";
         aturGaya(salinan, "width", `${tabel.offsetWidth}px`);
-        aturGaya(salinan, "left", `${kotakTabel.left - kotakWadah.left}px`);
-        /* Registry sinkron langsung: geserAwal = posisi tabel di
-           dalam isi scroll wadah, jadi handler scroll tinggal
-           left = geserAwal - scrollLeft pada frame yang sama. */
-        tempelAktif = {
-          tabel, wadahScroll, salinan,
-          geserAwal: kotakTabel.left - kotakWadah.left + wadahScroll.scrollLeft,
-        };
+        /* Salinan diam di geserAwal (inset tabel di dalam isi
+           scroll wadah) di dalam bungkus selebar scrollWidth
+           wadah; sinkron horizontalnya lewat overlay.scrollLeft
+           (Zan, 17 Des 2026 17:56: STATUS/AKSI judul tempel
+           geter-geter saat scroll kanan sesudah judul detail
+           nempel). Cara lama menulis left salinan tiap event
+           scroll + periksa() penuh tiap frame (terukur long
+           task ratusan ms: semua tabel dihitung ulang, layout
+           thrash) membuat salinan tertinggal dari panel bodi
+           yang digerakkan compositor lalu menyusul melompat.
+           Sekarang overlay adalah scrollport asli: STATUS/AKSI
+           sticky di dalamnya stay native seperti panel bodi,
+           dan scroll horizontal tidak lagi memicu periksa(). */
+        const geserAwal = kotakTabel.left - kotakWadah.left + wadahScroll.scrollLeft;
+        aturGaya(salinan, "left", `${geserAwal}px`);
+        const isiOverlayEl = overlay.firstElementChild as HTMLElement;
+        aturGaya(isiOverlayEl, "width", `${wadahScroll.scrollWidth}px`);
+        if (Math.abs(overlay.scrollLeft - wadahScroll.scrollLeft) > 0.01) {
+          overlay.scrollLeft = wadahScroll.scrollLeft;
+        }
+        tempelAktif = { tabel, wadahScroll, salinan, overlay, geserAwal };
         /* Lebar kolom salinan disamakan ulang tiap periksa, ditulis
            hanya bila benar-benar berubah (Zan, 17 Des 2026 17:52
            video: scroll bawah judul detail nempel, pas scroll ke
@@ -710,7 +750,7 @@ function useAksiStickyOverflow() {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(periksa);
     }
-    const mo = new MutationObserver(jadwalkan);
+    mo = new MutationObserver(() => { strukturBerubah = true; jadwalkan(); });
     mo.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("resize", jadwalkan);
     /* Scroll wadah tabel tidak bubble; tangkap di fase capture.
@@ -726,7 +766,9 @@ function useAksiStickyOverflow() {
           if (tabel.isConnected) aturTempelAksi(tabel, target);
         });
         if (tempelAktif && tempelAktif.wadahScroll === target && tempelAktif.salinan.isConnected) {
-          aturGaya(tempelAktif.salinan, "left", `${tempelAktif.geserAwal - target.scrollLeft}px`);
+          if (Math.abs(tempelAktif.overlay.scrollLeft - target.scrollLeft) > 0.01) {
+            tempelAktif.overlay.scrollLeft = target.scrollLeft;
+          }
           aturGaya(tempelAktif.salinan, "--aksi-tempel",
             tempelAktif.tabel.style.getPropertyValue("--aksi-tempel") || "0");
           if (tempelAktif.tabel.classList.contains("aksi-mentok")
@@ -740,6 +782,22 @@ function useAksiStickyOverflow() {
             el.scrollLeft = target.scrollLeft;
           }
         });
+        /* Scroll horizontal wadah/overlay: sinkron di atas sudah
+           cukup pada frame yang sama. periksa() penuh (semua
+           tabel, rect + gaya + overlay) TIDAK dijalankan tiap
+           frame scroll horizontal — itulah yang membuat judul
+           tempel STATUS/AKSI geter di perangkat Zan (17 Des
+           2026 17:56, data ~30 baris, scroll bawah judul nempel
+           lalu scroll kanan): main thread sibuk periksa,
+           salinan tertinggal dari panel bodi compositor lalu
+           menyusul melompat. periksa tetap jalan untuk scroll
+           vertikal (dokumen / scrollTop elemen berubah),
+           resize, dan mutasi struktur. */
+        if (scrollTopTerakhir.get(target) !== target.scrollTop) {
+          scrollTopTerakhir.set(target, target.scrollTop);
+          jadwalkan();
+        }
+        return;
       }
       jadwalkan();
     };
@@ -9254,7 +9312,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                                       {!isWakil && <td className="whitespace-nowrap py-2 pr-2 text-right font-semibold text-[var(--text)]">{p.total == null ? "—" : rupiah(p.total)}</td>}
                                       <td className="whitespace-nowrap py-2 pr-2"><PillStatus status={p.status} permintaan />{p.pengadaanId != null && <span className="mt-0.5 block text-[11px] font-semibold text-[var(--dim)]">Pengadaan #{p.pengadaanId}</span>}</td>
                                       <td className="whitespace-nowrap py-2">
-                                        <div className="flex items-center justify-end gap-1.5">
+                                        <div className="flex items-center justify-end gap-1">
                                           {!isWakil && (p.status === "MENUNGGU ANALISA" || p.status === "DIAJUKAN") && (
                                             <>
                                               {bisaSetujui(p) && (

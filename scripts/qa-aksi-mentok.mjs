@@ -27,7 +27,7 @@ cek("mentok: tanpa latar/bayangan kaca", /\.aksi-overflow\.aksi-mentok td:last-c
 cek("mentok: header Aksi solid persis token header th lain", /\.aksi-mentok thead th:last-child \{\s*background: var\(--aksi-header\);/.test(css));
 cek("mentok: sel Aksi solid persis token baris, tidak transparan", /\.aksi-mentok tbody td:last-child:not\(\[colspan\]\) \{\s*background: var\(--aksi-baris\);/.test(css));
 cek("variabel surface/surface2 berganti di mode gelap", /\[data-theme="dark"\][\s\S]*?--surface2:/.test(css));
-cek("padding kolom dipertahankan anti-lompat", css.includes("padding-left: 10px;") && !/\.aksi-mentok td:last-child \{[^}]*padding/.test(css));
+cek("padding kolom dipertahankan anti-lompat", css.includes("padding-left: 6px;") && !/\.aksi-mentok td:last-child \{[^}]*padding/.test(css));
 cek("garis baris Aksi+Status hilang saat menempel, muncul saat mentok (1 - tempel)",
   (css.match(/border-bottom: 1px solid color-mix\(in srgb, var\(--border\) calc\(\(1 - var\(--aksi-tempel, 0\)\) \* 100%\), transparent\);/g) || []).length === 3);
 cek("tabel Aksi border-separate, garis dipindah ke sel (bukan tr divide-y)",

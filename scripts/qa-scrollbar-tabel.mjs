@@ -36,7 +36,7 @@ cek("scrollbar tidak berpengaruh ke cover: tanpa hover cover + print disembunyik
 cek("penutup tidak menghalangi klik", /\.tabel-scrollbar-atas-tutup \{[^}]*pointer-events: none;/.test(css));
 cek("menu Aset tanpa scrollbar atas (tabel utama + rincian unit)", (app.match(/data-tanpa-scrollbar-atas/g) ?? []).length >= 3 && app.includes('tabel.hasAttribute("data-tanpa-scrollbar-atas")'));
 cek("scrollbar bawah Aset tetap (kelas overflow wadah tidak dikecualikan)", app.includes('wadah.classList.toggle("tabel-overflow-scroll", overflow)') && !app.includes("tanpaAtas && wadah.classList"));
-cek("overlay hanya wadah yang benar-benar bisa scroll", app.includes('getComputedStyle(wadah).overflowX') && app.includes("overflow && bisaScroll && !tanpaAtas"));
+cek("overlay hanya wadah yang benar-benar bisa scroll", app.includes("bisaScrollDari(wadah)") && app.includes("overflow && bisaScroll && !tanpaAtas"));
 cek("overlay yatim pindah menu dibuang", app.includes("wadahOverlay") && app.includes("!w.isConnected"));
 /* Scrollbar tabel rincian bersarang atas+bawah sinkron, <5 baris
    bawah saja (Zan, 17 Des 2026). */
@@ -67,7 +67,17 @@ cek("Detail Permintaan grup divisi tanpa scrollbar atas", /data-tanpa-scrollbar-
 /* Judul tempel sinkron langsung di event scroll, tidak tertinggal
    satu frame (Zan, 17 Des 2026 17:03: nama kolom detail Permintaan
    ngebug saat scroll bawah lalu scrollbar ke kanan). */
-cek("sinkron judul tempel langsung di event scroll", app.includes("const saatScroll") && app.includes("tempelAktif.geserAwal - target.scrollLeft"));
+cek("sinkron judul tempel langsung di event scroll", app.includes("const saatScroll") && app.includes("tempelAktif.overlay.scrollLeft = target.scrollLeft"));
+/* Geter STATUS/AKSI judul tempel (Zan, 17 Des 2026 17:56, data
+   ~30 baris, scroll bawah judul nempel lalu scroll kanan):
+   scroll horizontal tidak memicu periksa() penuh tiap frame,
+   salinan sinkron lewat overlay.scrollLeft (scrollport asli),
+   MO mati selama periksa, tanpa transisi bayangan panel. */
+cek("scroll horizontal tanpa periksa penuh (anti-geter)", app.includes("scrollTopTerakhir") && app.includes("Scroll horizontal wadah/overlay"));
+cek("salinan judul di bungkus scrollport overlay", app.includes("tabel-header-tempel-isi") && css.includes(".tabel-header-tempel-isi"));
+cek("MO mati selama periksa, mutasi overlay tidak berantai", app.includes("mo.disconnect()") && app.includes("periksaInti"));
+cek("tanpa transisi bayangan panel sticky (anti-geter)", !css.includes("transition: box-shadow 120ms"));
+cek("jarak STATUS-AKSI rapat: badge+judul rata kanan", /th\.kolom-status \{[^}]*text-align: right;[^}]*padding-right: 6px;/.test(css) && /td\.kolom-status \{[^}]*text-align: right;/.test(css));
 cek("scrollbar overlay + panel Aksi ikut sinkron langsung", app.includes("sinkronScrollbar.get(target)") && app.includes("sinkronAksi.get(target)") && app.includes("aturTempelAksi(tabel, target)"));
 /* Lebar kolom salinan disamakan ulang tiap periksa (Zan, 17 Des
    2026 17:52 video: STATUS/AKSI judul tempel bergeser saat scroll
