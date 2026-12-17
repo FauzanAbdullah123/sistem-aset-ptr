@@ -43,6 +43,14 @@ function useAksiStickyOverflow() {
     const scrollbarRincianBawah = new WeakMap<Element, HTMLElement>();
     const tutupRincian = new WeakMap<Element, HTMLElement>();
     const tabelRincianOverlay = new Set<Element>();
+    /* Salinan judul kolom yang menempel di bawah navbar saat tabel
+       panjang digulir vertikal (Zan, 17 Des 2026: baris 50, Status
+       harus tetap kejangkau). Wadah tabel overflow-x adalah
+       scrollport sendiri, jadi sticky thead biasa tidak bisa
+       mengikuti guliran halaman; salinan fixed ini yang menempel,
+       tersinkron posisi horizontalnya dengan wadah. */
+    const headerTempel = new WeakMap<Element, HTMLElement>();
+    const tabelHeaderTempel = new Set<Element>();
     const barisHoverTutup = new WeakMap<HTMLElement, Element>();
     const wadahOverlay = new Set<Element>();
     const ro = new ResizeObserver(() => jadwalkan());
@@ -71,6 +79,21 @@ function useAksiStickyOverflow() {
           tabelRincianOverlay.delete(t);
         }
       });
+      tabelHeaderTempel.forEach((t) => {
+        if (!t.isConnected) {
+          headerTempel.get(t)?.remove();
+          headerTempel.delete(t);
+          tabelHeaderTempel.delete(t);
+        }
+      });
+      const navbar = document.querySelector(".kaca-navbar");
+      const atasTempel = Math.max(8, (navbar?.getBoundingClientRect().bottom ?? 0) + 8);
+      type InfoHeader = {
+        tabel: HTMLTableElement; wadahScroll: HTMLElement;
+        layak: boolean; atasHeader: number;
+        scrollbarAtasEl: HTMLElement | null; tutupEl: HTMLElement | null;
+      };
+      const infoHeader: InfoHeader[] = [];
       document.querySelectorAll<HTMLTableElement>("table").forEach((tabel) => {
         const wadah = tabel.parentElement;
         if (!wadah) return;
@@ -106,6 +129,24 @@ function useAksiStickyOverflow() {
             : kurangiGerak.matches ? 1
             : Math.min(1, Math.max(0, sisa / 220));
           tabel.style.setProperty("--aksi-tempel", tempel.toFixed(3));
+          /* Kolom Status ikut melayang di sebelah panel Aksi saat
+             tabel meleber ke kanan (Zan, 17 Des 2026: baris 50,
+             Status harus kejangkau), jadi status tiap baris selalu
+             terlihat tanpa geser kanan. Ditandai dari judul kolom
+             "Status"; lebar Aksi jadi offset kanan Status. Mentok
+             kanan keduanya menyatu solid seperti Aksi. */
+          const kepala = Array.from(tabel.tHead?.rows[0]?.cells ?? []);
+          const idxStatus = kepala.findIndex((th) => /^status$/i.test((th.textContent ?? "").trim()));
+          const adaStatus = idxStatus >= 0 && idxStatus < kepala.length - 1;
+          tabel.classList.toggle("ada-kolom-status", adaStatus);
+          if (adaStatus) {
+            tabel.style.setProperty("--lebar-aksi", `${kepala[kepala.length - 1].offsetWidth}px`);
+            kepala[idxStatus].classList.add("kolom-status");
+            tabel.querySelectorAll<HTMLTableRowElement>("tbody > tr").forEach((baris) => {
+              const sel = Array.from(baris.cells).find((c) => c.cellIndex === idxStatus && !c.hasAttribute("colspan"));
+              sel?.classList.add("kolom-status");
+            });
+          }
         }
         /* Scrollbar horizontal dibuat jelas (Zan, 17 Des 2026:
            bukan tombol Geser, scrolling-nya yang diperjelas):
@@ -134,6 +175,30 @@ function useAksiStickyOverflow() {
            (Zan, 17 Des 2026); scrollbar bawah tetap bila overflow. */
         const barisCukup = (tabel.tBodies[0]?.rows.length ?? 0) >= 5;
         const tanpaAtas = tabel.hasAttribute("data-tanpa-scrollbar-atas") || !barisCukup;
+        /* Judul kolom menempel di bawah navbar (Zan, 17 Des 2026):
+           layak bila isi >= 5 baris, bukan form cetak/modal, judul
+           aslinya sudah lewat di atas navbar, dan badan tabel masih
+           di bawahnya. Salinannya dibuat sesudah loop (hanya satu
+           yang tampil: tabel terdalam/terakhir yang judulnya lewat,
+           supaya rincian tidak bertumpuk dengan tabel induknya). */
+        let wadahScrollHeader: HTMLElement | null = bisaScroll ? wadah : wadah.parentElement;
+        while (wadahScrollHeader && !["auto", "scroll"].includes(getComputedStyle(wadahScrollHeader).overflowX)) {
+          wadahScrollHeader = wadahScrollHeader.parentElement;
+        }
+        wadahScrollHeader = wadahScrollHeader ?? wadah;
+        const kotakHeader = tabel.tHead?.getBoundingClientRect();
+        const kotakTabelHeader = tabel.getBoundingClientRect();
+        const tinggiHeaderAwal = tabel.tHead?.offsetHeight ?? 0;
+        const layakHeader = barisCukup && !!kotakHeader && tinggiHeaderAwal > 0
+          && kotakTabelHeader.width > 0 && wadahScrollHeader.clientWidth > 0
+          && !tabel.closest(".area-cetak") && !tabel.closest('[role="dialog"]')
+          && kotakHeader.bottom <= atasTempel + 1
+          && kotakTabelHeader.bottom > atasTempel + tinggiHeaderAwal + 40;
+        const info: InfoHeader = {
+          tabel, wadahScroll: wadahScrollHeader, layak: layakHeader,
+          atasHeader: kotakHeader?.top ?? 0, scrollbarAtasEl: null, tutupEl: null,
+        };
+        infoHeader.push(info);
         let atas = scrollbarAtas.get(wadah) ?? null;
         tabel.classList.toggle("ada-scrollbar-atas", overflow && bisaScroll && !tanpaAtas);
         if (overflow && bisaScroll && !tanpaAtas && wadah.clientWidth > 0) {
@@ -159,7 +224,8 @@ function useAksiStickyOverflow() {
           const kotak = wadah.getBoundingClientRect();
           const tinggiHeader = tabel.tHead?.offsetHeight ?? 0;
           atas.style.left = `${kotak.left}px`;
-          atas.style.top = `${kotak.top + tinggiHeader}px`;
+          atas.style.top = `${layakHeader ? atasTempel + tinggiHeader : kotak.top + tinggiHeader}px`;
+          info.scrollbarAtasEl = atas;
           atas.style.width = `${wadah.clientWidth}px`;
           atas.style.display = kotak.bottom < 0 || kotak.top > window.innerHeight ? "none" : "";
           if (Math.abs(atas.scrollLeft - wadah.scrollLeft) > 0.5) {
@@ -186,9 +252,12 @@ function useAksiStickyOverflow() {
               (document.querySelector(".ga-shell") ?? document.body).appendChild(tutup);
               tutupScrollbar.set(wadah, tutup);
             }
-            tutup.style.left = `${kotak.left + wadah.clientWidth - kolomAksi.offsetWidth}px`;
-            tutup.style.top = `${kotak.top + tinggiHeader}px`;
-            tutup.style.width = `${kolomAksi.offsetWidth}px`;
+            const lebarPanel = kolomAksi.offsetWidth + (tabel.classList.contains("ada-kolom-status")
+              ? (tabel.tHead?.querySelector<HTMLElement>("th.kolom-status")?.offsetWidth ?? 0) : 0);
+            tutup.style.left = `${kotak.left + wadah.clientWidth - lebarPanel}px`;
+            tutup.style.top = `${layakHeader ? atasTempel + tinggiHeader : kotak.top + tinggiHeader}px`;
+            info.tutupEl = tutup;
+            tutup.style.width = `${lebarPanel}px`;
             tutup.style.display = atas.style.display;
             tutup.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
             const barisPertama = tabel.tBodies[0]?.rows[0];
@@ -283,8 +352,10 @@ function useAksiStickyOverflow() {
           if (!tanpaAtas) {
             tabel.classList.add("ada-scrollbar-atas");
             const atasRincian = buatOverlayRincian(scrollbarRincianAtas);
-            const bawahHeader = tabel.tHead?.getBoundingClientRect().bottom ?? kotakTabel.top;
+            const bawahHeader = layakHeader ? atasTempel + tinggiHeaderAwal
+              : tabel.tHead?.getBoundingClientRect().bottom ?? kotakTabel.top;
             aturOverlay(atasRincian, bawahHeader);
+            info.scrollbarAtasEl = atasRincian;
             const kolomAksi = tabel.classList.contains("tabel-aksi-sticky")
               ? tabel.tHead?.rows[0]?.lastElementChild as HTMLElement | undefined
               : undefined;
@@ -297,9 +368,12 @@ function useAksiStickyOverflow() {
                 (document.querySelector(".ga-shell") ?? document.body).appendChild(tutup);
                 tutupRincian.set(tabel, tutup);
               }
-              tutup.style.left = `${kotakWadah.left + wadahRincian.clientWidth - kolomAksi.offsetWidth}px`;
+              const lebarPanel = kolomAksi.offsetWidth + (tabel.classList.contains("ada-kolom-status")
+                ? (tabel.tHead?.querySelector<HTMLElement>("th.kolom-status")?.offsetWidth ?? 0) : 0);
+              tutup.style.left = `${kotakWadah.left + wadahRincian.clientWidth - lebarPanel}px`;
               tutup.style.top = `${bawahHeader}px`;
-              tutup.style.width = `${kolomAksi.offsetWidth}px`;
+              info.tutupEl = tutup;
+              tutup.style.width = `${lebarPanel}px`;
               tutup.style.display = atasRincian.style.display;
               tutup.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
             } else if (tutup) {
@@ -317,6 +391,71 @@ function useAksiStickyOverflow() {
           hapusOverlayRincian(tutupRincian);
         }
       });
+      /* Salinan judul kolom menempel di bawah navbar: hanya satu
+         yang tampil (yang judul aslinya paling akhir lewat, mis.
+         rincian di dalam tabel induk), scrollbar atas tabel lain
+         yang judulnya juga lewat disembunyikan supaya tidak
+         bertumpuk. Klik judul salinan diteruskan ke tombol urut
+         aslinya. */
+      const pemenang = infoHeader.filter((i) => i.layak)
+        .sort((a, b) => b.atasHeader - a.atasHeader)[0] ?? null;
+      infoHeader.forEach((info) => {
+        const { tabel, wadahScroll } = info;
+        let overlay = headerTempel.get(tabel) ?? null;
+        if (info !== pemenang) {
+          if (overlay) overlay.style.display = "none";
+          if (info.layak) {
+            if (info.scrollbarAtasEl) info.scrollbarAtasEl.style.display = "none";
+            if (info.tutupEl) info.tutupEl.style.display = "none";
+          }
+          return;
+        }
+        if (!overlay) {
+          overlay = document.createElement("div");
+          overlay.className = "tabel-header-tempel";
+          overlay.setAttribute("aria-hidden", "true");
+          const salinan = document.createElement("table");
+          overlay.appendChild(salinan);
+          (document.querySelector(".ga-shell") ?? document.body).appendChild(overlay);
+          headerTempel.set(tabel, overlay);
+          tabelHeaderTempel.add(tabel);
+          overlay.addEventListener("click", (e) => {
+            const th = (e.target as HTMLElement).closest("th");
+            if (!th) return;
+            const idx = Array.from(th.parentElement?.children ?? []).indexOf(th);
+            tabel.tHead?.rows[0]?.cells[idx]?.querySelector("button")?.click();
+          });
+        }
+        const salinan = overlay.firstElementChild as HTMLTableElement;
+        const tanda = tabel.tHead?.innerHTML ?? "";
+        if (salinan.dataset.tanda !== tanda) {
+          salinan.dataset.tanda = tanda;
+          salinan.innerHTML = "";
+          if (tabel.tHead) salinan.appendChild(tabel.tHead.cloneNode(true));
+          salinan.querySelectorAll("button").forEach((b) => b.setAttribute("tabindex", "-1"));
+        }
+        salinan.className = tabel.className;
+        salinan.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "0");
+        salinan.style.setProperty("--lebar-aksi", tabel.style.getPropertyValue("--lebar-aksi") || "0px");
+        const kotakWadah = wadahScroll.getBoundingClientRect();
+        const kotakTabel = tabel.getBoundingClientRect();
+        const tinggiHeader = tabel.tHead?.offsetHeight ?? 0;
+        overlay.style.left = `${kotakWadah.left}px`;
+        overlay.style.top = `${atasTempel}px`;
+        overlay.style.width = `${wadahScroll.clientWidth}px`;
+        overlay.style.height = `${tinggiHeader}px`;
+        overlay.style.display = "";
+        salinan.style.width = `${tabel.offsetWidth}px`;
+        salinan.style.left = `${kotakTabel.left - kotakWadah.left}px`;
+        const thAsli = Array.from(tabel.tHead?.rows[0]?.cells ?? []);
+        const thSalinan = Array.from(salinan.tHead?.rows[0]?.cells ?? []);
+        thSalinan.forEach((th, i) => {
+          const lebar = thAsli[i]?.offsetWidth ?? 0;
+          th.style.width = `${lebar}px`;
+          th.style.minWidth = `${lebar}px`;
+          th.style.maxWidth = `${lebar}px`;
+        });
+      });
     }
     function jadwalkan() {
       cancelAnimationFrame(raf);
@@ -330,7 +469,7 @@ function useAksiStickyOverflow() {
     jadwalkan();
     return () => {
       cancelAnimationFrame(raf); mo.disconnect(); ro.disconnect();
-      document.querySelectorAll(".tabel-scrollbar-atas, .tabel-scrollbar-atas-tutup").forEach((el) => el.remove());
+      document.querySelectorAll(".tabel-scrollbar-atas, .tabel-scrollbar-atas-tutup, .tabel-header-tempel").forEach((el) => el.remove());
       window.removeEventListener("resize", jadwalkan);
       document.removeEventListener("scroll", jadwalkan, { capture: true });
     };
@@ -10117,7 +10256,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
               <p className="mt-3 rounded-xl bg-[var(--surface2)] px-4 py-3 text-sm font-semibold text-[var(--dim)]">Belum ada permintaan pada minggu ini.</p>
             ) : (
               <div className="mt-3 max-h-72 overflow-y-auto rounded-xl border border-[var(--border)]">
-                <table className="w-full min-w-[620px] text-left text-[13px]">
+                <table className="tabel-aksi-sticky w-full min-w-[620px] text-left text-[13px]">
                   <thead>
                     <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
                       <th className="w-10 py-2 pl-3 pr-2"><span className="sr-only">Pilih</span></th>

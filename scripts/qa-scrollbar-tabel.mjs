@@ -29,7 +29,7 @@ cek("scrollbar atas mode gelap + print disembunyikan", css.includes('[data-theme
 /* Scrollbar di belakang kolom Aksi + menu Aset tanpa scrollbar atas
    (Zan, 17 Des 2026). */
 cek("penutup scrollbar dibuat untuk tabel Aksi-sticky", app.includes("tabel-scrollbar-atas-tutup") && app.includes('tabel.classList.contains("tabel-aksi-sticky")'));
-cek("penutup selebar kolom Aksi di tepi kanan wadah", app.includes("kotak.left + wadah.clientWidth - kolomAksi.offsetWidth") && app.includes("kolomAksi.offsetWidth"));
+cek("penutup selebar panel Status+Aksi di tepi kanan wadah", app.includes("kotak.left + wadah.clientWidth - lebarPanel") && app.includes("th.kolom-status"));
 cek("penutup di lapisan atas scrollbar (z-21 > z-20)", /\.tabel-scrollbar-atas-tutup \{[^}]*z-index: 21;/.test(css) && /\.tabel-scrollbar-atas \{[^}]*z-index: 20;/.test(css));
 cek("penutup sewarna sel Aksi + bayangan kedalaman memudar", /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-baris\);[^}]*box-shadow: -10px 0 14px -10px rgb\(15 42 67 \/ calc\(var\(--aksi-tempel, 1\) \* 0\.28\)\);/.test(css));
 cek("penutup mode gelap + hover baris pertama + print disembunyikan", css.includes('[data-theme="dark"] .tabel-scrollbar-atas-tutup') && css.includes(".tabel-scrollbar-atas-tutup.tutup-hover") && css.includes(".ga-shell .tabel-scrollbar-atas-tutup { display: none; }"));

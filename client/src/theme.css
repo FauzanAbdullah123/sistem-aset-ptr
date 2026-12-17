@@ -1619,3 +1619,105 @@ input, select, textarea {
    karena model border-separate di atas membuat garis baris
    murni border sel, dan border sel Aksi sendiri yang memudar
    hilang saat menempel. */
+
+/* Kolom Status ikut melayang di sebelah panel Aksi + judul kolom
+   menempel di bawah navbar (Zan, 17 Des 2026: "kalo baris nya ada
+   50 nah gimana supaya status nya bisa kejangkau"). Status ditandai
+   JS (.kolom-status) dari judul kolomnya; saat tabel meleber ke
+   kanan Status menempel tepat di kiri Aksi (offset --lebar-aksi),
+   latar SOLID campuran dua warna solid mengikuti --aksi-tempel
+   seperti Aksi, garis baris hilang di area melayang, mentok kanan
+   menyatu sewarna tetangganya. Bayangan pemisah pindah ke tepi
+   kiri Status supaya panel Status+Aksi terasa satu lapisan. */
+.ga-shell .tabel-aksi-sticky thead th.kolom-status {
+  background: color-mix(in srgb, var(--aksi-header-tempel) calc(var(--aksi-tempel, 0) * 100%), var(--aksi-header));
+  transition: none;
+}
+.ga-shell .tabel-aksi-sticky tbody td.kolom-status {
+  background: color-mix(in srgb, var(--aksi-baris-tempel) calc(var(--aksi-tempel, 0) * 100%), var(--aksi-baris));
+  transition: none;
+}
+.ga-shell .tabel-aksi-sticky tbody tr:hover td.kolom-status {
+  background: color-mix(in srgb, var(--aksi-header-tempel) calc(var(--aksi-tempel, 0) * 100%), var(--aksi-header));
+}
+.ga-shell .tabel-aksi-sticky.aksi-overflow th.kolom-status,
+.ga-shell .tabel-aksi-sticky.aksi-overflow td.kolom-status {
+  position: sticky;
+  right: var(--lebar-aksi, 0px);
+  z-index: 2;
+  box-shadow: -10px 0 14px -10px rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.28));
+  transition: box-shadow 120ms linear;
+  border-left: none;
+}
+.ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow th.kolom-status,
+.ga-shell[data-theme="dark"] .tabel-aksi-sticky.aksi-overflow td.kolom-status {
+  box-shadow: -10px 0 14px -10px rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.55));
+}
+.ga-shell .tabel-aksi-sticky.aksi-overflow.ada-kolom-status th:last-child,
+.ga-shell .tabel-aksi-sticky.aksi-overflow.ada-kolom-status td:last-child {
+  box-shadow: none;
+}
+.ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok th.kolom-status,
+.ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok td.kolom-status {
+  position: static;
+  box-shadow: none;
+}
+.ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok thead th.kolom-status {
+  background: var(--aksi-header);
+}
+.ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok tbody td.kolom-status {
+  background: var(--aksi-baris);
+}
+.ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok tbody tr:hover td.kolom-status {
+  background: var(--aksi-header);
+}
+/* Garis baris Status sama seperti Aksi: hilang saat melayang,
+   menyambung saat mentok kanan / tabel muat. Aturan garis sel
+   umum di atas dikecualikan untuk Status supaya tidak dobel. */
+.ga-shell .tabel-aksi-sticky > thead > tr[class*="border-b"] > th.kolom-status,
+.ga-shell .tabel-aksi-sticky > tbody[class*="divide-y"] > tr:not(:last-child) > td.kolom-status {
+  border-bottom: 1px solid color-mix(in srgb, var(--border) calc((1 - var(--aksi-tempel, 0)) * 100%), transparent);
+}
+/* Judul kolom tabel menempel ke atas wadah gulirnya (modal Gabung
+   Permintaan: Status di ujung kanan tetap kejangkau saat daftar
+   panjang digulir). Di tabel halaman wadah overflow-x tidak
+   menggulir vertikal, jadi aturan ini tidak menggeser apa pun;
+   yang menempel mengikuti guliran halaman adalah salinan fixed
+   .tabel-header-tempel di bawah. */
+.ga-shell .tabel-aksi-sticky thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.ga-shell .tabel-aksi-sticky.aksi-overflow thead th:last-child,
+.ga-shell .tabel-aksi-sticky.aksi-overflow thead th.kolom-status {
+  z-index: 4;
+}
+/* Salinan judul kolom fixed di bawah navbar (dibuat JS): latar
+   solid sewarna header, bayangan lembut pemisah dari baris di
+   bawahnya, Status+Aksi di dalamnya tetap melayang kanan. */
+.ga-shell .tabel-header-tempel {
+  position: fixed;
+  z-index: 18;
+  overflow: hidden;
+  background: var(--aksi-header);
+  box-shadow: 0 12px 18px -12px rgb(15 42 67 / 0.35);
+}
+.ga-shell[data-theme="dark"] .tabel-header-tempel {
+  box-shadow: 0 12px 18px -12px rgb(0 0 0 / 0.65);
+}
+.ga-shell .tabel-header-tempel table {
+  position: absolute;
+  top: 0;
+  margin: 0;
+  table-layout: fixed;
+  font-size: 13.5px;
+}
+.ga-shell .tabel-header-tempel thead th {
+  padding: 11px 14px;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+}
+@media print {
+  .ga-shell .tabel-header-tempel { display: none; }
+}
