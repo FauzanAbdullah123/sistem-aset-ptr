@@ -4741,10 +4741,10 @@ function DashboardView({
           <p className="text-xs font-semibold uppercase tracking-wider text-orange-300">{hariIni}</p>
           <LogoPtr className="h-14 w-14 sm:h-16 sm:w-16" />
         </div>
-        <h2 className="mt-1 text-2xl font-extrabold leading-tight sm:text-3xl">Halo, {user} 👋</h2>
+        <h2 className="mt-1 text-2xl font-extrabold leading-tight sm:text-3xl">Selamat datang, {user}</h2>
         <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate-200">
-          Ini ringkasan aset PT Pintu Tiga Raharja hari ini — {stats?.totalUnit ?? 0} unit di{" "}
-          {stats?.jumlahDivisi ?? 0} divisi, {stats?.berfoto ?? 0} unit sudah berfoto.
+          Ringkasan aset PT Pintu Tiga Raharja per hari ini: {stats?.totalUnit ?? 0} unit pada{" "}
+          {stats?.jumlahDivisi ?? 0} divisi, {stats?.berfoto ?? 0} unit telah dilengkapi foto.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button onClick={() => onGo("tambah")} className={`flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[var(--navy)] shadow ${btnAksi}`}>
