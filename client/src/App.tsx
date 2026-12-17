@@ -1816,8 +1816,8 @@ function eksporCsvAset(assets: Asset[]) {
   downloadText("daftar-aset-ptr.csv", [head.map(esc).join(","), ...lines].join("\n"), "text/csv");
 }
 
-/* Ekspor daftar aset yang sedang tampil/terfilter ke .xlsx (kolom sama
-   dengan CSV supaya laporan konsisten). */
+/* Ekspor SELURUH daftar aset semua periode ke .xlsx (Zan, 17 Des 2026:
+   ekspor Excel selalu semua periode, bukan filter yang sedang tampil). */
 async function eksporExcelAset(list: Asset[]) {
   const kolom: KolomExcel[] = [
     { header: "Kode", lebar: 16, kunci: "kode" },
@@ -1838,9 +1838,9 @@ async function eksporExcelAset(list: Asset[]) {
     { header: "Catatan", lebar: 24, kunci: "catatan" },
   ];
   await eksporExcel({
-    namaFile: `daftar-aset-${tanggalFile()}.xlsx`,
+    namaFile: `daftar-aset-semua-periode-${tanggalFile()}.xlsx`,
     judul: "Daftar Aset — Sistem Manajemen GA",
-    subjudul: `PT Pintu Tiga Raharja · ${list.length} unit · Diunduh ${tanggalFile()}`,
+    subjudul: `PT Pintu Tiga Raharja · Semua periode · ${list.length} unit · Diunduh ${tanggalFile()}`,
     namaSheet: "Daftar Aset",
     kolom,
     baris: list.map((a) => ({
@@ -1856,7 +1856,7 @@ async function eksporExcelAset(list: Asset[]) {
   });
 }
 
-/* Ekspor data kendaraan yang sedang tampil/terfilter ke .xlsx. */
+/* Ekspor SELURUH data kendaraan semua periode ke .xlsx. */
 async function eksporExcelKendaraan(list: Kendaraan[]) {
   const kolom: KolomExcel[] = [
     { header: "Nomor Polisi", lebar: 13, kunci: "nomorPolisi" },
@@ -1874,9 +1874,9 @@ async function eksporExcelKendaraan(list: Kendaraan[]) {
     { header: "Catatan", lebar: 24, kunci: "catatan" },
   ];
   await eksporExcel({
-    namaFile: `data-kendaraan-${tanggalFile()}.xlsx`,
+    namaFile: `data-kendaraan-semua-periode-${tanggalFile()}.xlsx`,
     judul: "Data Kendaraan — Sistem Manajemen GA",
-    subjudul: `PT Pintu Tiga Raharja · ${list.length} unit · Diunduh ${tanggalFile()}`,
+    subjudul: `PT Pintu Tiga Raharja · Semua periode · ${list.length} unit · Diunduh ${tanggalFile()}`,
     namaSheet: "Data Kendaraan",
     kolom,
     baris: list.map((k) => ({
@@ -1888,8 +1888,8 @@ async function eksporExcelKendaraan(list: Kendaraan[]) {
   });
 }
 
-/* Ekspor rekap monitoring service yang sedang tampil/terfilter ke .xlsx
-   (satu baris per unit, ringkasan dihitung dari baris servis yang tampil). */
+/* Ekspor rekap monitoring service SEMUA periode ke .xlsx (satu baris per
+   unit, ringkasan dihitung dari seluruh baris servis). */
 async function eksporExcelMonitoring(unit: Array<{ plat: string; ken: Kendaraan | undefined; rows: Servis[] }>) {
   const kolom: KolomExcel[] = [
     { header: "Nomor Polisi", lebar: 13, kunci: "plat" },
@@ -1917,9 +1917,9 @@ async function eksporExcelMonitoring(unit: Array<{ plat: string; ken: Kendaraan 
     };
   });
   await eksporExcel({
-    namaFile: `monitoring-service-${tanggalFile()}.xlsx`,
+    namaFile: `monitoring-service-semua-periode-${tanggalFile()}.xlsx`,
     judul: "Monitoring Service Kendaraan — Sistem Manajemen GA",
-    subjudul: `PT Pintu Tiga Raharja · ${unit.length} unit · Diunduh ${tanggalFile()}`,
+    subjudul: `PT Pintu Tiga Raharja · Semua periode · ${unit.length} unit · Diunduh ${tanggalFile()}`,
     namaSheet: "Monitoring Service",
     kolom,
     baris,
@@ -3450,8 +3450,8 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
             </button>
             <button
               type="button"
-              onClick={() => void eksporExcelKendaraan(tampil)}
-              disabled={tampil.length === 0}
+              onClick={() => void eksporExcelKendaraan(kendaraan)}
+              disabled={kendaraan.length === 0}
               className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-60 ${btnOutline}`}
             >
               <FileSpreadsheet size={16} /> Ekspor Excel
@@ -4202,7 +4202,7 @@ function MonitoringServiceView({
           Klik plat untuk membuka Kartu Service unit itu.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button onClick={() => void eksporExcelMonitoring(unit)} disabled={unit.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
+          <button onClick={() => void eksporExcelMonitoring([...unitSemua].sort((a, b) => a.plat.localeCompare(b.plat)))} disabled={unitSemua.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
             <FileSpreadsheet size={16} /> Ekspor Excel
           </button>
         </div>
@@ -6195,12 +6195,12 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
       { header: "Status Stok", lebar: 14, kunci: "status" },
     ];
     await eksporExcel({
-      namaFile: `stok-gudang-${tanggalFile()}.xlsx`,
+      namaFile: `stok-gudang-semua-periode-${tanggalFile()}.xlsx`,
       judul: "Stok Gudang — Sistem Manajemen GA",
-      subjudul: `PT Pintu Tiga Raharja · ${tampil.length} barang${filterStatus ? ` · Status: ${filterStatus}` : ""}${filterSatuan ? ` · Satuan: ${filterSatuan}` : ""} · Diunduh ${tanggalFile()}`,
+      subjudul: `PT Pintu Tiga Raharja · Semua periode · ${barang.length} barang · Diunduh ${tanggalFile()}`,
       namaSheet: "Stok Gudang",
       kolom,
-      baris: tampil.map((b) => {
+      baris: barang.map((b) => {
         const h = hitung.get(b.id);
         return {
           kodeBarang: b.kodeBarang, jenisBarang: labelJenis(b.jenisBarang), namaBarang: b.namaBarang, satuan: b.satuan,
@@ -6209,7 +6209,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
           status: h?.perluRestock ? "Perlu Restock" : "Aman",
         };
       }),
-      total: { nilai: tampil.reduce((s, b) => s + (hitung.get(b.id)?.nilai ?? 0), 0) },
+      total: { nilai: barang.reduce((s, b) => s + (hitung.get(b.id)?.nilai ?? 0), 0) },
     });
   }
 
@@ -6221,7 +6221,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
         deskripsi={`Sisa stok dihitung otomatis (stok awal + masuk − keluar). ${perluRestock} item perlu restock.`}
         aksi={
           <>
-            <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
+            <button onClick={() => void ekspor()} disabled={barang.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
             <button onClick={() => { setEditingId(null); setError(""); setForm({ kodeBarang: "", jenisBarang: "", namaBarang: "", satuan: "Pcs", hargaSatuan: "", stokAwal: "0", stokMinimum: "0", keterangan: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
@@ -6813,9 +6813,9 @@ function StokGudangView({ gudang, notify, atas = "Manajemen Stok" }: { gudang: S
 
   async function ekspor() {
     await eksporExcel({
-      namaFile: `data-gudang-${tanggalFile()}.xlsx`,
+      namaFile: `data-gudang-semua-periode-${tanggalFile()}.xlsx`,
       judul: "Data Gudang — Sistem Manajemen GA",
-      subjudul: `PT Pintu Tiga Raharja · ${tampil.length} gudang · Diunduh ${tanggalFile()}`,
+      subjudul: `PT Pintu Tiga Raharja · Semua periode · ${gudang.length} gudang · Diunduh ${tanggalFile()}`,
       namaSheet: "Data Gudang",
       kolom: [
         { header: "Kode", lebar: 12, kunci: "kode" },
@@ -6824,7 +6824,7 @@ function StokGudangView({ gudang, notify, atas = "Manajemen Stok" }: { gudang: S
         { header: "Penanggung Jawab", lebar: 20, kunci: "penanggungJawab" },
         { header: "Keterangan", lebar: 32, kunci: "keterangan" },
       ],
-      baris: tampil.map((g) => ({ kode: g.kode, nama: g.nama, lokasi: g.lokasi, penanggungJawab: g.penanggungJawab, keterangan: g.keterangan })),
+      baris: gudang.map((g) => ({ kode: g.kode, nama: g.nama, lokasi: g.lokasi, penanggungJawab: g.penanggungJawab, keterangan: g.keterangan })),
     });
   }
 
@@ -6836,7 +6836,7 @@ function StokGudangView({ gudang, notify, atas = "Manajemen Stok" }: { gudang: S
         deskripsi="Master gudang tempat barang ATK disimpan. Setiap transaksi keluar/masuk menunjuk ke salah satu gudang ini."
         aksi={
           <>
-            <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
+            <button onClick={() => void ekspor()} disabled={gudang.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
             <button onClick={() => { setEditingId(null); setError(""); setForm({ kode: "", nama: "", lokasi: "", penanggungJawab: "", keterangan: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
@@ -7151,10 +7151,11 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
   }
 
   async function ekspor() {
+    const semuaTransaksi = [...transaksi].sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id);
     await eksporExcel({
-      namaFile: `keluar-masuk-barang-${tanggalFile()}.xlsx`,
+      namaFile: `keluar-masuk-barang-semua-periode-${tanggalFile()}.xlsx`,
       judul: "Keluar Masuk Barang — Sistem Manajemen GA",
-      subjudul: `PT Pintu Tiga Raharja · ${tampil.length} transaksi${filterJenis ? ` · Jenis: ${filterJenis}` : ""}${filterDivisi ? ` · Divisi: ${filterDivisi}` : ""}${filterTglDari || filterTglSampai ? ` · Periode: ${filterTglDari || "…"} s.d. ${filterTglSampai || "…"}` : ""} · Diunduh ${tanggalFile()}`,
+      subjudul: `PT Pintu Tiga Raharja · Semua periode · ${semuaTransaksi.length} transaksi · Diunduh ${tanggalFile()}`,
       namaSheet: "Keluar Masuk",
       kolom: [
         { header: "Tanggal", lebar: 13, kunci: "tanggal", tipe: "tanggal" },
@@ -7170,13 +7171,13 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
         { header: "Supplier / Keterangan", lebar: 26, kunci: "supplier" },
         { header: "Dicatat Oleh", lebar: 14, kunci: "dicatatOleh" },
       ],
-      baris: tampil.map((t) => ({
+      baris: semuaTransaksi.map((t) => ({
         tanggal: t.tanggal, noNota: t.noNota, jenis: t.jenis, namaBarang: t.namaBarang,
         satuan: t.satuan, jumlah: t.jumlah, hargaSatuan: t.hargaSatuan, total: t.total,
         gudang: t.gudangId == null ? null : (namaGudang.get(t.gudangId) ?? null), divisi: t.divisi,
         supplier: t.supplier ?? t.keterangan, dicatatOleh: t.dicatatOleh,
       })),
-      total: { total: tampil.reduce((s, t) => s + (t.total ?? 0), 0) },
+      total: { total: semuaTransaksi.reduce((s, t) => s + (t.total ?? 0), 0) },
     });
   }
 
@@ -7208,7 +7209,7 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
         deskripsi="MASUK menambah stok (pembelian), KELUAR mengurangi stok (pemakaian/permintaan yang disetujui). Sisa di Stok Gudang mengikuti transaksi ini."
         aksi={
           <>
-            <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
+            <button onClick={() => void ekspor()} disabled={transaksi.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
             <button onClick={() => { setEditingId(null); setError(""); setSatuanManual(false); setKatalogCari(""); setForm({ tanggal: new Date().toISOString().slice(0, 10), jenis: "MASUK", namaBarang: "", noNota: "", jumlah: "", satuan: "Pcs", hargaSatuan: "", supplier: "", gudangId: gudang.length === 1 ? String(gudang[0].id) : "", divisi: "", dicatatOleh: "", keterangan: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
@@ -8084,9 +8085,9 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
   const grupHalaman = grup.slice((halamanAktif - 1) * perHalaman, halamanAktif * perHalaman);
   const tampilDari = grup.length === 0 ? 0 : (halamanAktif - 1) * perHalaman + 1;
   const tampilSampai = Math.min(halamanAktif * perHalaman, grup.length);
-  /* Baris untuk ekspor Excel: semua item yang tampil (urut tanggal terbaru
-     dulu), bukan per grup. */
-  const barisEkspor = useMemo(() => [...dasar].sort((a, b) => (b.tanggal.localeCompare(a.tanggal) || b.id - a.id)), [dasar]);
+  /* Baris untuk ekspor Excel: SELURUH permintaan semua periode (Zan,
+     17 Des 2026), bukan minggu/filter yang sedang tampil. */
+  const barisEkspor = useMemo(() => [...permintaan].sort((a, b) => (b.tanggal.localeCompare(a.tanggal) || b.id - a.id)), [permintaan]);
 
   function toggleGrup(kunci: string) {
     setGrupTerbuka((prev) => {
@@ -8382,9 +8383,9 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
 
   async function ekspor() {
     await eksporExcel({
-      namaFile: `permintaan-divisi-${tanggalFile()}.xlsx`,
+      namaFile: `permintaan-divisi-semua-periode-${tanggalFile()}.xlsx`,
       judul: "Rekapitulasi Permintaan Divisi — Sistem Manajemen GA",
-      subjudul: `PT Pintu Tiga Raharja · ${barisEkspor.length} permintaan · ${labelMinggu(mingguRekap)}${filterDivisi ? ` · Divisi: ${filterDivisi}` : ""}${filterStatus ? ` · Status: ${labelStatusPermintaan(filterStatus)}` : ""} · Diunduh ${tanggalFile()}`,
+      subjudul: `PT Pintu Tiga Raharja · Semua periode · ${barisEkspor.length} permintaan · Diunduh ${tanggalFile()}`,
       namaSheet: "Permintaan Divisi",
       kolom: [
         { header: "Tanggal Pengajuan", lebar: 14, kunci: "tanggal", tipe: "tanggal" },
@@ -8442,7 +8443,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
         aksi={
           <>
             {!isWakil && (
-              <button onClick={() => void ekspor()} disabled={dasar.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
+              <button onClick={() => void ekspor()} disabled={permintaan.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
                 <FileSpreadsheet size={16} /> Ekspor Excel
               </button>
             )}
@@ -9079,10 +9080,25 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
   const tampilSampai = Math.min(halamanAktif * perHalaman, detail.length);
 
   async function ekspor() {
+    /* Ekspor selalu semua periode + semua divisi (Zan, 17 Des 2026),
+       bukan filter yang sedang tampil. */
+    const detailSemua = [...disetujuiSemua].sort((a, b) => b.tanggal.localeCompare(a.tanggal) || b.id - a.id);
+    const grupSemua = (() => {
+      const map = new Map<string, { divisi: string; periode: string; periodeLabel: string; baris: number; total: number }>();
+      for (const p of disetujuiSemua) {
+        const k = `${p.divisi}|${kunciPeriode(p.tanggal)}`;
+        const r = map.get(k) ?? { divisi: p.divisi, periode: kunciPeriode(p.tanggal), periodeLabel: labelPeriode(p.tanggal), baris: 0, total: 0 };
+        r.baris += 1;
+        r.total += p.total ?? 0;
+        map.set(k, r);
+      }
+      return [...map.values()].sort((a, b) => b.periode.localeCompare(a.periode) || a.divisi.localeCompare(b.divisi));
+    })();
+    const totalSemua = disetujuiSemua.reduce((s, p) => s + (p.total ?? 0), 0);
     await eksporExcel({
-      namaFile: `summary-${mode}-${tanggalFile()}.xlsx`,
+      namaFile: `summary-${mode}-semua-periode-${tanggalFile()}.xlsx`,
       judul: `Summary Pengeluaran ${bulanan ? "Bulanan" : "Mingguan"} per Divisi — Sistem Manajemen GA`,
-      subjudul: `PT Pintu Tiga Raharja · Permintaan yang Disetujui${filterDivisi ? ` · Divisi: ${filterDivisi}` : ""}${filterPeriode ? ` · Periode: ${labelPeriode(detail[0]?.tanggal ?? "")}` : ""} · Diunduh ${tanggalFile()}`,
+      subjudul: `PT Pintu Tiga Raharja · Semua periode · Semua divisi · Permintaan yang Disetujui · Diunduh ${tanggalFile()}`,
       namaSheet: bulanan ? "Summary Bulanan" : "Summary Mingguan",
       kolom: [
         { header: "Divisi", lebar: 14, kunci: "divisi" },
@@ -9090,8 +9106,8 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
         { header: "Jumlah Baris", lebar: 13, kunci: "baris", tipe: "angka" },
         { header: "Total Biaya (Rp)", lebar: 18, kunci: "total", tipe: "rupiah" },
       ],
-      baris: grup.map((g) => ({ divisi: g.divisi, periode: g.periodeLabel, baris: g.baris, total: g.total })),
-      total: { total: totalDisetujui },
+      baris: grupSemua.map((g) => ({ divisi: g.divisi, periode: g.periodeLabel, baris: g.baris, total: g.total })),
+      total: { total: totalSemua },
       lembarKedua: {
         namaSheet: "Detail Disetujui",
         kolom: [
@@ -9104,8 +9120,8 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
           { header: "Harga Satuan (Rp)", lebar: 16, kunci: "hargaSatuan", tipe: "rupiah" },
           { header: "Total Biaya (Rp)", lebar: 16, kunci: "total", tipe: "rupiah" },
         ],
-        baris: detail.map((p) => ({ tanggal: p.tanggal, divisi: p.divisi, pemohon: p.pemohon, namaBarang: p.namaBarang, jumlah: p.jumlah, satuan: p.satuan, hargaSatuan: p.hargaSatuan, total: p.total })),
-        total: { total: totalDisetujui },
+        baris: detailSemua.map((p) => ({ tanggal: p.tanggal, divisi: p.divisi, pemohon: p.pemohon, namaBarang: p.namaBarang, jumlah: p.jumlah, satuan: p.satuan, hargaSatuan: p.hargaSatuan, total: p.total })),
+        total: { total: totalSemua },
       },
     });
   }
@@ -9119,7 +9135,7 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
           ? "Total biaya permintaan yang disetujui tiap divisi per bulan — dihitung dari data permintaan, sama seperti Ringkasan Bulanan di file Excel."
           : "Total biaya permintaan yang disetujui tiap divisi per minggu (Senin–Minggu) — dihitung dari data permintaan, sama seperti Ringkasan Mingguan di file Excel."}
         aksi={
-          <button onClick={() => void ekspor()} disabled={grup.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
+          <button onClick={() => void ekspor()} disabled={disetujuiSemua.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
             <FileSpreadsheet size={16} /> Ekspor Excel
           </button>
         }
@@ -9869,8 +9885,9 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
   }
 
   async function ekspor() {
+    const semuaPengadaan = [...pengadaan].sort((a, b) => b.tanggalPengajuan.localeCompare(a.tanggalPengajuan) || b.id - a.id);
     const barisFlat: Array<Record<string, string | number | null | undefined>> = [];
-    tampil.forEach((g, gi) => {
+    semuaPengadaan.forEach((g, gi) => {
       g.items.forEach((it, ii) => {
         barisFlat.push({
           tanggalPengajuan: g.tanggalPengajuan, periode: g.periodeKebutuhan, divisi: g.divisi,
@@ -9882,9 +9899,9 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
       void gi;
     });
     await eksporExcel({
-      namaFile: `pengadaan-barang-${tanggalFile()}.xlsx`,
+      namaFile: `pengadaan-barang-semua-periode-${tanggalFile()}.xlsx`,
       judul: "Pengadaan Barang — Sistem Manajemen GA",
-      subjudul: `PT Pintu Tiga Raharja · ${tampil.length} pengajuan · Diunduh ${tanggalFile()}`,
+      subjudul: `PT Pintu Tiga Raharja · Semua periode · ${semuaPengadaan.length} pengajuan · Diunduh ${tanggalFile()}`,
       namaSheet: "Pengadaan Barang",
       kolom: [
         { header: "Tanggal Pengajuan", lebar: 14, kunci: "tanggalPengajuan", tipe: "tanggal" },
@@ -9901,7 +9918,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
         { header: "Status", lebar: 22, kunci: "status" },
       ],
       baris: barisFlat,
-      total: { total: tampil.reduce((s, g) => s + g.subtotal, 0) },
+      total: { total: semuaPengadaan.reduce((s, g) => s + g.subtotal, 0) },
     });
   }
 
@@ -10179,7 +10196,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
         deskripsi="Pengadaan barang dengan alur persetujuan 2 langkah: Diajukan (Staff) → Disetujui (Manager/Finance). Persetujuan terjadi saat foto form yang sudah ditandatangani Finance diunggah di detail dan lolos validasi otomatis. Form pengadaan bisa dicetak A4 dari halaman detail."
         aksi={
           <>
-            <button onClick={() => void ekspor()} disabled={tampil.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
+            <button onClick={() => void ekspor()} disabled={pengadaan.length === 0} className="flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition duration-200 ease-out hover:-translate-y-px hover:border-white/60 hover:bg-white/20 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none">
               <FileSpreadsheet size={16} /> Ekspor Excel
             </button>
             <button onClick={bukaGabung} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
@@ -12503,7 +12520,7 @@ export function App() {
                     <button onClick={() => eksporCsvAset(assets)} disabled={assets.length === 0} className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-60 ${btnOutline}`}>
                       <Download size={16} /> Ekspor CSV
                     </button>
-                    <button onClick={() => void eksporExcelAset(filtered)} disabled={filtered.length === 0} className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-60 ${btnOutline}`}>
+                    <button onClick={() => void eksporExcelAset(assets)} disabled={assets.length === 0} className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-sm font-bold text-[var(--text)] disabled:opacity-60 ${btnOutline}`}>
                       <FileSpreadsheet size={16} /> Ekspor Excel
                     </button>
                     <button onClick={() => go("tambah")} className={`flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
