@@ -9,7 +9,7 @@ const css = readFileSync(new URL("../client/src/theme.css", import.meta.url), "u
 cek("sisa scroll dihitung dari wadah", app.includes("wadah.scrollWidth - wadah.clientWidth - wadah.scrollLeft"));
 cek("mentok hanya saat overflow dan sisa <= 1", app.includes("const mentok = overflow && sisa <= 1;"));
 cek("kelas aksi-mentok ditoggle", app.includes('tabel.classList.toggle("aksi-mentok", mentok)'));
-cek("pudar bertahap 140px terakhir", app.includes("sisa / 140") && app.includes('setProperty("--aksi-tempel"'));
+cek("pudar bertahap 220px terakhir", app.includes("sisa / 220") && app.includes('setProperty("--aksi-tempel"'));
 cek("reduced-motion tanpa pudar bertahap", app.includes('matchMedia("(prefers-reduced-motion: reduce)")') && app.includes("kurangiGerak.matches ? 1"));
 cek("scroll wadah ditangkap capture+passive", app.includes('document.addEventListener("scroll", jadwalkan, { capture: true, passive: true })'));
 cek("listener scroll dibersihkan", app.includes('document.removeEventListener("scroll", jadwalkan, { capture: true })'));
@@ -29,5 +29,9 @@ cek("mentok: header Aksi warna solid yang sama", /\.aksi-mentok thead th:last-ch
 cek("mentok: sel Aksi warna solid yang sama", /\.aksi-mentok tbody td:last-child:not\(\[colspan\]\) \{\s*background: var\(--aksi-baris\);/.test(css));
 cek("variabel surface/surface2 berganti di mode gelap", /\[data-theme="dark"\][\s\S]*?--surface2:/.test(css));
 cek("padding kolom dipertahankan anti-lompat", css.includes("padding-left: 10px;") && !/\.aksi-mentok td:last-child \{[^}]*padding/.test(css));
+cek("garis baris Aksi hilang saat menempel, muncul saat mentok (1 - tempel)",
+  (css.match(/border-bottom: 1px solid color-mix\(in srgb, var\(--border\) calc\(\(1 - var\(--aksi-tempel, 0\)\) \* 100%\), transparent\);/g) || []).length === 2);
+cek("garis Aksi lama yang selalu menyambung sudah tidak ada",
+  !/tabel-aksi-sticky[^{]*\{[^}]*border-bottom: 1px solid var\(--border\);/.test(css));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

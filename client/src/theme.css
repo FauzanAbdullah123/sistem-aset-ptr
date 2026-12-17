@@ -1523,16 +1523,18 @@ input, select, textarea {
   border-color: var(--aksi-hapus-border);
 }
 
-/* Garis pemisah baris menyambung melewati kolom Aksi (Zan, 17 Des
-   2026 screenshot garis putus di batas Aksi sticky): border baris
-   (divide-y/border-b pada tr) tertutup latar solid sel Aksi yang
-   menempel, jadi segmen di kolom Aksi hilang. Sel Aksi diberi
-   border-bottom sendiri sewarna garis baris, terang+gelap, supaya
-   garisnya menerus mulus. Baris terakhir tanpa garis, sama seperti
-   sel lainnya. */
+/* Garis baris di kolom Aksi (klarifikasi Zan, 17 Des 2026):
+   selama Aksi menempel (overflow, belum mentok kanan) garis
+   pemisah baris di area Aksi saja dihilangkan; begitu scroll
+   mentok kanan dan Aksi lepas menempel, garisnya ada menyambung
+   seperti tabel biasa seakan tidak pernah menempel. Kekuatan
+   garis = 1 - --aksi-tempel, jadi garis muncul memudar halus
+   mengikuti sisa geseran (220px terakhir) bersamaan bayangan
+   pemisah yang memudar hilang. Tabel yang muat: tempel 0, garis
+   penuh seperti biasa. Baris terakhir tanpa garis. */
 .ga-shell .tabel-aksi-sticky thead th:last-child {
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) calc((1 - var(--aksi-tempel, 0)) * 100%), transparent);
 }
 .ga-shell .tabel-aksi-sticky tbody tr:not(:last-child) td:last-child:not([colspan]) {
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) calc((1 - var(--aksi-tempel, 0)) * 100%), transparent);
 }
