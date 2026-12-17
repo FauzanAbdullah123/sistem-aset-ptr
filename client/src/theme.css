@@ -588,10 +588,8 @@ input, select, textarea {
    oranye halus + panel form berkaca. Logo PTR listrik tidak diubah
    sama sekali; teks/form/aturan sesi tetap. */
 .login-kaca {
-  background:
-    radial-gradient(760px 460px at 12% 0%, rgb(245 130 31 / 0.22), transparent 60%),
-    radial-gradient(900px 560px at 96% 92%, rgb(46 96 150 / 0.38), transparent 62%),
-    linear-gradient(155deg, #122f4d 0%, #0c2239 52%, #081a2e 100%);
+  /* Navy gelap polos tanpa gradasi (Zan, 17 Des 2026). */
+  background: #081a2e;
 }
 .kaca-login {
   background-color: rgb(255 255 255 / 0.82);
@@ -1122,17 +1120,16 @@ input, select, textarea {
 .login-kaca {
   position: relative;
   isolation: isolate;
-  /* Gradasi premium pekat (Zan, 17 Des 2026 17:12 WIB: "gradasi
-     nya yg premium jangan kyk warna yg pudar"): navy dalam jenuh
-     dari hitam-biru ke biru elektrik, pijar oranye perusahaan
-     pekat di kanan atas mengarah panel form, pijar biru di kiri
-     bawah, kilau diagonal tipis — elegan, tidak pudar keabu-abuan,
-     tanpa bola warna raksasa. */
-  background:
-    radial-gradient(120% 90% at 88% -12%, rgb(245 130 31 / 0.42) 0%, rgb(245 130 31 / 0.14) 42%, rgb(245 130 31 / 0) 64%),
-    radial-gradient(95% 75% at -8% 112%, rgb(0 119 182 / 0.4) 0%, rgb(0 119 182 / 0.12) 46%, rgb(0 119 182 / 0) 66%),
-    linear-gradient(118deg, rgb(255 255 255 / 0.09) 0%, rgb(255 255 255 / 0) 36%),
-    linear-gradient(158deg, #020c1c 0%, #052242 34%, #0a3d6e 66%, #06203c 100%);
+  /* Navy gelap polos, tanpa gradasi (Zan, 17 Des 2026: "tampilan
+     login jangan ada gradasinya, navy gelap polos saja"). Logo PTR
+     tetap gede di kiri, panel form kaca di kanan. */
+  background: #081a2e;
+}
+/* Panel kiri logo selalu navy gelap polos (Zan, 17 Des 2026);
+   mode terang latar sisi form putih polos. */
+.login-kaca .login-logo-area { background: #081a2e; }
+@media (prefers-color-scheme: light) {
+  .login-kaca { background: #ffffff; }
 }
 /* Mobile + keyboard (Zan, 17 Des 2026 17:12 WIB): saat field diisi,
    form jangan ketutup keyboard. Tinggi wadah mengikuti visual
