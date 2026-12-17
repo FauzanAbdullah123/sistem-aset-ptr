@@ -10,7 +10,7 @@ cek("kelas overflow dipasang ke wadah tabel", app.includes('wadah.classList.togg
 cek("semua tabel diperiksa overflow-nya", app.includes('querySelectorAll<HTMLTableElement>("table")'));
 cek("aksi sticky tetap hanya tabel aksi + overflow", app.includes('tabel.classList.contains("tabel-aksi-sticky")') && css.includes(".tabel-aksi-sticky.aksi-overflow th:last-child"));
 cek("scrollbar tebal 14px", css.includes("::-webkit-scrollbar { height: 14px; }"));
-cek("trek terlihat kontras", /::-webkit-scrollbar-track \{[^}]*background: var\(--surface2\)/.test(css));
+cek("latar trek sewarna navy baris tetangga", /::-webkit-scrollbar-track \{[^}]*background: var\(--aksi-baris\)/.test(css) && css.includes("::-webkit-scrollbar-corner { background: var(--aksi-baris); }"));
 cek("thumb aksen perusahaan membulat", /::-webkit-scrollbar-thumb \{[^}]*var\(--accent\)[^}]*border-radius: 999px/.test(css));
 cek("thumb hover+aktif", css.includes("::-webkit-scrollbar-thumb:hover") && css.includes("::-webkit-scrollbar-thumb:active"));
 cek("Firefox scrollbar jelas", css.includes("scrollbar-width: auto;") && css.includes("scrollbar-color: var(--accent) var(--surface2);"));
