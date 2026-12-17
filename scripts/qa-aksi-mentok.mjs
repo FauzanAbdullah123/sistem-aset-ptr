@@ -6,13 +6,13 @@ const cek = (nama, ok) => { ok ? lolos++ : gagal++; console.log(`${ok ? "OK " : 
 const app = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../client/src/theme.css", import.meta.url), "utf8");
 
-cek("sisa scroll dihitung dari wadah", app.includes("wadah.scrollWidth - wadah.clientWidth - wadah.scrollLeft"));
+cek("sisa scroll dihitung dari wadah", app.includes("wadahAksi.scrollWidth - wadahAksi.clientWidth - wadahAksi.scrollLeft"));
 cek("mentok hanya saat overflow dan sisa <= 1", app.includes("const mentok = overflow && sisa <= 1;"));
 cek("kelas aksi-mentok ditoggle", app.includes('tabel.classList.toggle("aksi-mentok", mentok)'));
 cek("pudar bertahap 220px terakhir", app.includes("sisa / 220") && app.includes('setProperty("--aksi-tempel"'));
 cek("reduced-motion tanpa pudar bertahap", app.includes('matchMedia("(prefers-reduced-motion: reduce)")') && app.includes("kurangiGerak.matches ? 1"));
-cek("scroll wadah ditangkap capture+passive", app.includes('document.addEventListener("scroll", jadwalkan, { capture: true, passive: true })'));
-cek("listener scroll dibersihkan", app.includes('document.removeEventListener("scroll", jadwalkan, { capture: true })'));
+cek("scroll wadah ditangkap capture+passive", app.includes('document.addEventListener("scroll", saatScroll, { capture: true, passive: true })'));
+cek("listener scroll dibersihkan", app.includes('document.removeEventListener("scroll", saatScroll, { capture: true })'));
 cek("sticky tetap hanya tabel overflow", css.includes(".tabel-aksi-sticky.aksi-overflow th:last-child"));
 cek("tanpa backdrop-filter di kolom Aksi (sumber glitch navy gelap)", !/tabel-aksi-sticky[^}]*backdrop-filter/.test(css));
 cek("latar judul kolom abu solid ala iOS per mode, gelap langsung benar", css.includes("--aksi-header: #1d334d;") && css.includes("--aksi-baris: #0e192d;"));

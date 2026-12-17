@@ -5,6 +5,7 @@
 import { pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 const DIR = dirname(fileURLToPath(import.meta.url));
 process.env.SUPABASE_URL = "https://test.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test-key";
@@ -116,5 +117,11 @@ const modNetlify = await import(pathToFileURL(join(DIR, "..", "deploy", "netlify
 await skenario("Netlify", panggilNetlify, modNetlify.handler);
 const modVercel = await import(pathToFileURL(join(DIR, "..", "deploy", "api", "index.js")).href + "?uji=audit2");
 await skenario("Vercel", panggilVercel, modVercel.default);
+/* Detail Riwayat Perubahan log manusiawi, bukan JSON (Zan, 17 Des
+   2026): field berubah saja, label manusiawi, lama -> baru. */
+const appUi = readFileSync(join(DIR, "..", "client", "src", "App.tsx"), "utf8");
+cek("detail audit bukan JSON Sebelum/Sesudah", !appUi.includes("JSON.stringify(r.perubahan"));
+cek("detail audit log field berubah lama ke baru", appUi.includes("DetailPerubahanAudit") && appUi.includes("kumpulkanPerubahanAudit") && appUi.includes("→"));
+cek("label field manusiawi + kunci snake/camel disamakan", appUi.includes("LABEL_FIELD_AUDIT") && appUi.includes("kunciNormAudit"));
 console.log(`\nHasil: ${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

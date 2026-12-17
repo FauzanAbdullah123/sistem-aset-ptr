@@ -62,5 +62,11 @@ cek("scrollbar bawah turun: padding bawah wadah overflow 14px", /\.tabel-overflo
 /* Rekap Permintaan per divisi tanpa scrollbar atas, bawah saja
    (Zan, 17 Des 2026). */
 cek("rekap per divisi tanpa scrollbar atas", /data-tanpa-scrollbar-atas="" className="w-full min-w-\[780px\]/.test(app));
+/* Judul tempel sinkron langsung di event scroll, tidak tertinggal
+   satu frame (Zan, 17 Des 2026 17:03: nama kolom detail Permintaan
+   ngebug saat scroll bawah lalu scrollbar ke kanan). */
+cek("sinkron judul tempel langsung di event scroll", app.includes("const saatScroll") && app.includes("tempelAktif.geserAwal - target.scrollLeft"));
+cek("scrollbar overlay + panel Aksi ikut sinkron langsung", app.includes("sinkronScrollbar.get(target)") && app.includes("sinkronAksi.get(target)") && app.includes("aturTempelAksi(tabel, target)"));
+cek("lebar kolom salinan tidak diukur ulang tiap frame", app.includes("salinan.dataset.lebarTabel"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

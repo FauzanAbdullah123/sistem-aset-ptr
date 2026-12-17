@@ -51,11 +51,64 @@ function useAksiStickyOverflow() {
        tersinkron posisi horizontalnya dengan wadah. */
     const headerTempel = new WeakMap<Element, HTMLElement>();
     const tabelHeaderTempel = new Set<Element>();
+    /* Sinkronisasi LANGSUNG di event scroll, sebelum paint (Zan,
+       17 Des 2026 17:03: judul kolom detail Permintaan yang
+       menempel "nge bug" saat scroll ke bawah lalu scrollbar ke
+       kanan). Penyebabnya terukur di render headless: posisi
+       salinan judul hanya diperbarui di requestAnimationFrame
+       sesudah scroll, jadi nama kolom selalu tertinggal satu
+       frame dari isi tabelnya lalu menyusul melompat — makin
+       cepat menyeret scrollbar, makin jauh tertinggalnya.
+       Registry di bawah diisi periksa(); handler scroll memakainya
+       untuk menggeser salinan judul, scrollbar overlay, dan pudar
+       panel Aksi pada frame yang sama dengan isi tabel. */
+    const kurangiGerak = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let tempelAktif: {
+      tabel: HTMLTableElement; wadahScroll: HTMLElement;
+      salinan: HTMLTableElement; geserAwal: number;
+    } | null = null;
+    const sinkronScrollbar = new Map<HTMLElement, Set<HTMLElement>>();
+    const sinkronAksi = new Map<HTMLElement, Set<HTMLTableElement>>();
+    const tutupSinkron = new Map<HTMLTableElement, HTMLElement>();
+    const daftarSinkron = <T,>(peta: Map<HTMLElement, Set<T>>, wadah: HTMLElement, el: T) => {
+      let set = peta.get(wadah);
+      if (!set) { set = new Set(); peta.set(wadah, set); }
+      set.add(el);
+    };
+    /* Tulis gaya hanya bila berubah: periksa() jalan tiap frame
+       scroll, menulis nilai yang sama memicu mutasi + layout
+       ulang yang bikin geseran terasa berat/patah. */
+    const aturGaya = (el: HTMLElement, prop: string, nilai: string) => {
+      if (el.style.getPropertyValue(prop) !== nilai) el.style.setProperty(prop, nilai);
+    };
+    /* Pudar panel Aksi mengikuti sisa scroll (penuh jauh dari
+       ujung kanan, menyatu di 220px terakhir, mentok = lepas).
+       Dipakai periksa() dan handler scroll supaya panelnya ikut
+       halus pada frame yang sama, bukan tertinggal. */
+    const aturTempelAksi = (tabel: HTMLTableElement, wadahAksi: HTMLElement) => {
+      const overflow = wadahAksi.scrollWidth > wadahAksi.clientWidth + 1;
+      const sisa = wadahAksi.scrollWidth - wadahAksi.clientWidth - wadahAksi.scrollLeft;
+      const mentok = overflow && sisa <= 1;
+      if (tabel.classList.contains("aksi-mentok") !== mentok) {
+        tabel.classList.toggle("aksi-mentok", mentok);
+      }
+      const tempel = !overflow || mentok ? 0
+        : kurangiGerak.matches ? 1
+        : Math.min(1, Math.max(0, sisa / 220));
+      aturGaya(tabel, "--aksi-tempel", tempel.toFixed(3));
+      const tutup = tutupSinkron.get(tabel);
+      if (tutup?.isConnected) aturGaya(tutup, "--aksi-tempel", tempel.toFixed(3));
+      return tempel;
+    };
     const barisHoverTutup = new WeakMap<HTMLElement, Element>();
     const wadahOverlay = new Set<Element>();
     const ro = new ResizeObserver(() => jadwalkan());
-    const kurangiGerak = window.matchMedia("(prefers-reduced-motion: reduce)");
     function periksa() {
+      /* Registry sinkron-scroll dibangun ulang tiap periksa dari
+         tabel/overlay yang benar-benar ada sekarang. */
+      sinkronScrollbar.clear();
+      sinkronAksi.clear();
+      tutupSinkron.clear();
       /* Overlay yatim: wadah tabel yang sudah lepas dari DOM
          (pindah menu) scrollbar atasnya dibuang, jangan sampai
          tertinggal melayang di menu berikutnya. */
@@ -126,16 +179,8 @@ function useAksiStickyOverflow() {
           if (tabel.classList.contains("aksi-overflow") !== overflowAksi) {
             tabel.classList.toggle("aksi-overflow", overflowAksi);
           }
-          const sisa = wadahAksi.scrollWidth - wadahAksi.clientWidth - wadahAksi.scrollLeft;
-          const overflow = overflowAksi;
-          const mentok = overflow && sisa <= 1;
-          tabel.classList.toggle("aksi-mentok", mentok);
-          /* Pudar halus ala Apple: penuh saat jauh dari ujung kanan,
-             menyatu ke nol di 220px terakhir sebelum mentok. */
-          const tempel = !overflow || mentok ? 0
-            : kurangiGerak.matches ? 1
-            : Math.min(1, Math.max(0, sisa / 220));
-          tabel.style.setProperty("--aksi-tempel", tempel.toFixed(3));
+          daftarSinkron(sinkronAksi, wadahAksi, tabel);
+          aturTempelAksi(tabel, wadahAksi);
           /* Yang nempel/melayang hanya Aksi di semua tabel
              (Zan, 17 Des 2026 16:46: status Permintaan tidak
              jadi menempel, yang menempel aksinya saja). Kolom
@@ -231,6 +276,7 @@ function useAksiStickyOverflow() {
           atas.style.left = `${kotak.left}px`;
           atas.style.top = `${layakHeader ? atasTempel + tinggiHeader : kotak.top + tinggiHeader}px`;
           info.scrollbarAtasEl = atas;
+          daftarSinkron(sinkronScrollbar, wadah, atas);
           atas.style.width = `${wadah.clientWidth}px`;
           /* Judul tabel utama tidak menempel (Zan, 17 Des 2026):
              begitu judul aslinya lewat di atas navbar, scrollbar
@@ -269,6 +315,7 @@ function useAksiStickyOverflow() {
             tutup.style.left = `${kotak.left + wadah.clientWidth - lebarPanel}px`;
             tutup.style.top = `${layakHeader ? atasTempel + tinggiHeader : kotak.top + tinggiHeader}px`;
             info.tutupEl = tutup;
+            tutupSinkron.set(tabel, tutup);
             tutup.style.width = `${lebarPanel}px`;
             tutup.style.display = atas.style.display;
             tutup.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
@@ -344,6 +391,7 @@ function useAksiStickyOverflow() {
           const kotakTabel = tabel.getBoundingClientRect();
           const terlihat = kotakTabel.bottom > 0 && kotakTabel.top < window.innerHeight;
           const aturOverlay = (el: HTMLElement, atasPx: number) => {
+            daftarSinkron(sinkronScrollbar, wadahRincian!, el);
             const isi = el.firstElementChild as HTMLElement;
             const lebar = `${wadahRincian!.scrollWidth}px`;
             if (isi.style.width !== lebar) isi.style.width = lebar;
@@ -384,6 +432,7 @@ function useAksiStickyOverflow() {
               tutup.style.left = `${kotakWadah.left + wadahRincian.clientWidth - lebarPanel}px`;
               tutup.style.top = `${bawahHeader}px`;
               info.tutupEl = tutup;
+              tutupSinkron.set(tabel, tutup);
               tutup.style.width = `${lebarPanel}px`;
               tutup.style.display = atasRincian.style.display;
               tutup.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
@@ -444,34 +493,50 @@ function useAksiStickyOverflow() {
         }
         const salinan = overlay.firstElementChild as HTMLTableElement;
         const tanda = tabel.tHead?.innerHTML ?? "";
-        if (salinan.dataset.tanda !== tanda) {
+        const tandaBaru = salinan.dataset.tanda !== tanda;
+        if (tandaBaru) {
           salinan.dataset.tanda = tanda;
           salinan.innerHTML = "";
           if (tabel.tHead) salinan.appendChild(tabel.tHead.cloneNode(true));
           salinan.querySelectorAll("button").forEach((b) => b.setAttribute("tabindex", "-1"));
         }
-        salinan.className = tabel.className;
-        salinan.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "0");
-        salinan.style.setProperty("--lebar-aksi", tabel.style.getPropertyValue("--lebar-aksi") || "0px");
+        if (salinan.className !== tabel.className) salinan.className = tabel.className;
+        aturGaya(salinan, "--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "0");
+        aturGaya(salinan, "--lebar-aksi", tabel.style.getPropertyValue("--lebar-aksi") || "0px");
         const kotakWadah = wadahScroll.getBoundingClientRect();
         const kotakTabel = tabel.getBoundingClientRect();
         const tinggiHeader = tabel.tHead?.offsetHeight ?? 0;
-        overlay.style.left = `${kotakWadah.left}px`;
-        overlay.style.top = `${atasTempel}px`;
-        overlay.style.width = `${wadahScroll.clientWidth}px`;
-        overlay.style.height = `${tinggiHeader}px`;
-        overlay.style.display = "";
-        salinan.style.width = `${tabel.offsetWidth}px`;
-        salinan.style.left = `${kotakTabel.left - kotakWadah.left}px`;
-        const thAsli = Array.from(tabel.tHead?.rows[0]?.cells ?? []);
-        const thSalinan = Array.from(salinan.tHead?.rows[0]?.cells ?? []);
-        thSalinan.forEach((th, i) => {
-          const lebar = thAsli[i]?.offsetWidth ?? 0;
-          th.style.width = `${lebar}px`;
-          th.style.minWidth = `${lebar}px`;
-          th.style.maxWidth = `${lebar}px`;
-        });
+        aturGaya(overlay, "left", `${kotakWadah.left}px`);
+        aturGaya(overlay, "top", `${atasTempel}px`);
+        aturGaya(overlay, "width", `${wadahScroll.clientWidth}px`);
+        aturGaya(overlay, "height", `${tinggiHeader}px`);
+        if (overlay.style.display !== "") overlay.style.display = "";
+        aturGaya(salinan, "width", `${tabel.offsetWidth}px`);
+        aturGaya(salinan, "left", `${kotakTabel.left - kotakWadah.left}px`);
+        /* Registry sinkron langsung: geserAwal = posisi tabel di
+           dalam isi scroll wadah, jadi handler scroll tinggal
+           left = geserAwal - scrollLeft pada frame yang sama. */
+        tempelAktif = {
+          tabel, wadahScroll, salinan,
+          geserAwal: kotakTabel.left - kotakWadah.left + wadahScroll.scrollLeft,
+        };
+        /* Lebar kolom salinan hanya diukur ulang bila judulnya
+           berubah atau lebar tabel berubah; membaca offsetWidth
+           tiap frame scroll sesudah menulis gaya memaksa layout
+           ulang dan bikin geseran patah-patah. */
+        if (tandaBaru || salinan.dataset.lebarTabel !== String(tabel.offsetWidth)) {
+          salinan.dataset.lebarTabel = String(tabel.offsetWidth);
+          const thAsli = Array.from(tabel.tHead?.rows[0]?.cells ?? []);
+          const thSalinan = Array.from(salinan.tHead?.rows[0]?.cells ?? []);
+          thSalinan.forEach((th, i) => {
+            const lebar = thAsli[i]?.offsetWidth ?? 0;
+            th.style.width = `${lebar}px`;
+            th.style.minWidth = `${lebar}px`;
+            th.style.maxWidth = `${lebar}px`;
+          });
+        }
       });
+      if (!pemenang) tempelAktif = null;
     }
     function jadwalkan() {
       cancelAnimationFrame(raf);
@@ -480,14 +545,43 @@ function useAksiStickyOverflow() {
     const mo = new MutationObserver(jadwalkan);
     mo.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("resize", jadwalkan);
-    /* Scroll wadah tabel tidak bubble; tangkap di fase capture. */
-    document.addEventListener("scroll", jadwalkan, { capture: true, passive: true });
+    /* Scroll wadah tabel tidak bubble; tangkap di fase capture.
+       Sinkronisasi judul tempel/scrollbar overlay/panel Aksi
+       dilakukan LANGSUNG di sini, sebelum paint frame ini, supaya
+       nama kolom tidak tertinggal satu frame dari isi tabelnya
+       (bug Zan 17 Des 2026 17:03). periksa() penuh tetap jalan
+       lewat rAF untuk posisi overlay dan perubahan struktur. */
+    const saatScroll = (e: Event) => {
+      const target = e.target;
+      if (target instanceof HTMLElement) {
+        sinkronAksi.get(target)?.forEach((tabel) => {
+          if (tabel.isConnected) aturTempelAksi(tabel, target);
+        });
+        if (tempelAktif && tempelAktif.wadahScroll === target && tempelAktif.salinan.isConnected) {
+          aturGaya(tempelAktif.salinan, "left", `${tempelAktif.geserAwal - target.scrollLeft}px`);
+          aturGaya(tempelAktif.salinan, "--aksi-tempel",
+            tempelAktif.tabel.style.getPropertyValue("--aksi-tempel") || "0");
+          if (tempelAktif.tabel.classList.contains("aksi-mentok")
+            !== tempelAktif.salinan.classList.contains("aksi-mentok")) {
+            tempelAktif.salinan.classList.toggle("aksi-mentok",
+              tempelAktif.tabel.classList.contains("aksi-mentok"));
+          }
+        }
+        sinkronScrollbar.get(target)?.forEach((el) => {
+          if (el.isConnected && Math.abs(el.scrollLeft - target.scrollLeft) > 0.5) {
+            el.scrollLeft = target.scrollLeft;
+          }
+        });
+      }
+      jadwalkan();
+    };
+    document.addEventListener("scroll", saatScroll, { capture: true, passive: true });
     jadwalkan();
     return () => {
       cancelAnimationFrame(raf); mo.disconnect(); ro.disconnect();
       document.querySelectorAll(".tabel-scrollbar-atas, .tabel-scrollbar-atas-tutup, .tabel-header-tempel").forEach((el) => el.remove());
       window.removeEventListener("resize", jadwalkan);
-      document.removeEventListener("scroll", jadwalkan, { capture: true });
+      document.removeEventListener("scroll", saatScroll, { capture: true });
     };
   }, []);
 }
@@ -10651,6 +10745,213 @@ const apiAudit = api as unknown as {
 const ENTITAS_AUDIT = ["Aset", "Stok Barang", "Transaksi Stok", "Permintaan", "Pengadaan", "Kendaraan", "Servis Kendaraan", "Data Master", "Gudang", "Pengguna"];
 const LABEL_PERAN_AUDIT: Record<string, string> = { SUPER_ADMIN: "Super Admin", OWNER: "Owner", ADMIN: "HRGA", WAKIL_DIVISI: "Wakil Divisi" };
 
+/* Detail perubahan sebagai log yang jelas, bukan array/JSON
+   (Zan, 17 Des 2026 screenshot Riwayat Perubahan): hanya field
+   yang berubah, label manusiawi, nilai lama → nilai baru.
+   Data audit: "sebelum" baris database (snake_case, lengkap),
+   "sesudah" argumen aksi (camelCase, sebagian) — kunci disamakan
+   tanpa garis bawah/huruf besar (nama_barang = namaBarang) dan
+   nilai dibandingkan longgar (angka vs teks angka, kosong vs
+   null) supaya yang tampil benar-benar perubahan nyata. Field
+   yang tidak ada di "sesudah" berarti tidak disentuh aksi itu,
+   bukan dihapus, jadi tidak ditampilkan. */
+const LABEL_FIELD_AUDIT: Record<string, string> = {
+  nama: "Nama", namabarang: "Nama Barang", namaaset: "Nama Aset",
+  kode: "Kode", kodeaset: "Kode Aset", kodebarang: "Kode Barang",
+  jenis: "Jenis", jenisbarang: "Jenis Barang", kategori: "Kategori",
+  divisi: "Divisi", lokasi: "Lokasi", ruangan: "Ruangan", gudang: "Gudang",
+  pengguna: "Pengguna", pemohon: "Pemohon", diajukanoleh: "Diajukan Oleh",
+  kondisi: "Kondisi", status: "Status", statussebelumgabung: "Status Sebelum Gabung",
+  jumlah: "Jumlah", qty: "Jumlah", satuan: "Satuan", spesifikasi: "Spesifikasi",
+  hargasatuan: "Harga Satuan", hargabeli: "Harga Beli", hargapasar: "Harga Pasar",
+  harga: "Harga", total: "Total", grandtotal: "Grand Total", nilai: "Nilai",
+  tanggal: "Tanggal", tanggalmasuk: "Tanggal Masuk", tanggalbeli: "Tanggal Beli",
+  tanggalpengajuan: "Tanggal Pengajuan", tanggalservis: "Tanggal Servis",
+  stokawal: "Stok Awal", stokminimum: "Stok Minimum", sisa: "Sisa Stok",
+  supplier: "Supplier", keterangan: "Keterangan", catatan: "Catatan",
+  nomorpolisi: "Nomor Polisi", nopol: "Nomor Polisi", merk: "Merk",
+  tipe: "Tipe", model: "Model", tahun: "Tahun", warna: "Warna",
+  email: "Email", emailbaru: "Email Baru", role: "Peran", peran: "Peran",
+  aktif: "Status Aktif", isaktif: "Status Aktif",
+  items: "Item", barangid: "Barang", pengadaanid: "Pengadaan",
+  odometer: "Odometer", kilometer: "Kilometer", bengkel: "Bengkel",
+  biayaservis: "Biaya Servis", biaya: "Biaya", namagudang: "Nama Gudang",
+  alamat: "Alamat", telepon: "Telepon", foto: "Foto",
+};
+const KUNCI_SEMBUNYI_AUDIT = new Set([
+  "id", "userid", "grupid", "createdat", "updatedat", "token",
+  "password", "passwordlama", "passwordbaru", "hash", "salt",
+]);
+const kunciNormAudit = (k: string) => k.replace(/_/g, "").toLowerCase();
+function labelFieldAudit(kunci: string): string {
+  const norm = kunciNormAudit(kunci);
+  if (LABEL_FIELD_AUDIT[norm]) return LABEL_FIELD_AUDIT[norm];
+  return kunci
+    .replace(/_/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+function formatNilaiAudit(kunci: string, nilai: unknown): string {
+  const norm = kunciNormAudit(kunci);
+  if (nilai == null || nilai === "") return "(kosong)";
+  if (typeof nilai === "boolean") {
+    if (norm.includes("aktif")) return nilai ? "Aktif" : "Nonaktif";
+    return nilai ? "Ya" : "Tidak";
+  }
+  if (typeof nilai === "number" || (typeof nilai === "string" && /^-?\d+(\.\d+)?$/.test(nilai.trim()))) {
+    const n = Number(nilai);
+    if (/harga|total|nilai|biaya/.test(norm)) return rupiah(n);
+    if (norm === "tahun") return String(n);
+    return n.toLocaleString("id-ID");
+  }
+  if (typeof nilai === "string") {
+    if (LABEL_PERAN_AUDIT[nilai]) return LABEL_PERAN_AUDIT[nilai];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(nilai)) return tanggalID(nilai);
+    if (/^\d{4}-\d{2}-\d{2}T/.test(nilai)) return formatWaktuSesi(nilai);
+    return nilai;
+  }
+  if (Array.isArray(nilai)) {
+    return nilai.length ? nilai.map((v) => formatNilaiAudit(kunci, v)).join(", ") : "(kosong)";
+  }
+  return String(nilai);
+}
+function samaNilaiAudit(a: unknown, b: unknown): boolean {
+  const kosong = (v: unknown) => v == null || v === "";
+  if (kosong(a) && kosong(b)) return true;
+  if (kosong(a) || kosong(b)) return false;
+  const angka = (v: unknown) => typeof v === "number"
+    || (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim()));
+  if (angka(a) && angka(b)) return Number(a) === Number(b);
+  if (typeof a === "boolean" || typeof b === "boolean") {
+    return String(a).toLowerCase() === String(b).toLowerCase();
+  }
+  if (typeof a === "string" && typeof b === "string"
+    && /^\d{4}-\d{2}-\d{2}/.test(a) && /^\d{4}-\d{2}-\d{2}/.test(b)) {
+    return a.slice(0, 10) === b.slice(0, 10);
+  }
+  return String(a).trim() === String(b).trim();
+}
+type BarisPerubahanAudit = { label: string; lama?: string; baru?: string };
+const objekBiasaAudit = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+/* Ratakan nilai baru/dihapus jadi baris label: nilai, termasuk
+   objek/array bersarang (Item 1 — Nama Barang: …). */
+function ratakanAudit(
+  nilai: unknown, awalan: string, jenis: "baru" | "lama",
+  hasil: BarisPerubahanAudit[],
+) {
+  if (objekBiasaAudit(nilai)) {
+    for (const [k, v] of Object.entries(nilai)) {
+      if (KUNCI_SEMBUNYI_AUDIT.has(kunciNormAudit(k))) continue;
+      ratakanAudit(v, awalan ? `${awalan} — ${labelFieldAudit(k)}` : labelFieldAudit(k), jenis, hasil);
+    }
+    return;
+  }
+  if (Array.isArray(nilai)) {
+    if (!nilai.length) return;
+    if (nilai.every((v) => !objekBiasaAudit(v) && !Array.isArray(v))) {
+      hasil.push({ label: awalan || "Nilai", [jenis]: formatNilaiAudit(awalan, nilai) });
+      return;
+    }
+    nilai.forEach((v, i) => ratakanAudit(v, `${awalan || "Item"} ${i + 1}`, jenis, hasil));
+    return;
+  }
+  if (nilai == null || nilai === "") return;
+  hasil.push({ label: awalan || "Nilai", [jenis]: formatNilaiAudit(awalan, nilai) });
+}
+function kumpulkanPerubahanAudit(
+  sebelum: unknown, sesudah: unknown, awalan = "",
+): BarisPerubahanAudit[] {
+  const hasil: BarisPerubahanAudit[] = [];
+  if (objekBiasaAudit(sesudah)) {
+    const petaSebelum = new Map<string, unknown>();
+    if (objekBiasaAudit(sebelum)) {
+      for (const [k, v] of Object.entries(sebelum)) petaSebelum.set(kunciNormAudit(k), v);
+    }
+    for (const [k, vBaru] of Object.entries(sesudah)) {
+      const norm = kunciNormAudit(k);
+      if (KUNCI_SEMBUNYI_AUDIT.has(norm)) continue;
+      const label = awalan ? `${awalan} — ${labelFieldAudit(k)}` : labelFieldAudit(k);
+      const adaLama = petaSebelum.has(norm);
+      const vLama = petaSebelum.get(norm);
+      if (objekBiasaAudit(vBaru) || Array.isArray(vBaru)) {
+        if (Array.isArray(vBaru) && Array.isArray(vLama)) {
+          if (vBaru.length !== vLama.length) {
+            hasil.push({ label: `Jumlah ${label}`, lama: String(vLama.length), baru: String(vBaru.length) });
+          }
+          vBaru.forEach((item, i) => {
+            if (i < vLama.length) {
+              hasil.push(...kumpulkanPerubahanAudit(vLama[i], item, `${label} ${i + 1}`));
+            } else {
+              ratakanAudit(item, `${label} ${i + 1}`, "baru", hasil);
+            }
+          });
+          for (let i = vBaru.length; i < vLama.length; i++) {
+            ratakanAudit(vLama[i], `${label} ${i + 1}`, "lama", hasil);
+          }
+        } else if (objekBiasaAudit(vBaru) && objekBiasaAudit(vLama)) {
+          hasil.push(...kumpulkanPerubahanAudit(vLama, vBaru, label));
+        } else if (!adaLama || vLama == null) {
+          ratakanAudit(vBaru, label, "baru", hasil);
+        } else {
+          hasil.push({ label, lama: formatNilaiAudit(k, vLama), baru: formatNilaiAudit(k, vBaru) });
+        }
+        continue;
+      }
+      if (!adaLama) {
+        if (vBaru != null && vBaru !== "") {
+          hasil.push({ label, baru: formatNilaiAudit(k, vBaru) });
+        }
+      } else if (!samaNilaiAudit(vLama, vBaru)) {
+        hasil.push({ label, lama: formatNilaiAudit(k, vLama), baru: formatNilaiAudit(k, vBaru) });
+      }
+    }
+    return hasil;
+  }
+  if (sesudah == null && sebelum != null) {
+    ratakanAudit(sebelum, awalan, "lama", hasil);
+    return hasil;
+  }
+  if (sesudah != null && !samaNilaiAudit(sebelum, sesudah)) {
+    hasil.push({
+      label: awalan || "Nilai",
+      ...(sebelum != null ? { lama: formatNilaiAudit(awalan, sebelum) } : {}),
+      baru: formatNilaiAudit(awalan, sesudah),
+    });
+  }
+  return hasil;
+}
+function DetailPerubahanAudit({ perubahan }: { perubahan: { sebelum?: unknown; sesudah?: unknown } }) {
+  const baris = kumpulkanPerubahanAudit(perubahan.sebelum ?? null, perubahan.sesudah ?? null);
+  if (!baris.length) {
+    return (
+      <p className="mt-2 rounded-xl bg-[var(--bg)] p-3 text-xs text-[var(--dim)]">
+        Tidak ada field yang berubah — data disimpan apa adanya.
+      </p>
+    );
+  }
+  return (
+    <ul className="mt-2 divide-y divide-[var(--border)] rounded-xl bg-[var(--bg)] px-3 py-1">
+      {baris.map((b, i) => (
+        <li key={i} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-2 text-sm">
+          <span className="min-w-36 font-semibold text-[var(--dim)]">{b.label}</span>
+          {b.lama != null && b.baru != null ? (
+            <>
+              <span className="text-[var(--dim)] line-through decoration-[var(--dim)]/60">{b.lama}</span>
+              <span aria-hidden className="font-bold text-[var(--accent)]">→</span>
+              <span className="font-bold text-[var(--text)]">{b.baru}</span>
+            </>
+          ) : b.baru != null ? (
+            <span className="font-bold text-[var(--text)]">{b.baru}</span>
+          ) : (
+            <span className="text-[var(--dim)] line-through decoration-[var(--dim)]/60">{b.lama}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function RiwayatPerubahanView() {
   const [dari, setDari] = useState("");
   const [sampai, setSampai] = useState("");
@@ -10721,16 +11022,7 @@ function RiwayatPerubahanView() {
                     className="mt-2 text-xs font-bold text-[var(--accent)]">
                     {terbuka === r.id ? "Sembunyikan detail" : "Lihat detail perubahan"}
                   </button>
-                  {terbuka === r.id && (
-                    <div className="mt-2 grid grid-cols-1 gap-2 lg:grid-cols-2">
-                      {r.perubahan.sebelum != null && (
-                        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[var(--bg)] p-3 text-xs text-[var(--text)]">{`Sebelum:\n${JSON.stringify(r.perubahan.sebelum, null, 2)}`}</pre>
-                      )}
-                      {r.perubahan.sesudah != null && (
-                        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[var(--bg)] p-3 text-xs text-[var(--text)]">{`Sesudah:\n${JSON.stringify(r.perubahan.sesudah, null, 2)}`}</pre>
-                      )}
-                    </div>
-                  )}
+                  {terbuka === r.id && <DetailPerubahanAudit perubahan={r.perubahan} />}
                 </>
               )}
             </li>
