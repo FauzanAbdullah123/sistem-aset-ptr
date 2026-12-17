@@ -2417,8 +2417,11 @@ function AssetForm({
           {error}
         </p>
       )}
-      {/* Tombol tetap terlihat saat daftar item panjang di-scroll. */}
-      <div className="sticky bottom-0 mt-6 flex flex-wrap gap-2 bg-[var(--surface)] py-3">
+      {/* Tombol tetap terlihat saat daftar item panjang di-scroll.
+          Footer melebar penuh selebar panel (-mx-5 meniadakan padding
+          wadah scroll) + latar solid + garis atas, supaya isi form
+          tidak mengintip di samping/bawah tombol (Zan, 17 Des 2026). */}
+      <div className="sticky bottom-0 z-10 -mx-5 mt-6 flex flex-wrap gap-2 border-t border-[var(--border)] bg-[var(--surface)] px-5 py-3">
         <button type="submit" disabled={menyimpan} className={`rounded-lg bg-[var(--accent)] px-6 py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}>
           {menyimpan
             ? "Menyimpan…"
@@ -5566,7 +5569,7 @@ function ModalForm({ judul, onClose, lebar = "md", children }: { judul: string; 
   return (
     <div className={`${keluar ? "animasi-backdrop-keluar" : "animasi-backdrop"} fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center sm:p-4`} role="dialog" aria-modal="true" aria-label={judul} onClick={tutupHalus}>
       <div
-        className={`${keluar ? "animasi-panel-keluar" : "animasi-panel-modal"} flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-[var(--surface)] pb-safe shadow-2xl sm:rounded-3xl ${LEBAR_MODAL[lebar]}`}
+        className={`${keluar ? "animasi-panel-keluar" : "animasi-panel-modal"} flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-[var(--surface)] pb-safe shadow-2xl sm:rounded-3xl ${LEBAR_MODAL[lebar]}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
@@ -5575,7 +5578,15 @@ function ModalForm({ judul, onClose, lebar = "md", children }: { judul: string; 
             <X size={18} />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {/* Tanpa padding bawah di wadah scroll (Zan, 17 Des 2026):
+            padding bawah wadah membuat isi form mengintip di celah
+            bawah footer tombol sticky (Tambah Aset). Ruang bawah
+            diberikan spacer sesudah isi, dan panel overflow-hidden
+            menutup penuh sampai tepi bawah/sudut membulatnya. */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4">
+          {children}
+          <div aria-hidden="true" className="h-4" />
+        </div>
       </div>
     </div>
   );
