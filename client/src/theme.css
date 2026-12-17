@@ -1764,15 +1764,14 @@ input, select, textarea {
 .ga-shell .tabel-aksi-sticky thead th.kolom-status {
   background: var(--aksi-header);
   transition: none;
-  /* Jarak STATUS ke AKSI jangan terlalu jauh (Zan, 17 Des 2026):
-     judul + badge STATUS rata kanan menempel ke panel Aksi,
-     padding kanan kecil, jadi panel Status+Aksi rapat wajar
-     berapa pun panjang badge-nya. */
-  text-align: right;
+  /* Judul STATUS tetap center, isi kontennya rata kiri (Zan,
+     17 Des 2026 18:04). Badge Diajukan (Stok Kosong) dua baris
+     biar panel Status+Aksi rapat. */
+  text-align: center;
   padding-right: 6px;
 }
 .ga-shell .tabel-aksi-sticky tbody td.kolom-status {
-  text-align: right;
+  text-align: left;
   padding-right: 6px;
 }
 .ga-shell .tabel-aksi-sticky tbody td.kolom-status {

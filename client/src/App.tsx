@@ -6196,6 +6196,17 @@ function PillStatus({ status, permintaan }: { status: string; permintaan?: boole
           : permintaan && status === "DIAJUKAN"
             ? "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300"
             : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
+  /* Badge Diajukan (Stok Kosong) dua baris biar rapat (Zan,
+     17 Des 2026 18:04): "Diajukan" / "(Stok Kosong)", isi rata
+     kiri; judul kolom STATUS tetap center (theme.css). */
+  if (permintaan && status === "DIAJUKAN") {
+    return (
+      <span className={`inline-block rounded-2xl px-2 py-1 text-left text-[11px] font-bold leading-tight ${kelas}`}>
+        <span className="block">Diajukan</span>
+        <span className="block">(Stok Kosong)</span>
+      </span>
+    );
+  }
   return <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${kelas}`}>{permintaan ? labelStatusPermintaan(status) : status}</span>;
 }
 
