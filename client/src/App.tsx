@@ -5350,7 +5350,11 @@ function MenuGrup({
   const grups = [...new Set(nav.map((n) => n.grup))];
   const grupAktif = nav.find((n) => n.view === view)?.grup;
   return (
-    <div className="space-y-1">
+    /* pb-8: ruang napas bawah sidebar/drawer (Zan, 17 Des 2026) supaya
+       menu terakhir tidak mepet tepi bawah saat semua grup dibuka;
+       ditaruh di isi scroll (bukan wadah overflow) supaya ikut
+       ter-scroll sampai terlihat utuh dengan jarak. */
+    <div className="space-y-1 pb-8">
       {grups.map((g) => {
         const items = nav.filter((n) => n.grup === g);
         const terbuka = grupTerbuka[g] ?? g === grupAktif;
