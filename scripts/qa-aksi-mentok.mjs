@@ -57,9 +57,9 @@ cek("Kelola Pengguna grid kolom tetap + slot kosong, rata antarbaris",
   /aksi-pengguna-grid \{[^}]*display: grid;[^}]*grid-template-columns: 34px 54px 94px 34px;/.test(css) &&
   app.includes('className="aksi-pengguna-grid flex items-center gap-1.5"') &&
   app.includes('className="aksi-pengguna-kosong"'));
-cek("Status nempel hanya Permintaan (data-status-nempel), tabel lain normal",
-  app.includes('tabel.hasAttribute("data-status-nempel")') &&
-  (app.match(/data-status-nempel=""/g) || []).length === 1);
+cek("Yang nempel hanya Aksi, Status semua tabel normal (tanpa data-status-nempel)",
+  !app.includes("data-status-nempel") &&
+  app.includes('tabel.classList.remove("ada-kolom-status")'));
 cek("teks judul kolom semibold kontras, bukan dim tipis",
   /\.tabel-aksi-sticky thead th,[\s\S]*?color: var\(--text\);[\s\S]*?font-weight: 600;/.test(css) &&
   css.includes("--aksi-header: #e7ebef;"));
