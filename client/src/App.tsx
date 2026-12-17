@@ -12778,7 +12778,7 @@ export function App() {
                                       onClick={() => klikHeaderUrut(col.key as SortKey)}
                                       aria-label={`Urutkan berdasarkan ${col.label}${aktif ? (sortArah === "asc" ? ", sekarang naik" : ", sekarang turun") : ""}`}
                                       title={`Urutkan berdasarkan ${col.label}`}
-                                      className={`flex items-center gap-1 rounded-md px-0.5 py-1.5 text-left text-[11px] font-bold uppercase leading-tight tracking-wide ${aktif ? "text-[var(--accent)]" : "text-[var(--dim)] hover:text-[var(--text)]"} ${btnTeks}`}
+                                      className={`flex items-center gap-1 rounded-md px-0.5 py-1.5 text-left uppercase ${aktif ? "text-[var(--accent)]" : "text-[var(--dim)] hover:text-[var(--text)]"} ${btnTeks}`}
                                     >
                                       {col.label}
                                       {aktif ? (
@@ -12788,7 +12788,7 @@ export function App() {
                                       )}
                                     </button>
                                   ) : (
-                                    <span className="block py-1.5 text-[11px] font-bold uppercase leading-tight tracking-wide">{col.label}</span>
+                                    <span className="block py-1.5 uppercase">{col.label}</span>
                                   )}
                                 </th>
                               );

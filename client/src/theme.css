@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 @import "tailwindcss-safe-area";
 
@@ -32,7 +31,7 @@
   --text-2xl--line-height: 32px;
   --text-3xl: 30px;
   --text-3xl--line-height: 36px;
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
 :root {
@@ -1865,6 +1864,11 @@ input, select, textarea {
    (detail), tabel utama masih bold 700 warna dim dari aturan lama,
    tabel modal di luar main 0,72rem + letter-spacing 0,04em, dan
    tombol judul yang bisa diurutkan font-bold tracking-wide sendiri.
+   Judul utama Aset juga dibungkus button/span text-[11px] di JSX
+   (sudah dilepas) — aturan span di bawah menutup celah itu.
+   Font-nya SF/system Apple persis isi tabel (Zan, 17 Des 2026:
+   "font judul kolom harusnya iOS banget" + "semuanya font iOS";
+   --font-sans seluruh aplikasi juga stack Apple yang sama).
    Satu aturan ini untuk semua judul kolom: utama, detail/rincian,
    modal, dan salinan menempel — font sama, semibold 600, kapital,
    jarak huruf 0,04em. Ukurannya sedikit lebih besar dari isi
@@ -1872,8 +1876,9 @@ input, select, textarea {
    kontennya"): 14px, isi tabel 13,5px. Form cetak pengadaan
    (.area-cetak, dokumen resmi) dikecualikan. */
 .ga-shell thead th,
-.ga-shell thead th button {
-  font-family: inherit;
+.ga-shell thead th button,
+.ga-shell thead th span {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -1892,7 +1897,8 @@ input, select, textarea {
   color: var(--text);
 }
 .ga-shell .area-cetak thead th,
-.ga-shell .area-cetak thead th button {
+.ga-shell .area-cetak thead th button,
+.ga-shell .area-cetak thead th span {
   font-size: inherit;
   font-weight: inherit;
   letter-spacing: normal;
