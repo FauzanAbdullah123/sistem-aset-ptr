@@ -33,6 +33,8 @@ cek("garis baris Aksi hilang saat menempel, muncul saat mentok (1 - tempel)",
   (css.match(/border-bottom: 1px solid color-mix\(in srgb, var\(--border\) calc\(\(1 - var\(--aksi-tempel, 0\)\) \* 100%\), transparent\);/g) || []).length === 2);
 cek("garis Aksi lama yang selalu menyambung sudah tidak ada",
   !/tabel-aksi-sticky[^{]*\{[^}]*border-bottom: 1px solid var\(--border\);/.test(css));
+cek("penutup garis divide-y di area Aksi menempel (panel melayang, bukan mentok)",
+  /\.aksi-overflow:not\(\.aksi-mentok\) thead th:last-child::after,[\s\S]*?tbody tr:not\(:last-child\) td:last-child:not\(\[colspan\]\)::after \{[^}]*background: inherit;[^}]*opacity: var\(--aksi-tempel, 1\);/.test(css));
 cek("edit/Reset/Nonaktifkan satu token latar+border persis",
   css.includes("--aksi-btn-bg: #1d3d5c;") && css.includes("--aksi-btn-bg: #ffffff;") &&
   /button\[class\*="bg-\[var\(--surface\)\]"\][\s\S]*?background-color: var\(--aksi-btn-bg\);[\s\S]*?border-color: var\(--aksi-btn-border\);/.test(css));

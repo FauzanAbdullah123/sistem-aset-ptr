@@ -1556,3 +1556,26 @@ input, select, textarea {
 .ga-shell .tabel-aksi-sticky tbody tr:not(:last-child) td:last-child:not([colspan]) {
   border-bottom: 1px solid color-mix(in srgb, var(--border) calc((1 - var(--aksi-tempel, 0)) * 100%), transparent);
 }
+/* Penutup garis baris di area Aksi menempel (Zan, 17 Des 2026:
+   "pas nempel harusnya garis-garis barisnya hilang dan seolah
+   kayak di atas dari datatable itu"). Memudarkan border sel saja
+   tidak cukup: garis divide-y pada tr dicat DI ATAS latar sel
+   pada model border-collapse, jadi garisnya tetap menembus panel
+   Aksi. Lapisan solid sewarna sel ini menutup garis di tepi bawah
+   header/sel Aksi selama menempel, panel terasa melayang di atas
+   tabel; opasitasnya mengikuti --aksi-tempel sehingga garis
+   muncul lagi memudar halus saat mendekati mentok kanan, dan
+   hilang total (garis penuh menyambung) begitu mentok. */
+.ga-shell .tabel-aksi-sticky.aksi-overflow:not(.aksi-mentok) thead th:last-child::after,
+.ga-shell .tabel-aksi-sticky.aksi-overflow:not(.aksi-mentok) tbody tr:not(:last-child) td:last-child:not([colspan])::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 3px;
+  background: inherit;
+  opacity: var(--aksi-tempel, 1);
+  z-index: 3;
+  pointer-events: none;
+}
