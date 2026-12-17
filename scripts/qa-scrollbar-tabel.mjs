@@ -31,7 +31,7 @@ cek("scrollbar atas mode gelap + print disembunyikan", css.includes('[data-theme
 cek("penutup scrollbar dibuat untuk tabel Aksi-sticky", app.includes("tabel-scrollbar-atas-tutup") && app.includes('tabel.classList.contains("tabel-aksi-sticky")'));
 cek("penutup selebar panel Status+Aksi di tepi kanan wadah", app.includes("kotak.left + wadah.clientWidth - lebarPanel") && app.includes("th.kolom-status"));
 cek("penutup di lapisan atas scrollbar (z-21 > z-20)", /\.tabel-scrollbar-atas-tutup \{[^}]*z-index: 21;/.test(css) && /\.tabel-scrollbar-atas \{[^}]*z-index: 20;/.test(css));
-cek("penutup sewarna sel Aksi + bayangan kedalaman memudar", /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-baris\);[^}]*box-shadow: -10px 0 14px -10px rgb\(15 42 67 \/ calc\(var\(--aksi-tempel, 1\) \* 0\.28\)\);/.test(css));
+cek("penutup sewarna sel Aksi + bayangan kedalaman memudar", /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-baris\);[^}]*box-shadow:\s*-22px 0 34px -14px rgb\(15 42 67 \/ calc\(var\(--aksi-tempel, 1\) \* 0\.45\)/.test(css));
 cek("penutup mode gelap + hover baris pertama + print disembunyikan", css.includes('[data-theme="dark"] .tabel-scrollbar-atas-tutup') && css.includes(".tabel-scrollbar-atas-tutup.tutup-hover") && css.includes(".ga-shell .tabel-scrollbar-atas-tutup { display: none; }"));
 cek("penutup tidak menghalangi klik", /\.tabel-scrollbar-atas-tutup \{[^}]*pointer-events: none;/.test(css));
 cek("menu Aset tanpa scrollbar atas (tabel utama + rincian unit)", (app.match(/data-tanpa-scrollbar-atas/g) ?? []).length >= 3 && app.includes('tabel.hasAttribute("data-tanpa-scrollbar-atas")'));
@@ -68,5 +68,11 @@ cek("rekap per divisi tanpa scrollbar atas", /data-tanpa-scrollbar-atas="" class
 cek("sinkron judul tempel langsung di event scroll", app.includes("const saatScroll") && app.includes("tempelAktif.geserAwal - target.scrollLeft"));
 cek("scrollbar overlay + panel Aksi ikut sinkron langsung", app.includes("sinkronScrollbar.get(target)") && app.includes("sinkronAksi.get(target)") && app.includes("aturTempelAksi(tabel, target)"));
 cek("lebar kolom salinan tidak diukur ulang tiap frame", app.includes("salinan.dataset.lebarTabel"));
+/* Penutup scrollbar bawah solid menutupi Aksi, navy sama dengan
+   bawahnya (Zan, 17 Des 2026 17:20). */
+cek("penutup bawah dibuat untuk tabel utama + rincian", app.includes("tutupScrollbarBawah") && app.includes("tutupRincianBawah") && app.includes("tabel-scrollbar-bawah-tutup"));
+cek("penutup bawah di strip scrollbar bawah selebar panel Aksi", app.includes("kotakBawah.bottom - 29") && app.includes('tutupBawah.style.height = "29px"') && app.includes("kotakTabel.bottom - 15") && app.includes("kotakBawah.left + wadah.clientWidth - lebarPanelBawah"));
+cek("penutup bawah solid sewarna navy bawahnya (kelas penutup --aksi-baris)", css.includes("Penutup scrollbar bawah solid menutupi kolom Aksi") && /\.tabel-scrollbar-atas-tutup \{[^}]*background: var\(--aksi-baris\);/.test(css));
+cek("penutup bawah yatim dibuang + sinkron pudar panel", app.includes("tutupScrollbarBawah.delete(w)") && app.includes("daftarTutup(tabel, tutupBawah)") && app.includes("daftarTutup(tabel, tutupRincianBawahEl)"));
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);

@@ -37,11 +37,13 @@ function useAksiStickyOverflow() {
     const teramati = new Set<Element>();
     const scrollbarAtas = new WeakMap<Element, HTMLElement>();
     const tutupScrollbar = new WeakMap<Element, HTMLElement>();
+    const tutupScrollbarBawah = new WeakMap<Element, HTMLElement>();
     /* Overlay scrollbar tabel rincian bersarang, dikunci per tabel
        (beberapa rincian bisa terbuka sekaligus dalam satu wadah). */
     const scrollbarRincianAtas = new WeakMap<Element, HTMLElement>();
     const scrollbarRincianBawah = new WeakMap<Element, HTMLElement>();
     const tutupRincian = new WeakMap<Element, HTMLElement>();
+    const tutupRincianBawah = new WeakMap<Element, HTMLElement>();
     const tabelRincianOverlay = new Set<Element>();
     /* Salinan judul kolom yang menempel di bawah navbar saat tabel
        panjang digulir vertikal (Zan, 17 Des 2026: baris 50, Status
@@ -69,10 +71,15 @@ function useAksiStickyOverflow() {
     } | null = null;
     const sinkronScrollbar = new Map<HTMLElement, Set<HTMLElement>>();
     const sinkronAksi = new Map<HTMLElement, Set<HTMLTableElement>>();
-    const tutupSinkron = new Map<HTMLTableElement, HTMLElement>();
+    const tutupSinkron = new Map<HTMLTableElement, Set<HTMLElement>>();
     const daftarSinkron = <T,>(peta: Map<HTMLElement, Set<T>>, wadah: HTMLElement, el: T) => {
       let set = peta.get(wadah);
       if (!set) { set = new Set(); peta.set(wadah, set); }
+      set.add(el);
+    };
+    const daftarTutup = (tabel: HTMLTableElement, el: HTMLElement) => {
+      let set = tutupSinkron.get(tabel);
+      if (!set) { set = new Set(); tutupSinkron.set(tabel, set); }
       set.add(el);
     };
     /* Tulis gaya hanya bila berubah: periksa() jalan tiap frame
@@ -96,8 +103,9 @@ function useAksiStickyOverflow() {
         : kurangiGerak.matches ? 1
         : Math.min(1, Math.max(0, sisa / 220));
       aturGaya(tabel, "--aksi-tempel", tempel.toFixed(3));
-      const tutup = tutupSinkron.get(tabel);
-      if (tutup?.isConnected) aturGaya(tutup, "--aksi-tempel", tempel.toFixed(3));
+      tutupSinkron.get(tabel)?.forEach((tutup) => {
+        if (tutup.isConnected) aturGaya(tutup, "--aksi-tempel", tempel.toFixed(3));
+      });
       return tempel;
     };
     const barisHoverTutup = new WeakMap<HTMLElement, Element>();
@@ -118,6 +126,8 @@ function useAksiStickyOverflow() {
           scrollbarAtas.delete(w);
           tutupScrollbar.get(w)?.remove();
           tutupScrollbar.delete(w);
+          tutupScrollbarBawah.get(w)?.remove();
+          tutupScrollbarBawah.delete(w);
           wadahOverlay.delete(w);
         }
       });
@@ -129,6 +139,8 @@ function useAksiStickyOverflow() {
           scrollbarRincianBawah.delete(t);
           tutupRincian.get(t)?.remove();
           tutupRincian.delete(t);
+          tutupRincianBawah.get(t)?.remove();
+          tutupRincianBawah.delete(t);
           tabelRincianOverlay.delete(t);
         }
       });
@@ -315,7 +327,7 @@ function useAksiStickyOverflow() {
             tutup.style.left = `${kotak.left + wadah.clientWidth - lebarPanel}px`;
             tutup.style.top = `${layakHeader ? atasTempel + tinggiHeader : kotak.top + tinggiHeader}px`;
             info.tutupEl = tutup;
-            tutupSinkron.set(tabel, tutup);
+            daftarTutup(tabel, tutup);
             tutup.style.width = `${lebarPanel}px`;
             tutup.style.display = atas.style.display;
             tutup.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
@@ -337,6 +349,46 @@ function useAksiStickyOverflow() {
           tutupScrollbar.get(wadah)?.remove();
           tutupScrollbar.delete(wadah);
           wadahOverlay.delete(wadah);
+        }
+        /* Penutup scrollbar BAWAH di area kolom Aksi (Zan, 17 Des
+           2026 17:20 screenshot: "nah dibagian bawahnya juga
+           dibikin solid menutupi kolom aksi itu jadi navy nya
+           disamakan sama bawahnya"). Scrollbar native bawah tadinya
+           menembus selebar wadah termasuk di bawah panel Aksi, dan
+           bayangan panel di strip itu belang dari navy di bawahnya.
+           Penutup solid --aksi-baris (token yang sama dengan trek
+           dan baris tetangga/bawahnya) selebar panel Aksi duduk di
+           atas strip scrollbar bawah, bayangan kedalaman memudar
+           mengikuti --aksi-tempel; mentok kanan menyatu. Berlaku
+           walau tanpa scrollbar atas (<5 baris/menu Aset/rekap). */
+        const kolomAksiBawah = tabel.classList.contains("tabel-aksi-sticky")
+          ? tabel.tHead?.rows[0]?.lastElementChild as HTMLElement | undefined
+          : undefined;
+        let tutupBawah = tutupScrollbarBawah.get(wadah) ?? null;
+        if (overflow && bisaScroll && kolomAksiBawah && wadah.clientWidth > 0) {
+          if (!tutupBawah) {
+            tutupBawah = document.createElement("div");
+            tutupBawah.className = "tabel-scrollbar-atas-tutup tabel-scrollbar-bawah-tutup";
+            tutupBawah.setAttribute("aria-hidden", "true");
+            (document.querySelector(".ga-shell") ?? document.body).appendChild(tutupBawah);
+            tutupScrollbarBawah.set(wadah, tutupBawah);
+            wadahOverlay.add(wadah);
+          }
+          const kotakBawah = wadah.getBoundingClientRect();
+          const lebarPanelBawah = kolomAksiBawah.offsetWidth;
+          tutupBawah.style.left = `${kotakBawah.left + wadah.clientWidth - lebarPanelBawah}px`;
+          /* Tinggi menutup celah padding bawah wadah (14px) +
+             strip scrollbar (15px) sekaligus, jadi bayangan panel
+             di celah itu tidak belang dari navy di bawahnya. */
+          tutupBawah.style.top = `${kotakBawah.bottom - 29}px`;
+          tutupBawah.style.height = "29px";
+          tutupBawah.style.width = `${lebarPanelBawah}px`;
+          tutupBawah.style.display = kotakBawah.bottom < 0 || kotakBawah.top > window.innerHeight ? "none" : "";
+          tutupBawah.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
+          daftarTutup(tabel, tutupBawah);
+        } else if (tutupBawah) {
+          tutupBawah.remove();
+          tutupScrollbarBawah.delete(wadah);
         }
         /* Tabel rincian yang dibuka DI DALAM datatable (Zan, 17 Des
            2026: "ketika dibuka table di dalam data table juga
@@ -407,6 +459,31 @@ function useAksiStickyOverflow() {
              padding bawah baris terakhir). */
           tabel.classList.add("ada-scrollbar-bawah");
           aturOverlay(buatOverlayRincian(scrollbarRincianBawah), kotakTabel.bottom - 15);
+          /* Penutup solid scrollbar bawah rincian di area Aksi,
+             sewarna navy bawahnya (Zan, 17 Des 2026 17:20). */
+          const kolomAksiRincianBawah = tabel.classList.contains("tabel-aksi-sticky")
+            ? tabel.tHead?.rows[0]?.lastElementChild as HTMLElement | undefined
+            : undefined;
+          let tutupRincianBawahEl = tutupRincianBawah.get(tabel) ?? null;
+          if (kolomAksiRincianBawah) {
+            if (!tutupRincianBawahEl) {
+              tutupRincianBawahEl = document.createElement("div");
+              tutupRincianBawahEl.className = "tabel-scrollbar-atas-tutup tabel-scrollbar-bawah-tutup";
+              tutupRincianBawahEl.setAttribute("aria-hidden", "true");
+              (document.querySelector(".ga-shell") ?? document.body).appendChild(tutupRincianBawahEl);
+              tutupRincianBawah.set(tabel, tutupRincianBawahEl);
+            }
+            const lebarPanelRincianBawah = kolomAksiRincianBawah.offsetWidth;
+            tutupRincianBawahEl.style.left = `${kotakWadah.left + wadahRincian.clientWidth - lebarPanelRincianBawah}px`;
+            tutupRincianBawahEl.style.top = `${kotakTabel.bottom - 15}px`;
+            tutupRincianBawahEl.style.width = `${lebarPanelRincianBawah}px`;
+            tutupRincianBawahEl.style.display = terlihat ? "" : "none";
+            tutupRincianBawahEl.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
+            daftarTutup(tabel, tutupRincianBawahEl);
+          } else if (tutupRincianBawahEl) {
+            tutupRincianBawahEl.remove();
+            tutupRincianBawah.delete(tabel);
+          }
           /* Atas: di bawah judul kolom, hanya isi >= 5 baris. */
           if (!tanpaAtas) {
             tabel.classList.add("ada-scrollbar-atas");
@@ -432,7 +509,7 @@ function useAksiStickyOverflow() {
               tutup.style.left = `${kotakWadah.left + wadahRincian.clientWidth - lebarPanel}px`;
               tutup.style.top = `${bawahHeader}px`;
               info.tutupEl = tutup;
-              tutupSinkron.set(tabel, tutup);
+              daftarTutup(tabel, tutup);
               tutup.style.width = `${lebarPanel}px`;
               tutup.style.display = atasRincian.style.display;
               tutup.style.setProperty("--aksi-tempel", tabel.style.getPropertyValue("--aksi-tempel") || "1");
@@ -449,6 +526,7 @@ function useAksiStickyOverflow() {
           hapusOverlayRincian(scrollbarRincianAtas);
           hapusOverlayRincian(scrollbarRincianBawah);
           hapusOverlayRincian(tutupRincian);
+          hapusOverlayRincian(tutupRincianBawah);
         }
       });
       /* Salinan judul kolom menempel di bawah navbar: hanya satu

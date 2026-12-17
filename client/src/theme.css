@@ -1559,6 +1559,13 @@ input, select, textarea {
   background: var(--aksi-baris);
 }
 .ga-shell .tabel-scrollbar-atas-isi { height: 1px; }
+/* Penutup scrollbar bawah solid menutupi kolom Aksi, navy-nya
+   sama dengan bawahnya/tetangganya (Zan, 17 Des 2026 17:20:
+   "nah dibagian bawahnya juga dibikin solid menutupi kolom aksi
+   itu jadi navy nya disamakan sama bawahnya"): kelas yang sama
+   dengan penutup atas — latar solid --aksi-baris (token trek +
+   baris tabel), bayangan kedalaman memudar mengikuti
+   --aksi-tempel, terang maupun gelap, mentok kanan menyatu. */
 /* Penutup scrollbar di belakang kolom Aksi (Zan, 17 Des 2026:
    "jangan nembus ke aksi gini, harus di belakangnya dibikin
    kedalaman"): lapisan di atas overlay scrollbar (z-21 > z-20),
