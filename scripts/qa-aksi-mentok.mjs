@@ -33,6 +33,14 @@ cek("garis baris isi Aksi+Status hilang saat menempel, muncul saat mentok (1 - t
 cek("garis bawah judul STATUS+AKSI penuh sama tetangga, tidak memudar (Zan 18:14)",
   /\.tabel-aksi-sticky thead th:last-child \{\s*border-bottom: 1px solid var\(--border\);/.test(css) &&
   /thead > tr\[class\*="border-b"\] > th\.kolom-status \{\s*border-bottom: 1px solid var\(--border\);/.test(css));
+cek("tepi kanan panel AKSI detail bersarang rata inset 12px, tidak offside (Zan 18:15)",
+  /\.tabel-detail-bersarang\.aksi-overflow th:last-child,[\s\S]*?right: 12px;/.test(css) &&
+  /right: calc\(var\(--lebar-aksi, 0px\) \+ 12px\);/.test(css) &&
+  (app.match(/tabel-detail-bersarang/g) || []).length >= 2);
+cek("overlay judul tempel + strip detail selebar detail, inset kanan dihitung (Zan 18:15)",
+  app.includes("insetKananHeader") && app.includes("clientWidth - geserAwal - insetKananHeader") &&
+  app.includes("clientWidth - insetTabel - insetKanan") &&
+  app.includes("clientWidth - insetKanan - lebarPanel"));
 cek("isi kolom Status center, judul STATUS center (Zan 18:14)",
   /\.tabel-aksi-sticky tbody td\.kolom-status \{\s*text-align: center;/.test(css) &&
   app.includes("text-center text-[11px] font-bold leading-tight"));

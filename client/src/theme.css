@@ -1840,6 +1840,32 @@ input, select, textarea {
 .ga-shell .tabel-aksi-sticky.aksi-overflow.ada-kolom-status td:last-child {
   box-shadow: none;
 }
+/* Tepi kanan panel/judul AKSI detail bersarang rata inset detail,
+   tidak offside keluar (Zan, 17 Des 2026 18:15 screenshot pinggir
+   kanan AKSI navy muda offside). Detail Permintaan/Aset duduk di
+   sel induk px-3 (inset 12px kiri-kanan), tapi sticky right: 0
+   menempel ke tepi wadah scroll LUAR, jadi panelnya 12px keluar
+   melewati tepi kanan tabel detail (dan posisi mentok kanannya).
+   Sekarang panel menempel 12px dari tepi wadah = rata tepi kanan
+   detail, Status ikut bergeser sama. Salinan judul menempel
+   overlay-nya sendiri sudah dipersempit selebar detail (App.tsx),
+   jadi di dalam salinan panel kembali right: 0 rata tepi overlay. */
+.ga-shell .tabel-aksi-sticky.tabel-detail-bersarang.aksi-overflow th:last-child,
+.ga-shell .tabel-aksi-sticky.tabel-detail-bersarang.aksi-overflow td:last-child {
+  right: 12px;
+}
+.ga-shell .tabel-aksi-sticky.tabel-detail-bersarang.aksi-overflow th.kolom-status,
+.ga-shell .tabel-aksi-sticky.tabel-detail-bersarang.aksi-overflow td.kolom-status {
+  right: calc(var(--lebar-aksi, 0px) + 12px);
+}
+.ga-shell .tabel-header-tempel .tabel-aksi-sticky.tabel-detail-bersarang.aksi-overflow th:last-child,
+.ga-shell .tabel-header-tempel .tabel-aksi-sticky.tabel-detail-bersarang.aksi-overflow td:last-child {
+  right: 0;
+}
+.ga-shell .tabel-header-tempel .tabel-aksi-sticky.tabel-detail-bersarang.aksi-overflow th.kolom-status,
+.ga-shell .tabel-header-tempel .tabel-aksi-sticky.tabel-detail-bersarang.aksi-overflow td.kolom-status {
+  right: var(--lebar-aksi, 0px);
+}
 .ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok th.kolom-status,
 .ga-shell .tabel-aksi-sticky.aksi-overflow.aksi-mentok td.kolom-status {
   position: static;

@@ -498,14 +498,21 @@ function useAksiStickyOverflow() {
              isi dikurangi inset yang sama supaya scrollLeft maksimum
              strip = wadah luar (thumb mentok kanan tetap pas). */
           const insetTabel = Math.max(0, kotakTabel.left - kotakWadah.left + wadahRincian.scrollLeft);
+          /* Inset kanan detail sama seperti kiri (sel induk px-3):
+             strip/penutup berakhir rata tepi kanan detail, tidak
+             offside keluar selebar wadah luar (Zan, 17 Des 2026
+             18:15 pinggir kanan AKSI navy muda offside). Isi strip
+             dikurangi kedua inset supaya scrollLeft maksimum strip
+             tetap sama dengan wadah luar. */
+          const insetKanan = Math.max(0, wadahRincian.scrollWidth - insetTabel - tabel.offsetWidth);
           const aturOverlay = (el: HTMLElement, atasPx: number) => {
             daftarSinkron(sinkronScrollbar, wadahRincian!, el);
             const isi = el.firstElementChild as HTMLElement;
-            const lebar = `${Math.max(0, wadahRincian!.scrollWidth - insetTabel)}px`;
+            const lebar = `${Math.max(0, wadahRincian!.scrollWidth - insetTabel - insetKanan)}px`;
             if (isi.style.width !== lebar) isi.style.width = lebar;
             el.style.left = `${kotakWadah.left + insetTabel}px`;
             el.style.top = `${atasPx}px`;
-            el.style.width = `${Math.max(0, wadahRincian!.clientWidth - insetTabel)}px`;
+            el.style.width = `${Math.max(0, wadahRincian!.clientWidth - insetTabel - insetKanan)}px`;
             el.style.display = terlihat ? "" : "none";
             if (Math.abs(el.scrollLeft - wadahRincian!.scrollLeft) > 0.5) {
               el.scrollLeft = wadahRincian!.scrollLeft;
@@ -568,14 +575,14 @@ function useAksiStickyOverflow() {
           const tutupFlowEl = bungkusBawah.lastElementChild as HTMLElement;
           daftarSinkron(sinkronScrollbar, wadahRincian, stripBawah);
           const isiBawah = stripBawah.firstElementChild as HTMLElement;
-          const lebarIsiBawah = `${Math.max(0, wadahRincian.scrollWidth - insetTabel)}px`;
+          const lebarIsiBawah = `${Math.max(0, wadahRincian.scrollWidth - insetTabel - insetKanan)}px`;
           if (isiBawah.style.width !== lebarIsiBawah) isiBawah.style.width = lebarIsiBawah;
           /* Strip bawah juga di dalam detail: mulai di inset kiri
              tabel (posisi alaminya sesudah tabel, tanpa margin
              negatif keluar kartu), sticky pada inset yang sama
              saat wadah luar digeser, lebar sampai tepi kanan panel
              Status+Aksi. */
-          bungkusBawah.style.width = `${Math.max(0, wadahRincian.clientWidth - insetTabel)}px`;
+          bungkusBawah.style.width = `${Math.max(0, wadahRincian.clientWidth - insetTabel - insetKanan)}px`;
           bungkusBawah.style.marginLeft = "0px";
           bungkusBawah.style.left = `${insetTabel}px`;
           if (Math.abs(stripBawah.scrollLeft - wadahRincian.scrollLeft) > 0.5) {
@@ -622,7 +629,7 @@ function useAksiStickyOverflow() {
               }
               const lebarPanel = kolomAksi.offsetWidth + (tabel.classList.contains("ada-kolom-status")
                 ? (tabel.tHead?.querySelector<HTMLElement>("th.kolom-status")?.offsetWidth ?? 0) : 0);
-              tutup.style.left = `${kotakWadah.left + wadahRincian.clientWidth - lebarPanel}px`;
+              tutup.style.left = `${kotakWadah.left + wadahRincian.clientWidth - insetKanan - lebarPanel}px`;
               tutup.style.top = `${bawahHeader}px`;
               info.tutupEl = tutup;
               daftarTutup(tabel, tutup);
@@ -703,15 +710,27 @@ function useAksiStickyOverflow() {
         const kotakWadah = wadahScroll.getBoundingClientRect();
         const kotakTabel = tabel.getBoundingClientRect();
         const tinggiHeader = tabel.tHead?.offsetHeight ?? 0;
-        aturGaya(overlay, "left", `${kotakWadah.left}px`);
+        /* Overlay judul tempel selebar detailnya saja, bukan selebar
+           wadah luar (Zan, 17 Des 2026 18:15 pinggir kanan AKSI
+           navy muda offside keluar): latar navy overlay lama
+           menjorok melewati inset kiri-kanan detail (sel induk
+           px-3). Sekarang overlay mulai di inset kiri dan berakhir
+           rata tepi kanan detail; salinan di left 0 di dalam
+           bungkus selebar tabel detail, panel STATUS/AKSI sticky
+           right: 0 di dalamnya (theme.css) rata tepi overlay =
+           rata panel bodi. ScrollLeft maksimum overlay tetap sama
+           dengan wadah luar karena lebar isi dan viewport sama-sama
+           dikurangi kedua inset. */
+        const geserAwal = kotakTabel.left - kotakWadah.left + wadahScroll.scrollLeft;
+        const insetKananHeader = Math.max(0, wadahScroll.scrollWidth - geserAwal - tabel.offsetWidth);
+        aturGaya(overlay, "left", `${kotakWadah.left + geserAwal}px`);
         aturGaya(overlay, "top", `${atasTempel}px`);
-        aturGaya(overlay, "width", `${wadahScroll.clientWidth}px`);
+        aturGaya(overlay, "width", `${Math.max(0, wadahScroll.clientWidth - geserAwal - insetKananHeader)}px`);
         aturGaya(overlay, "height", `${tinggiHeader}px`);
         if (overlay.style.display !== "") overlay.style.display = "";
         aturGaya(salinan, "width", `${tabel.offsetWidth}px`);
-        /* Salinan diam di geserAwal (inset tabel di dalam isi
-           scroll wadah) di dalam bungkus selebar scrollWidth
-           wadah; sinkron horizontalnya lewat overlay.scrollLeft
+        /* Salinan diam di left 0 di dalam bungkus selebar tabel
+           detail; sinkron horizontalnya lewat overlay.scrollLeft
            (Zan, 17 Des 2026 17:56: STATUS/AKSI judul tempel
            geter-geter saat scroll kanan sesudah judul detail
            nempel). Cara lama menulis left salinan tiap event
@@ -722,10 +741,9 @@ function useAksiStickyOverflow() {
            Sekarang overlay adalah scrollport asli: STATUS/AKSI
            sticky di dalamnya stay native seperti panel bodi,
            dan scroll horizontal tidak lagi memicu periksa(). */
-        const geserAwal = kotakTabel.left - kotakWadah.left + wadahScroll.scrollLeft;
-        aturGaya(salinan, "left", `${geserAwal}px`);
+        aturGaya(salinan, "left", "0px");
         const isiOverlayEl = overlay.firstElementChild as HTMLElement;
-        aturGaya(isiOverlayEl, "width", `${wadahScroll.scrollWidth}px`);
+        aturGaya(isiOverlayEl, "width", `${Math.max(0, wadahScroll.scrollWidth - geserAwal - insetKananHeader)}px`);
         if (Math.abs(overlay.scrollLeft - wadahScroll.scrollLeft) > 0.01) {
           overlay.scrollLeft = wadahScroll.scrollLeft;
         }
@@ -9313,7 +9331,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                                   <button type="button" disabled={ubahBanyakPending} onClick={() => void ubahStatusGrup(g, "DITOLAK")} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60">Tolak semua ({g.menungguAnalisa + g.diajukan})</button>
                                 </div>
                               )}
-                              <table data-status-nempel="" className="tabel-aksi-sticky animasi-buka w-full text-left text-[13px]">
+                              <table data-status-nempel="" className="tabel-aksi-sticky tabel-detail-bersarang animasi-buka w-full text-left text-[13px]">
                                 <thead>
                                   <tr className="text-xs uppercase text-[var(--dim)]">
                                     <th className="py-1 pr-2">Tanggal</th>
@@ -13466,7 +13484,7 @@ export function App() {
                                 {terbuka && (
                                   <tr className="bg-[var(--surface2)]">
                                     <td colSpan={9} className="px-3 py-3">
-                                      <table data-tanpa-scrollbar-atas="" className="tabel-aksi-sticky animasi-buka w-full text-left text-[13px]">
+                                      <table data-tanpa-scrollbar-atas="" className="tabel-aksi-sticky tabel-detail-bersarang animasi-buka w-full text-left text-[13px]">
                                         <thead>
                                           <tr className="text-xs uppercase text-[var(--dim)]">
                                             <th className="w-10 py-1 pr-2" aria-label="Pilih unit">
