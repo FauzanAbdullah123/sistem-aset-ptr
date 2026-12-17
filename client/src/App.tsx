@@ -4216,7 +4216,7 @@ function MonitoringServiceView({
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[480px] text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <th className="py-2 pr-2">Divisi</th>
                     <th className="py-2 pr-2 text-right">Armada</th>
                     <th className="py-2 pr-2 text-right">Baris Service</th>
@@ -4272,7 +4272,7 @@ function MonitoringServiceView({
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full min-w-[420px] text-left text-[13px]">
                   <thead>
-                    <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                    <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                       <th className="py-2 pr-2">Periode</th>
                       <th className="py-2 pr-2 text-right">Baris Service</th>
                       <th className="py-2 pr-2 text-right">Unit Diservis</th>
@@ -4412,7 +4412,7 @@ function MonitoringServiceView({
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[1080px] text-left text-[13px]">
               <thead>
-                <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                   <th className="py-2 pr-2">Plat</th>
                   <th className="py-2 pr-2">Merk</th>
                   <th className="py-2 pr-2">Jenis</th>
@@ -4780,7 +4780,7 @@ function KartuServiceView({ plat, kendaraan, servis, onKembali, notify }: {
             <div className="mt-4 hidden overflow-x-auto md:block">
               <table className="tabel-aksi-sticky w-full min-w-[960px] text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <th className="py-2 pr-2">Tanggal</th>
                     <th className="py-2 pr-2">KM</th>
                     <th className="py-2 pr-2">Jenis Service</th>
@@ -5866,7 +5866,7 @@ function ThUrut({ label, kunci, urut, onUrut, kanan }: { label: string; kunci: s
   const Ikon = aktif ? (urut.arah === "naik" ? ArrowUp : ArrowDown) : ArrowUpDown;
   return (
     <th className={`py-2 pr-2 ${kanan ? "text-right" : ""}`}>
-      <button type="button" onClick={() => onUrut(aktif ? { kunci, arah: urut.arah === "naik" ? "turun" : "naik" } : { kunci, arah: "naik" })} className={`inline-flex items-center gap-1 font-bold uppercase tracking-wide hover:text-[var(--text)] ${btnTeks}`}>
+      <button type="button" onClick={() => onUrut(aktif ? { kunci, arah: urut.arah === "naik" ? "turun" : "naik" } : { kunci, arah: "naik" })} className={`inline-flex items-center gap-1 font-bold uppercase hover:text-[var(--text)] ${btnTeks}`}>
         {label} <Ikon size={12} />
       </button>
     </th>
@@ -6374,7 +6374,7 @@ function StokBarangView({ barang, transaksi, notify }: { barang: StokBarang[]; t
             <div className="mt-4 hidden overflow-x-auto sm:block">
               <table className="tabel-aksi-sticky w-full min-w-[1000px] text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <ThUrut label="Kode" kunci="kodeBarang" urut={urut} onUrut={setUrut} />
                     <ThUrut label="Jenis" kunci="jenisBarang" urut={urut} onUrut={setUrut} />
                     <ThUrut label="Nama Barang" kunci="namaBarang" urut={urut} onUrut={setUrut} />
@@ -6666,7 +6666,7 @@ function MasterBarangStokView({ barang, notify }: { barang: StokBarang[]; notify
           <div className="mt-4 hidden overflow-x-auto sm:block">
             <table className="tabel-aksi-sticky w-full min-w-[760px] text-left text-[13px]">
               <thead>
-                <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                   <ThUrut label="Kode" kunci="kodeBarang" urut={urut} onUrut={setUrut} />
                   <ThUrut label="Jenis" kunci="jenisBarang" urut={urut} onUrut={setUrut} />
                   <ThUrut label="Nama Barang" kunci="namaBarang" urut={urut} onUrut={setUrut} />
@@ -6899,7 +6899,7 @@ function StokGudangView({ gudang, notify, atas = "Manajemen Stok" }: { gudang: S
             <div className="mt-4 hidden overflow-x-auto sm:block">
               <table className="tabel-aksi-sticky w-full min-w-[720px] text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <ThUrut label="Kode" kunci="kode" urut={urut} onUrut={setUrut} />
                     <ThUrut label="Nama Gudang" kunci="nama" urut={urut} onUrut={setUrut} />
                     <ThUrut label="Lokasi" kunci="lokasi" urut={urut} onUrut={setUrut} />
@@ -7489,7 +7489,7 @@ function StokTransaksiView({ transaksi, barang, gudang, notify }: { transaksi: S
             <div className="mt-4 hidden overflow-x-auto sm:block">
               <table className="tabel-aksi-sticky w-full min-w-[1020px] text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <ThUrut label="Tanggal" kunci="tanggal" urut={urut} onUrut={setUrut} />
                     <th className="py-2 pr-2">No. Nota</th>
                     <ThUrut label="Jenis" kunci="jenis" urut={urut} onUrut={setUrut} />
@@ -8466,7 +8466,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[780px] text-left text-[13px]">
               <thead>
-                <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                   <th className="w-[252px] py-2 pr-3">Divisi</th>
                   <th className="py-2 pr-2 text-right">Permintaan</th>
                   <th className="py-2 pr-2 text-right">Total Item</th>
@@ -8520,7 +8520,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[680px] text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <th className="py-2 pr-2">Minggu</th>
                     <th className="py-2 pr-2 text-right">Pengajuan</th>
                     <th className="py-2 pr-2 text-right">Item</th>
@@ -8559,7 +8559,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                             <td colSpan={11} className="px-3 py-3">
                               <table className="animasi-buka w-full text-left text-[13px]">
                                 <thead>
-                                  <tr className="text-xs uppercase tracking-wide text-[var(--dim)]">
+                                  <tr className="text-xs uppercase text-[var(--dim)]">
                                     <th className="py-1 pr-2">Divisi</th>
                                     <th className="py-1 pr-2 text-right">Pengajuan</th>
                                     <th className="py-1 pr-2 text-right">Item</th>
@@ -8872,7 +8872,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
             <div className="mt-4 hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[1020px] text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <th className="py-2 pr-2">Divisi</th>
                     <th className="py-2 pr-2">Minggu</th>
                     <th className="py-2 pr-2 text-right">Item</th>
@@ -8923,7 +8923,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                               )}
                               <table className="tabel-aksi-sticky animasi-buka w-full text-left text-[13px]">
                                 <thead>
-                                  <tr className="text-xs uppercase tracking-wide text-[var(--dim)]">
+                                  <tr className="text-xs uppercase text-[var(--dim)]">
                                     <th className="py-1 pr-2">Tanggal</th>
                                     <th className="min-w-[300px] py-1 pr-3">Barang</th>
                                     <th className="py-1 pr-2">Pemohon</th>
@@ -9164,7 +9164,7 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[560px] text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <th className="py-2 pr-2">Divisi</th>
                     <th className="py-2 pr-2">Periode</th>
                     <th className="py-2 pr-2 text-right">Jumlah Baris</th>
@@ -9206,7 +9206,7 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[680px] text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <th className="py-2 pr-2">Tanggal</th>
                     <th className="py-2 pr-2">Divisi</th>
                     <th className="py-2 pr-2">Pemohon</th>
@@ -9254,7 +9254,7 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-[13px]">
               <thead>
-                <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                   <th className="py-2 pr-2">Tanggal</th>
                   <th className="py-2 pr-2">Periode</th>
                   <th className="py-2 pr-2">Divisi</th>
@@ -9945,7 +9945,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-[13px]">
               <thead>
-                <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                   <th className="py-2 pr-2">No</th>
                   <th className="py-2 pr-2">Nama Barang</th>
                   <th className="py-2 pr-2">Merk / Spesifikasi</th>
@@ -10291,7 +10291,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
               <div className="mt-3 max-h-72 overflow-y-auto rounded-xl border border-[var(--border)]">
                 <table className="tabel-aksi-sticky w-full min-w-[620px] text-left text-[13px]">
                   <thead>
-                    <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                    <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                       <th className="w-10 py-2 pl-3 pr-2"><span className="sr-only">Pilih</span></th>
                       <th className="py-2 pr-2">Tanggal</th>
                       <th className="py-2 pr-2">Divisi</th>
@@ -10329,7 +10329,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
                 <div className="mt-2 overflow-x-auto rounded-xl border border-[var(--border)]">
                   <table className="w-full min-w-[520px] text-left text-[13px]">
                     <thead>
-                      <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                      <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                         <th className="py-2 pl-3 pr-2">Nama Barang</th>
                         <th className="py-2 pr-2 text-right">Qty</th>
                         <th className="py-2 pr-2">Satuan</th>
@@ -10407,7 +10407,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
             <div className="mt-4 hidden overflow-x-auto sm:block">
               <table className="tabel-aksi-sticky w-full min-w-[920px] text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <ThUrut label="Tanggal" kunci="tanggalPengajuan" urut={urut} onUrut={setUrut} />
                     <th className="py-2 pr-2">Periode</th>
                     <ThUrut label="Divisi" kunci="divisi" urut={urut} onUrut={setUrut} />
@@ -11305,7 +11305,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
             <div className="hidden overflow-x-auto sm:block">
               <table className="tabel-aksi-sticky w-full min-w-[760px] text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                  <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                     <th className="py-2 pr-2">Nama</th>
                     <th className="py-2 pr-2">Email</th>
                     <th className="py-2 pr-2">Peran</th>
@@ -12755,7 +12755,7 @@ export function App() {
                     <div className="mt-4 hidden overflow-x-auto md:block">
                       <table data-tanpa-scrollbar-atas="" className="w-full min-w-[860px] text-left text-[13px]">
                         <thead>
-                          <tr className="border-b border-[var(--border)] text-xs uppercase tracking-wide text-[var(--dim)]">
+                          <tr className="border-b border-[var(--border)] text-xs uppercase text-[var(--dim)]">
                             <th className="w-10 py-2 pr-2">
                               <input
                                 type="checkbox"
@@ -12878,7 +12878,7 @@ export function App() {
                                     <td colSpan={9} className="px-3 py-3">
                                       <table data-tanpa-scrollbar-atas="" className="tabel-aksi-sticky animasi-buka w-full text-left text-[13px]">
                                         <thead>
-                                          <tr className="text-xs uppercase tracking-wide text-[var(--dim)]">
+                                          <tr className="text-xs uppercase text-[var(--dim)]">
                                             <th className="w-10 py-1 pr-2" aria-label="Pilih unit">
                                               <span className="sr-only">Pilih unit</span>
                                             </th>
