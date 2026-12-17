@@ -1481,7 +1481,9 @@ function stokTransaksiRow(args) {
     total: args.total ?? null,
     supplier: args.supplier || null,
     gudang_id: args.gudangId ?? null,
-    divisi: args.divisi ? titleCaseID(args.divisi) : null,
+    /* Divisi hanya untuk KELUAR (Zan, 17 Des 2026): barang MASUK
+       tidak punya divisi tujuan, nilai apa pun dari client dibuang. */
+    divisi: args.jenis === "KELUAR" && args.divisi ? titleCaseID(args.divisi) : null,
     dicatat_oleh: args.dicatatOleh ? titleCaseID(args.dicatatOleh) : null,
     keterangan: args.keterangan || null,
   };
@@ -2536,6 +2538,9 @@ const actions = {
 
   async createStokTransaksi(ctx, args) {
     await requireAdmin(ctx.event);
+    if (args.jenis === "KELUAR" && !args.divisi?.trim()) {
+      throw new UserError("Divisi wajib dipilih untuk barang KELUAR", 400);
+    }
     const inserted = await db("stok_transaksi", {
       method: "POST",
       body: stokTransaksiRow(args),
@@ -2546,6 +2551,9 @@ const actions = {
 
   async updateStokTransaksi(ctx, args) {
     await requireAdmin(ctx.event);
+    if (args.jenis === "KELUAR" && !args.divisi?.trim()) {
+      throw new UserError("Divisi wajib dipilih untuk barang KELUAR", 400);
+    }
     await db(`stok_transaksi?id=eq.${args.id}`, {
       method: "PATCH",
       body: stokTransaksiRow(args),
