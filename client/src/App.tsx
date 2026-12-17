@@ -10872,6 +10872,12 @@ export function App() {
     localStorage.getItem("ptr-token") ? localStorage.getItem("ptr-user") : null,
   );
   const [view, setView] = useState<View>("dashboard");
+  /* Geser sentuh nav bawah ala iOS (Zan, 17 Des 2026): pil mengikuti
+     jari real-time; posisi = indeks menu pecahan, regang = regangan air. */
+  const [geserNav, setGeserNav] = useState<{ posisi: number; regang: number } | null>(null);
+  const navBawahRef = useRef<HTMLDivElement | null>(null);
+  const geserNavRef = useRef<{ pointerId: number; x0: number; y0: number; xTerakhir: number; tTerakhir: number; bergerak: boolean } | null>(null);
+  const abaikanKlikNavRef = useRef(false);
   const [editing, setEditing] = useState<Asset | null>(null);
   const [detail, setDetail] = useState<Asset | null>(null);
   const [hapusTarget, setHapusTarget] = useState<Asset | null>(null);
@@ -10920,6 +10926,28 @@ export function App() {
      Buka/tutup halus (Zan, 11 Des 2026): geser masuk/keluar + backdrop
      fade; reduced motion langsung buka/tutup. */
   const [drawerTerbuka, setDrawerTerbuka] = useState(false);
+  /* Nav bawah hilang saat scroll ke bawah, tampil lagi scroll ke atas
+     seperti iOS (Zan, 17 Des 2026). Ambang kumulatif anti-jitter. */
+  const [navBawahSembunyi, setNavBawahSembunyi] = useState(false);
+  const scrollTerakhirRef = useRef({ y: 0, kumulatif: 0 });
+  useEffect(() => {
+    const padaScroll = () => {
+      const y = window.scrollY;
+      const st = scrollTerakhirRef.current;
+      const delta = y - st.y;
+      st.y = y;
+      const adaDialog = document.querySelector('[role="dialog"][aria-modal="true"]');
+      if (y < 80 || adaDialog || geserNavRef.current?.bergerak) {
+        st.kumulatif = 0; setNavBawahSembunyi(false); return;
+      }
+      if ((delta > 0) !== (st.kumulatif > 0)) st.kumulatif = 0;
+      st.kumulatif += delta;
+      if (st.kumulatif > 28 && y > 140) { setNavBawahSembunyi(true); st.kumulatif = 0; }
+      else if (st.kumulatif < -14) { setNavBawahSembunyi(false); st.kumulatif = 0; }
+    };
+    window.addEventListener("scroll", padaScroll, { passive: true });
+    return () => window.removeEventListener("scroll", padaScroll);
+  }, []);
   const [drawerKeluar, setDrawerKeluar] = useState(false);
   /* Mode terang/gelap sesudah login (Zan, 17 Des 2026): pilihan di
      navbar tersimpan di localStorage; belum pernah memilih = ikuti
@@ -11610,6 +11638,60 @@ export function App() {
     if (v !== "tambah") setEditing(null);
     if (v !== "kartu-service") setKartuPlat(null);
     setView(v);
+  }
+
+  /* --- Geser jari di nav bawah (iOS Liquid Glass) ---
+     Pointer Events + setPointerCapture: pil mengikuti sentuhan selama
+     jari belum lepas; lepas = menetap ke menu terdekat; cancel/keluar
+     jauh dari bar = batal, kembali ke menu aktif. Tap biasa tetap klik. */
+  const kurangiGerak = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function posisiDariSentuhan(clientX: number) {
+    const el = navBawahRef.current;
+    if (!el || bawahTampil.length < 2) return null;
+    const r = el.getBoundingClientRect();
+    const lebarSel = r.width / bawahTampil.length;
+    const mentah = (clientX - r.left) / lebarSel - 0.5;
+    return Math.min(bawahTampil.length - 1, Math.max(0, mentah));
+  }
+  function navPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (bawahTampil.length < 2 || kurangiGerak()) return;
+    geserNavRef.current = { pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, xTerakhir: e.clientX, tTerakhir: e.timeStamp, bergerak: false };
+  }
+  function navPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const g = geserNavRef.current;
+    if (!g || e.pointerId !== g.pointerId) return;
+    const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+    if (!g.bergerak) {
+      if (Math.abs(dx) < 6) return;
+      if (Math.abs(dy) > Math.abs(dx) * 1.4) { geserNavRef.current = null; return; }
+      g.bergerak = true;
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* abaikan */ }
+    }
+    const posisi = posisiDariSentuhan(e.clientX);
+    if (posisi === null) return;
+    const dt = Math.max(1, e.timeStamp - g.tTerakhir);
+    const kecepatan = Math.abs(e.clientX - g.xTerakhir) / dt; // px/ms
+    g.xTerakhir = e.clientX; g.tTerakhir = e.timeStamp;
+    setGeserNav({ posisi, regang: Math.min(0.22, kecepatan * 0.14) });
+  }
+  function navPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    const g = geserNavRef.current;
+    if (!g || e.pointerId !== g.pointerId) return;
+    geserNavRef.current = null;
+    if (!g.bergerak) return; // tap biasa: biarkan onClick tombol jalan
+    abaikanKlikNavRef.current = true;
+    const el = navBawahRef.current;
+    const r = el?.getBoundingClientRect();
+    const diDalamBar = r && e.clientX >= r.left - 24 && e.clientX <= r.right + 24 && e.clientY >= r.top - 56 && e.clientY <= r.bottom + 24;
+    const posisi = posisiDariSentuhan(e.clientX);
+    setGeserNav(null);
+    if (diDalamBar && posisi !== null) go(bawahTampil[Math.round(posisi)]);
+  }
+  function navPointerCancel(e: React.PointerEvent<HTMLDivElement>) {
+    if (geserNavRef.current?.pointerId !== e.pointerId) return;
+    geserNavRef.current = null;
+    setGeserNav(null);
   }
 
   /* Grup halaman aktif otomatis terbuka saat pindah halaman — efeknya ada
@@ -12390,40 +12472,52 @@ export function App() {
         {/* Nav bawah mobile */}
         <nav
           aria-label="Menu utama"
-          className="kaca-navbawah fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface)] pb-safe lg:hidden"
+          aria-hidden={navBawahSembunyi && !geserNav ? true : undefined}
+          className={`kaca-navbawah fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface)] pb-safe lg:hidden ${navBawahSembunyi && !geserNav ? "navbawah-sembunyi" : ""}`}
         >
           {/* grid-cols-5: 5 menu × sel sama lebar — jumlah kolom harus
               sama dengan jumlah tombol supaya tetap center (pelajaran
               dari menu Scan QR yang dihapus dulu: grid-cols-5 dengan
               4 tombol membuat kolom ke-5 kosong dan menu condong kiri).
               Susunan: Dash, Aset, Kendaraan, Stok, Master (Zan, 11 Des 2026). */}
-          <div className={`relative grid ${isWakil ? "grid-cols-1" : "grid-cols-5"}`}>
-            {/* Pil kaca meluncur seperti iOS Liquid Glass (Zan, 17 Des
-                2026): indikator berpindah mengikuti menu aktif dengan
-                transisi spring lembut, sedikit meregang lalu menetap. */}
-            {bawahTampil.indexOf(viewAktif) >= 0 && (
+          <div
+            ref={navBawahRef}
+            onPointerDown={navPointerDown}
+            onPointerMove={navPointerMove}
+            onPointerUp={navPointerUp}
+            onPointerCancel={navPointerCancel}
+            style={{ touchAction: "pan-y" }}
+            className={`relative grid select-none ${isWakil ? "grid-cols-1" : "grid-cols-5"}`}
+          >
+            {/* Pil kaca iOS Liquid Glass (Zan, 17 Des 2026): saat jari
+                menggeser, pil mengikuti sentuhan real-time + meregang
+                seperti air; lepas jari, spring menetap ke menu terdekat. */}
+            {(geserNav !== null || bawahTampil.indexOf(viewAktif) >= 0) && (
               <span
                 aria-hidden
-                className="pil-navbawah"
+                className={`pil-navbawah ${geserNav ? "pil-navbawah-geser" : ""}`}
                 style={{
                   width: `${100 / bawahTampil.length}%`,
-                  transform: `translateX(${bawahTampil.indexOf(viewAktif) * 100}%)`,
+                  transform: `translateX(${(geserNav ? geserNav.posisi : bawahTampil.indexOf(viewAktif)) * 100}%) scaleX(${1 + (geserNav?.regang ?? 0)}) scaleY(${1 - (geserNav?.regang ?? 0) * 0.35})`,
                 }}
               />
             )}
-            {bawahTampil.map((v) => navTampil.find((x) => x.view === v)!).map((n) => (
+            {bawahTampil.map((v) => navTampil.find((x) => x.view === v)!).map((n, i) => {
+              const tersorot = geserNav ? Math.round(geserNav.posisi) === i : viewAktif === n.view;
+              return (
               <button
                 key={n.view}
-                onClick={() => go(n.view)}
+                onClick={() => { if (abaikanKlikNavRef.current) { abaikanKlikNavRef.current = false; return; } go(n.view); }}
                 aria-current={viewAktif === n.view ? "page" : undefined}
                 className={`group relative z-10 flex min-w-0 flex-col items-center gap-0.5 px-0.5 py-2.5 text-[10px] font-bold ${
-                  viewAktif === n.view ? "text-[var(--accent)]" : "text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]"
+                  tersorot ? "text-white" : "text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]"
                 } ${btnTeks}`}
               >
-                <span aria-hidden className="shrink-0 transition-transform duration-200 ease-out group-hover:-translate-y-px">{n.icon}</span>
+                <span aria-hidden className={`shrink-0 transition-transform duration-200 ease-out group-hover:-translate-y-px ${geserNav && tersorot ? "scale-110" : ""}`}>{n.icon}</span>
                 <span className="w-full truncate text-center">{n.short}</span>
               </button>
-            ))}
+              );
+            })}
           </div>
         </nav>
       </div>

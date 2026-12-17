@@ -1,0 +1,31 @@
+/* QA geser sentuh nav bawah iOS (Zan, 17 Des 2026).
+   Simulasi logika gestur yang sama dengan App.tsx + cek sumber.
+   Jalankan: node scripts/qa-navbawah-geser.mjs */
+import { readFileSync } from "node:fs";
+let lolos = 0, gagal = 0;
+const cek = (nama, ok) => { ok ? lolos++ : gagal++; console.log(`${ok ? "OK " : "GAGAL"} ${nama}`); };
+
+const N = 5, LEBAR = 350, KIRI = 10;
+const posisi = (x) => Math.min(N - 1, Math.max(0, (x - KIRI) / (LEBAR / N) - 0.5));
+cek("sentuh tengah sel 0 -> posisi 0", posisi(KIRI + 35) === 0);
+cek("sentuh tengah sel 4 -> posisi 4", posisi(KIRI + 315) === 4);
+cek("geser di antara sel -> pecahan", Math.abs(posisi(KIRI + 105) - 1) < 1e-9 && posisi(KIRI + 122.5) === 1.25);
+cek("keluar kiri dijepit 0", posisi(-500) === 0);
+cek("keluar kanan dijepit 4", posisi(9999) === 4);
+cek("lepas -> menu terdekat", Math.round(posisi(KIRI + 122.5)) === 1 && Math.round(posisi(KIRI + 140)) === 2);
+const regang = (v) => Math.min(0.22, v * 0.14);
+cek("regang air dibatasi 0.22", regang(10) === 0.22 && regang(0) === 0);
+
+const app = readFileSync(new URL("../client/src/App.tsx", import.meta.url), "utf8");
+const css = readFileSync(new URL("../client/src/theme.css", import.meta.url), "utf8");
+for (const t of ["onPointerDown={navPointerDown}", "onPointerMove={navPointerMove}", "onPointerUp={navPointerUp}", "onPointerCancel={navPointerCancel}", "setPointerCapture", 'touchAction: "pan-y"', "abaikanKlikNavRef", "prefers-reduced-motion"])
+  cek(`App.tsx memuat ${t}`, app.includes(t));
+cek("CSS pil geser tanpa transisi", css.includes(".pil-navbawah-geser") && /pil-navbawah-geser \{\s*\n\s*transition: none;/.test(css));
+cek("tap biasa tidak ditelan (bergerak=false -> klik jalan)", app.includes("if (!g.bergerak) return;"));
+cek("cancel membatalkan geser", app.includes("function navPointerCancel"));
+cek("nav hilang scroll bawah ambang 28", app.includes("st.kumulatif > 28"));
+cek("nav tampil scroll atas ambang 14", app.includes("st.kumulatif < -14"));
+cek("selalu tampil di atas/modal/geser", app.includes("y < 80") && app.includes("aria-modal") && app.includes("geserNavRef.current?.bergerak"));
+cek("CSS nav meluncur hilang", css.includes(".navbawah-sembunyi"));
+console.log(`\n${lolos} lolos, ${gagal} gagal`);
+process.exit(gagal ? 1 : 0);
