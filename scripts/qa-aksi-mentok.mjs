@@ -16,25 +16,24 @@ cek("listener scroll dibersihkan", app.includes('document.removeEventListener("s
 cek("sticky tetap hanya tabel overflow", css.includes(".tabel-aksi-sticky.aksi-overflow th:last-child"));
 cek("tanpa backdrop-filter di kolom Aksi (sumber glitch navy gelap)", !/tabel-aksi-sticky[^}]*backdrop-filter/.test(css));
 cek("warna Aksi solid per mode, gelap langsung benar", css.includes("--aksi-header: #142238;") && css.includes("--aksi-baris: #0e192d;"));
-cek("warna Aksi terpasang sebelum kelas overflow (frame pertama sewarna)", css.includes(".tabel-aksi-sticky thead th:last-child") && css.includes("background: var(--aksi-header);"));
+cek("alpha latar Aksi mengikuti tempel (mentok tembus = latar asli, tanpa belang)", (css.match(/color-mix\(in srgb, var\(--aksi-(header|baris)\) calc\(var\(--aksi-tempel, 0\) \* 100%\), transparent\)/g)||[]).length>=4);
 cek("sel Aksi tanpa transisi warna tertunda", /\.tabel-aksi-sticky tbody td:last-child:not\(\[colspan\]\) \{[^}]*transition: none;/.test(css));
 cek("baris tabel tanpa transisi warna (ganti mode tidak tertinggal)", css.includes(".ga-shell tbody tr { transition: none; }"));
 cek("bayangan terang memudar", css.includes("rgb(15 42 67 / calc(var(--aksi-tempel, 1) * 0.28))"));
 cek("bayangan gelap memudar", css.includes("rgb(0 0 0 / calc(var(--aksi-tempel, 1) * 0.55))"));
 cek("mentok: sticky lepas posisi alami", /\.aksi-overflow\.aksi-mentok th:last-child,[\s\S]*?position: static;/.test(css));
 cek("mentok: tanpa latar/bayangan kaca", /\.aksi-overflow\.aksi-mentok td:last-child \{[^}]*box-shadow: none;/.test(css));
-cek("header Aksi = token solid warna header", css.includes("background: var(--aksi-header);"));
-cek("sel Aksi = token solid warna baris", css.includes("background: var(--aksi-baris);"));
-cek("mentok: header Aksi warna solid yang sama", /\.aksi-mentok thead th:last-child \{\s*background: var\(--aksi-header\);/.test(css));
-cek("mentok: sel Aksi warna solid yang sama", /\.aksi-mentok tbody td:last-child:not\(\[colspan\]\) \{\s*background: var\(--aksi-baris\);/.test(css));
+cek("header Aksi dilapisi di atas surface2 yang sama dengan th lain", /thead th:last-child \{[\s\S]*?var\(--surface2\);/.test(css));
+cek("mentok: header Aksi persis surface2 th lain", /\.aksi-mentok thead th:last-child \{\s*background: var\(--surface2\);/.test(css));
+cek("mentok: sel Aksi tembus, latar baris asli yang terlihat", /\.aksi-mentok tbody td:last-child:not\(\[colspan\]\) \{\s*background: transparent;/.test(css));
 cek("variabel surface/surface2 berganti di mode gelap", /\[data-theme="dark"\][\s\S]*?--surface2:/.test(css));
 cek("padding kolom dipertahankan anti-lompat", css.includes("padding-left: 10px;") && !/\.aksi-mentok td:last-child \{[^}]*padding/.test(css));
 cek("garis baris Aksi hilang saat menempel, muncul saat mentok (1 - tempel)",
   (css.match(/border-bottom: 1px solid color-mix\(in srgb, var\(--border\) calc\(\(1 - var\(--aksi-tempel, 0\)\) \* 100%\), transparent\);/g) || []).length === 2);
-cek("garis Aksi lama yang selalu menyambung sudah tidak ada",
-  !/tabel-aksi-sticky[^{]*\{[^}]*border-bottom: 1px solid var\(--border\);/.test(css));
-cek("penutup garis divide-y di area Aksi menempel (panel melayang, bukan mentok)",
-  /\.aksi-overflow:not\(\.aksi-mentok\) thead th:last-child::after,[\s\S]*?tbody tr:not\(:last-child\) td:last-child:not\(\[colspan\]\)::after \{[^}]*background: inherit;[^}]*opacity: var\(--aksi-tempel, 1\);/.test(css));
+cek("tabel Aksi border-separate, garis dipindah ke sel (bukan tr divide-y)",
+  /\.tabel-aksi-sticky \{\s*border-collapse: separate;\s*border-spacing: 0;/.test(css) &&
+  css.includes('tbody[class*="divide-y"] > tr:not(:last-child) > td:not(:last-child)'));
+cek("penutup strip ::after lama sudah dihapus", !css.includes("td:last-child:not([colspan])::after"));
 cek("edit/Reset/Nonaktifkan satu token latar+border persis",
   css.includes("--aksi-btn-bg: #1d3d5c;") && css.includes("--aksi-btn-bg: #ffffff;") &&
   /button\[class\*="bg-\[var\(--surface\)\]"\][\s\S]*?background-color: var\(--aksi-btn-bg\);[\s\S]*?border-color: var\(--aksi-btn-border\);/.test(css));
