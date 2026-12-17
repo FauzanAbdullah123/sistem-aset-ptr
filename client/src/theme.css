@@ -1752,8 +1752,14 @@ input, select, textarea {
    seperti Aksi, garis baris hilang di area melayang, mentok kanan
    menyatu sewarna tetangganya. Bayangan pemisah pindah ke tepi
    kiri Status supaya panel Status+Aksi terasa satu lapisan. */
+/* Judul STATUS persis sewarna judul AKSI dan tetangga judul
+   kolomnya (Zan, 17 Des 2026 17:48 screenshot: "warna judul
+   kolom nya ini beda status sama aksi padahal kan sama2
+   nempel"). Sama seperti judul AKSI: token header yang sama
+   di semua keadaan, tidak dicampur warna tempel yang lebih
+   terang. Kedalaman melayang tetap dari bayangan panel. */
 .ga-shell .tabel-aksi-sticky thead th.kolom-status {
-  background: color-mix(in srgb, var(--aksi-header-tempel) calc(var(--aksi-tempel, 0) * 100%), var(--aksi-header));
+  background: var(--aksi-header);
   transition: none;
 }
 .ga-shell .tabel-aksi-sticky tbody td.kolom-status {
