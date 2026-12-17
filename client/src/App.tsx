@@ -9548,13 +9548,13 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
             </div>
             <div className="mt-4 space-y-2">
               {detail.items.map((it) => (
-                <div key={it.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5">
+                <div key={it.id} className="grid grid-cols-1 items-center gap-x-4 gap-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto]">
                   <div className="min-w-0">
-                    <p className="font-semibold text-[var(--text)]">{it.namaBarang}</p>
+                    <p className="truncate font-semibold text-[var(--text)]">{it.namaBarang}</p>
                     <p className="text-xs text-[var(--dim)]">Diajukan {it.qty} {it.satuan ?? ""} · sudah diterima {it.qtyDiterima} · sisa {it.sisaBelumDiterima}</p>
                   </div>
-                  <label className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
-                    Diterima
+                  <label className="grid grid-cols-[4.5rem_5rem_3.5rem] items-center gap-2 text-sm font-semibold text-[var(--text)]">
+                    <span>Diterima</span>
                     <input
                       type="number"
                       inputMode="decimal"
@@ -9564,9 +9564,9 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
                       aria-label={`Qty diterima ${it.namaBarang}`}
                       value={terimaQty[it.id] ?? ""}
                       onChange={(e) => setTerimaQty((prev) => ({ ...prev, [it.id]: e.target.value }))}
-                      className={`${inputCls} w-24`}
+                      className={`${inputCls} w-20 text-center tabular-nums`}
                     />
-                    <span className="text-[var(--dim)]">{it.satuan ?? ""}</span>
+                    <span className="truncate text-[var(--dim)]">{it.satuan ?? ""}</span>
                   </label>
                 </div>
               ))}
