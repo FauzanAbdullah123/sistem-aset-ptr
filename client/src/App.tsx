@@ -7257,7 +7257,7 @@ function StokGudangView({ gudang, notify, atas = "Manajemen Stok" }: { gudang: S
                 <input value={form.lokasi} onChange={(e) => set("lokasi")(e.target.value)} placeholder="Kantor Pusat" className={inputCls} />
               </Field>
               <Field label="Penanggung Jawab">
-                <input value={form.penanggungJawab} onChange={(e) => set("penanggungJawab")(e.target.value)} placeholder="Nama HRGA" className={inputCls} />
+                <input value={form.penanggungJawab} onChange={(e) => set("penanggungJawab")(e.target.value)} placeholder="Nama GA" className={inputCls} />
               </Field>
               <Field label="Keterangan">
                 <input value={form.keterangan} onChange={(e) => set("keterangan")(e.target.value)} className={inputCls} />
@@ -8225,8 +8225,14 @@ function peringatanPermintaanBerulang(item: Permintaan, semua: Permintaan[]): st
 function labelPeran(role: string, divisi: string | null): string {
   if (role === "SUPER_ADMIN") return "Super Admin";
   if (role === "OWNER") return "Owner";
-  if (role === "ADMIN") return "HRGA";
+  if (role === "ADMIN") return "GA";
   return divisi ? `Wakil Divisi · ${divisi}` : "Belum diaktifkan";
+}
+
+/* Label divisi pengadaan lama "HRGA" kini ditampilkan "GA" (Zan,
+   18 Des 2026); data lama di database tidak diubah. */
+function labelDivisiPengadaan(divisi: string): string {
+  return divisi === "HRGA" ? "GA" : divisi;
 }
 
 /* ---- Update optimis cache (Zan, 11 Des 2026): daftar harus langsung
@@ -8825,7 +8831,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
       <HeaderStok
         atas="Manajemen Stok"
         judul={`Permintaan Divisi — ${totalPermintaanMingguIni} permintaan minggu ini (${rentangMinggu(mingguIni)})`}
-        deskripsi={isWakil ? "Permintaan barang divisi Anda. Item yang stoknya cukup berstatus Menunggu Analisa; item yang stok gudangnya tidak cukup otomatis Diajukan (Stok Kosong) menunggu pengadaan — divisi terkunci ke divisi akun Anda." : "Permintaan barang dari tiap divisi. Item stok kosong otomatis Diajukan (Stok Kosong) menunggu pengadaan — tidak ada tombol Setujui; HRGA tetap bisa menolak dari hasil analisa. Item stok cukup: Setujui langsung mengurangi stok, Diajukan bila stok tinggal sedikit, atau Tolak."}
+        deskripsi={isWakil ? "Permintaan barang divisi Anda. Item yang stoknya cukup berstatus Menunggu Analisa; item yang stok gudangnya tidak cukup otomatis Diajukan (Stok Kosong) menunggu pengadaan — divisi terkunci ke divisi akun Anda." : "Permintaan barang dari tiap divisi. Item stok kosong otomatis Diajukan (Stok Kosong) menunggu pengadaan — tidak ada tombol Setujui; GA tetap bisa menolak dari hasil analisa. Item stok cukup: Setujui langsung mengurangi stok, Diajukan bila stok tinggal sedikit, atau Tolak."}
         aksi={
           <>
             {!isWakil && (
@@ -8864,7 +8870,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
               <input type="date" aria-label="Pilih minggu rekap" value={mingguRekap} onChange={(e) => { if (e.target.value) setMingguRekap(seninMinggu(e.target.value)); }} className={inputCls} />
             </label>
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">Permintaan tiap divisi pada minggu yang dipilih ({labelMinggu(mingguRekap)}). Divisi yang belum mengajukan minggu itu ditandai supaya HRGA langsung tahu.</p>
+          <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">Permintaan tiap divisi pada minggu yang dipilih ({labelMinggu(mingguRekap)}). Divisi yang belum mengajukan minggu itu ditandai supaya GA langsung tahu.</p>
           <div className="mt-3 overflow-x-auto">
             {/* Tanpa scrollbar atas, bawah saja (Zan, 17 Des 2026). */}
             <table data-tanpa-scrollbar-atas="" className="w-full min-w-[780px] text-left text-[13px]">
@@ -8988,7 +8994,7 @@ function PermintaanView({ permintaan, barang, transaksi, notify, pengguna, isWak
                                 <tbody className="divide-y divide-[var(--border)]">
                                   {r.grup.map((g) => (
                                     <tr key={g.kunci}>
-                                      <td className="py-2 pr-2 font-bold text-[var(--text)]">{g.divisi}</td>
+                                      <td className="py-2 pr-2 font-bold text-[var(--text)]">{labelDivisiPengadaan(g.divisi)}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{g.jmlPengajuan}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{g.items.length}</td>
                                       <td className="whitespace-nowrap py-2 pr-2 text-right text-[var(--text)]">{g.totalQty}</td>
@@ -9599,7 +9605,7 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
                         title="Klik untuk memfilter periode & divisi ini"
                         className={`cursor-pointer hover:bg-[var(--surface2)] ${aktif ? "bg-[var(--surface2)]" : ""}`}
                       >
-                        <td className="py-2.5 pr-2 font-bold text-[var(--text)]">{g.divisi}</td>
+                        <td className="py-2.5 pr-2 font-bold text-[var(--text)]">{labelDivisiPengadaan(g.divisi)}</td>
                         <td className="min-w-[230px] whitespace-nowrap py-2.5 pr-3 text-[var(--text)]">{g.periodeLabel}</td>
                         <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.baris}</td>
                         <td className="whitespace-nowrap py-2.5 text-right font-bold text-[var(--text)]">{rupiah(g.total)}</td>
@@ -9683,7 +9689,7 @@ function SummaryView({ mode, permintaan, pengadaan }: { mode: "bulanan" | "mingg
                   <tr key={g.id} className="hover:bg-[var(--surface2)]">
                     <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{tanggalID(g.tanggalPengajuan)}</td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{g.periodeKebutuhan}</td>
-                    <td className="whitespace-nowrap py-2.5 pr-2 font-semibold text-[var(--text)]">{g.divisi}</td>
+                    <td className="whitespace-nowrap py-2.5 pr-2 font-semibold text-[var(--text)]">{labelDivisiPengadaan(g.divisi)}</td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{g.pemohon}</td>
                     <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.items.length}</td>
                     <td className="whitespace-nowrap py-2.5 text-right font-bold text-[var(--text)]">{rupiah(g.grandTotal)}</td>
@@ -9767,7 +9773,7 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
         <div className="mt-4 grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-x-6 gap-y-1 border-b-2 border-neutral-900 pb-3">
           <p className="min-w-0"><span className="inline-block w-[7.5rem] font-semibold">Tanggal Pengajuan</span>: <span className="whitespace-nowrap bg-[#D9E1F2] px-1">{tanggalID(pengadaan.tanggalPengajuan)}</span></p>
           <p className="min-w-0"><span className="inline-block w-[7.5rem] font-semibold">Periode Kebutuhan</span>: <span className="whitespace-nowrap bg-[#D9E1F2] px-1">{pengadaan.periodeKebutuhan}</span></p>
-          <p className="min-w-0"><span className="inline-block w-[7.5rem] font-semibold">Divisi / Departemen</span>: <span className="whitespace-nowrap bg-[#D9E1F2] px-1">{pengadaan.divisi}</span></p>
+          <p className="min-w-0"><span className="inline-block w-[7.5rem] font-semibold">Divisi / Departemen</span>: <span className="whitespace-nowrap bg-[#D9E1F2] px-1">{labelDivisiPengadaan(pengadaan.divisi)}</span></p>
           <p className="min-w-0"><span className="inline-block w-[7.5rem] font-semibold">Nama Pemohon</span>: <span className="whitespace-nowrap bg-[#D9E1F2] px-1">{pengadaan.pemohon}</span></p>
         </div>
         <table className="mt-3 w-full border-collapse text-[12px]">
@@ -9824,7 +9830,7 @@ function FormCetakPengadaan({ pengadaan }: { pengadaan: Pengadaan }) {
             <div className="flex justify-center">
               <p className="w-56 max-w-full border-t border-neutral-900 px-3 pt-1 text-center font-semibold">( {pengadaan.pemohon} )</p>
             </div>
-            <p className="text-center">HRGA</p>
+            <p className="text-center">GA</p>
           </div>
           <div>
             <p className="text-center">Disetujui oleh,</p>
@@ -9904,7 +9910,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
   const [mingguGabung, setMingguGabung] = useState(() => seninMinggu(new Date().toISOString().slice(0, 10)));
   const [gabungTerpilih, setGabungTerpilih] = useState<Set<number>>(new Set());
   const [gabungPeriode, setGabungPeriode] = useState("");
-  const [gabungDivisi, setGabungDivisi] = useState("HRGA");
+  const [gabungDivisi, setGabungDivisi] = useState("GA");
   const [gabungPemohon, setGabungPemohon] = useState("");
   const [gabungError, setGabungError] = useState("");
 
@@ -9928,7 +9934,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
     setMingguGabung(senin);
     setGabungTerpilih(new Set(layak.map((p) => p.id)));
     setGabungPeriode(labelMinggu(senin));
-    setGabungDivisi("HRGA");
+    setGabungDivisi("GA");
     setGabungPemohon(namaHrga);
     setGabungError("");
     setGabungTerbuka(true);
@@ -10028,7 +10034,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
 
   const q = search.trim().toLowerCase();
   const dasar = pengadaan.filter((g) => {
-    if (q && ![g.pemohon, g.divisi, g.periodeKebutuhan, ...g.items.map((i) => i.namaBarang)].join(" ").toLowerCase().includes(q)) return false;
+    if (q && ![g.pemohon, g.divisi, labelDivisiPengadaan(g.divisi), g.periodeKebutuhan, ...g.items.map((i) => i.namaBarang)].join(" ").toLowerCase().includes(q)) return false;
     if (filterStatus && g.status !== filterStatus) return false;
     if (filterDivisi && g.divisi !== filterDivisi) return false;
     return true;
@@ -10289,7 +10295,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
     semuaPengadaan.forEach((g, gi) => {
       g.items.forEach((it, ii) => {
         barisFlat.push({
-          tanggalPengajuan: g.tanggalPengajuan, periode: g.periodeKebutuhan, divisi: g.divisi,
+          tanggalPengajuan: g.tanggalPengajuan, periode: g.periodeKebutuhan, divisi: labelDivisiPengadaan(g.divisi),
           pemohon: g.pemohon, no: ii + 1, namaBarang: it.namaBarang, merk: it.merkSpesifikasi,
           satuan: it.satuan, qty: it.qty, hargaSatuan: it.hargaSatuan,
           total: it.hargaSatuan == null ? null : it.qty * it.hargaSatuan, status: g.status,
@@ -10343,7 +10349,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-[var(--dim)]">Formulir Pengadaan Barang</p>
-              <h2 className="mt-1 text-xl font-extrabold text-[var(--text)]">{detail.divisi} — {detail.periodeKebutuhan}</h2>
+              <h2 className="mt-1 text-xl font-extrabold text-[var(--text)]">{labelDivisiPengadaan(detail.divisi)} — {detail.periodeKebutuhan}</h2>
               <p className="mt-1 text-sm text-[var(--dim)]">Diajukan {tanggalID(detail.tanggalPengajuan)} oleh {detail.pemohon}</p>
             </div>
             <span className="flex flex-wrap gap-1.5">
@@ -10354,7 +10360,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
           <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
             <p className="text-[var(--dim)]">Tanggal Pengajuan: <strong className="text-[var(--text)]">{tanggalID(detail.tanggalPengajuan)}</strong></p>
             <p className="text-[var(--dim)]">Periode Kebutuhan: <strong className="text-[var(--text)]">{detail.periodeKebutuhan}</strong></p>
-            <p className="text-[var(--dim)]">Divisi / Departemen: <strong className="text-[var(--text)]">{detail.divisi}</strong></p>
+            <p className="text-[var(--dim)]">Divisi / Departemen: <strong className="text-[var(--text)]">{labelDivisiPengadaan(detail.divisi)}</strong></p>
             <p className="text-[var(--dim)]">Nama Pemohon: <strong className="text-[var(--text)]">{detail.pemohon}</strong></p>
           </div>
           <div className="mt-4 overflow-x-auto">
@@ -10504,7 +10510,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
             {detail.status === "DIAJUKAN" && (
               <button type="button" disabled={ubahStatus.isPending} onClick={() => ubahStatus.mutate({ id: detail.id, status: "DITOLAK" })} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">Tolak</button>
             )}
-            <button type="button" onClick={() => { setEditingId(detail.id); setError(""); setForm({ tanggalPengajuan: detail.tanggalPengajuan, periodeKebutuhan: detail.periodeKebutuhan, divisi: detail.divisi, pemohon: detail.pemohon, keterangan: detail.keterangan ?? "", items: detail.items.map((it) => ({ namaBarang: it.namaBarang, barangId: it.barangId ?? null, simpanKeMaster: false, jenisBarang: "", merkSpesifikasi: it.merkSpesifikasi ?? "", satuan: it.satuan ?? "", qty: String(it.qty), hargaSatuan: it.hargaSatuan == null ? "" : String(it.hargaSatuan), keterangan: it.keterangan ?? "" })) }); }} className={`rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
+            <button type="button" onClick={() => { setEditingId(detail.id); setError(""); setForm({ tanggalPengajuan: detail.tanggalPengajuan, periodeKebutuhan: detail.periodeKebutuhan, divisi: labelDivisiPengadaan(detail.divisi), pemohon: detail.pemohon, keterangan: detail.keterangan ?? "", items: detail.items.map((it) => ({ namaBarang: it.namaBarang, barangId: it.barangId ?? null, simpanKeMaster: false, jenisBarang: "", merkSpesifikasi: it.merkSpesifikasi ?? "", satuan: it.satuan ?? "", qty: String(it.qty), hargaSatuan: it.hargaSatuan == null ? "" : String(it.hargaSatuan), keterangan: it.keterangan ?? "" })) }); }} className={`rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm font-bold text-[var(--text)] ${btnOutline}`}>
               Edit Pengajuan
             </button>
             <button type="button" onClick={() => setHapusTarget(detail)} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white">Hapus</button>
@@ -10575,7 +10581,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
         {hapusTarget && (
           <ModalHapusStok
             judul="Hapus Pengajuan?"
-            isi={<>Pengajuan <strong className="text-[var(--text)]">{hapusTarget.divisi} — {hapusTarget.periodeKebutuhan}</strong> ({hapusTarget.items.length} item, {rupiah(hapusTarget.grandTotal)}) akan dihapus permanen beserta semua itemnya.</>}
+            isi={<>Pengajuan <strong className="text-[var(--text)]">{labelDivisiPengadaan(hapusTarget.divisi)} — {hapusTarget.periodeKebutuhan}</strong> ({hapusTarget.items.length} item, {rupiah(hapusTarget.grandTotal)}) akan dihapus permanen beserta semua itemnya.</>}
             pending={hapus.isPending}
             onYa={() => hapus.mutate(hapusTarget.id)}
             onBatal={() => setHapusTarget(null)}
@@ -10601,7 +10607,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
             <button onClick={bukaGabung} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
               <ArrowLeftRight size={16} /> Gabung Permintaan
             </button>
-            <button onClick={() => { setEditingId(null); setError(""); setDetailId(null); setForm({ tanggalPengajuan: new Date().toISOString().slice(0, 10), periodeKebutuhan: "", divisi: "HRGA", pemohon: namaHrga, keterangan: "", items: [{ ...ITEM_PENGADAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
+            <button onClick={() => { setEditingId(null); setError(""); setDetailId(null); setForm({ tanggalPengajuan: new Date().toISOString().slice(0, 10), periodeKebutuhan: "", divisi: "GA", pemohon: namaHrga, keterangan: "", items: [{ ...ITEM_PENGADAAN_KOSONG }] }); }} className={`flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-bold text-white ${btnAksi}`}>
               <Plus size={16} /> Buat Pengajuan
             </button>
           </>
@@ -10653,7 +10659,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
               <select aria-label="Filter divisi pengadaan" value={filterDivisi} onChange={(e) => setFilterDivisi(e.target.value)} className={inputCls}>
                 <option value="">Semua Divisi</option>
                 {[...new Set(pengadaan.map((g) => g.divisi))].sort().map((d) => (
-                  <option key={d} value={d}>{d}</option>
+                  <option key={d} value={d}>{labelDivisiPengadaan(d)}</option>
                 ))}
               </select>
             </div>
@@ -10696,10 +10702,10 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
               {/* Pemohon pengadaan SELALU HRGA (Zan, 11 Des 2026) —
                   read-only; server memaksa nama akun ADMIN yang aktif. */}
               <Field label="Nama Pemohon">
-                <input value={gabungPemohon} readOnly aria-readonly title="Pemohon pengadaan selalu HRGA" className={`${inputCls} bg-[var(--surface)]`} />
+                <input value={gabungPemohon} readOnly aria-readonly title="Pemohon pengadaan selalu GA" className={`${inputCls} bg-[var(--surface)]`} />
               </Field>
             </div>
-            <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">Item Diajukan (acc HRGA, stok gudang kosong) tampil paling atas dan langsung tercentang — itulah yang digabung ke pengadaan. Item Disetujui juga bisa dicentang manual; yang masih Menunggu Analisa, ditolak, dan yang sudah digabung tidak bisa dipilih. Barang yang sama dari beberapa divisi qty-nya dijumlah jadi satu item.</p>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">Item Diajukan (acc GA, stok gudang kosong) tampil paling atas dan langsung tercentang — itulah yang digabung ke pengadaan. Item Disetujui juga bisa dicentang manual; yang masih Menunggu Analisa, ditolak, dan yang sudah digabung tidak bisa dipilih. Barang yang sama dari beberapa divisi qty-nya dijumlah jadi satu item.</p>
             {permintaanMinggu.length === 0 ? (
               <p className="mt-3 rounded-xl bg-[var(--surface2)] px-4 py-3 text-sm font-semibold text-[var(--dim)]">Belum ada permintaan pada minggu ini.</p>
             ) : (
@@ -10798,7 +10804,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
                 <div key={g.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface2)] p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-bold text-[var(--text)]">{g.divisi} — {g.periodeKebutuhan}</p>
+                      <p className="font-bold text-[var(--text)]">{labelDivisiPengadaan(g.divisi)} — {g.periodeKebutuhan}</p>
                       <p className="text-xs text-[var(--dim)]">{tanggalID(g.tanggalPengajuan)} · {g.pemohon} · {g.items.length} item</p>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
@@ -10812,7 +10818,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
                     <button type="button" onClick={() => setDetailId(g.id)} className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] ${btnOutline}`}>
                       <Eye size={14} /> Detail
                     </button>
-                    <button type="button" onClick={() => setCetak(g)} aria-label={`Cetak form ${g.divisi}`} title="Cetak Form Pengajuan" className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] ${btnOutline}`}>
+                    <button type="button" onClick={() => setCetak(g)} aria-label={`Cetak form ${labelDivisiPengadaan(g.divisi)}`} title="Cetak Form Pengajuan" className={`flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold text-[var(--text)] ${btnOutline}`}>
                       <Printer size={14} /> Cetak Form
                     </button>
                   </div>
@@ -10839,7 +10845,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
                     <tr key={g.id} className="cursor-pointer hover:bg-[var(--surface2)]" onClick={() => setDetailId(g.id)}>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{tanggalID(g.tanggalPengajuan)}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{g.periodeKebutuhan}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-2 font-semibold text-[var(--text)]">{g.divisi}</td>
+                      <td className="whitespace-nowrap py-2.5 pr-2 font-semibold text-[var(--text)]">{labelDivisiPengadaan(g.divisi)}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-[var(--text)]">{g.pemohon}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{g.items.length}</td>
                       <td className="whitespace-nowrap py-2.5 pr-2 text-right text-[var(--text)]">{rupiah(g.subtotal)}</td>
@@ -10847,13 +10853,13 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
                       <td className="whitespace-nowrap py-2.5 pr-2"><span className="flex flex-wrap items-center gap-1.5"><PillStatus status={g.status} />{g.status === "DISETUJUI" && <PillPenerimaan status={g.statusPenerimaan} />}{g.fotoTtdUrl && <span title="Ada foto form bertanda tangan" className="text-[var(--dim)]"><Camera size={14} /></span>}</span></td>
                       <td className="whitespace-nowrap py-2.5">
                         <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
-                          <button type="button" onClick={() => setDetailId(g.id)} aria-label={`Detail ${g.divisi}`} title="Detail" className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] ${btnOutline}`}>
+                          <button type="button" onClick={() => setDetailId(g.id)} aria-label={`Detail ${labelDivisiPengadaan(g.divisi)}`} title="Detail" className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] ${btnOutline}`}>
                             <Eye size={15} />
                           </button>
-                          <button type="button" onClick={() => setCetak(g)} aria-label={`Cetak form ${g.divisi}`} title="Cetak Form Pengajuan" className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] ${btnOutline}`}>
+                          <button type="button" onClick={() => setCetak(g)} aria-label={`Cetak form ${labelDivisiPengadaan(g.divisi)}`} title="Cetak Form Pengajuan" className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text)] ${btnOutline}`}>
                             <Printer size={15} />
                           </button>
-                          <BtnHapus label={`Hapus pengajuan ${g.divisi}`} onClick={() => setHapusTarget(g)} />
+                          <BtnHapus label={`Hapus pengajuan ${labelDivisiPengadaan(g.divisi)}`} onClick={() => setHapusTarget(g)} />
                         </div>
                       </td>
                     </tr>
@@ -10877,7 +10883,7 @@ function PengadaanView({ pengadaan, barang, permintaan, namaHrga, notify }: { pe
       {hapusTarget && (
         <ModalHapusStok
           judul="Hapus Pengajuan?"
-          isi={<>Pengajuan <strong className="text-[var(--text)]">{hapusTarget.divisi} — {hapusTarget.periodeKebutuhan}</strong> ({hapusTarget.items.length} item, {rupiah(hapusTarget.grandTotal)}) akan dihapus permanen beserta semua itemnya.</>}
+          isi={<>Pengajuan <strong className="text-[var(--text)]">{labelDivisiPengadaan(hapusTarget.divisi)} — {hapusTarget.periodeKebutuhan}</strong> ({hapusTarget.items.length} item, {rupiah(hapusTarget.grandTotal)}) akan dihapus permanen beserta semua itemnya.</>}
           pending={hapus.isPending}
           onYa={() => hapus.mutate(hapusTarget.id)}
           onBatal={() => setHapusTarget(null)}
@@ -10919,9 +10925,9 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
           <input value={form.periodeKebutuhan} onChange={(e) => set("periodeKebutuhan")(e.target.value)} placeholder="Desember" className={inputCls} />
         </Field>
         <Field label="Divisi / Departemen">
-          <input value={form.divisi} onChange={(e) => set("divisi")(e.target.value)} list="divisi-pengadaan" placeholder="HRGA / UFS / …" className={inputCls} />
+          <input value={form.divisi} onChange={(e) => set("divisi")(e.target.value)} list="divisi-pengadaan" placeholder="GA / UFS / …" className={inputCls} />
           <datalist id="divisi-pengadaan">
-            {[...DIVISI_STOK, "HRGA"].map((d) => (
+            {[...DIVISI_STOK, "GA"].map((d) => (
               <option key={d} value={d} />
             ))}
           </datalist>
@@ -10929,7 +10935,7 @@ function FormPengadaanFields({ form, set, setItem, pilihBarangItem, barang, tamb
         {/* Pemohon pengadaan SELALU HRGA (Zan, 11 Des 2026) — read-only;
             server memaksa nama akun ADMIN yang aktif. */}
         <Field label="Nama Pemohon">
-          <input value={form.pemohon} readOnly aria-readonly placeholder="Rifa Alya Yunizar" title="Pemohon pengadaan selalu HRGA" className={`${inputCls} bg-[var(--surface)]`} />
+          <input value={form.pemohon} readOnly aria-readonly placeholder="Rifa Alya Yunizar" title="Pemohon pengadaan selalu GA" className={`${inputCls} bg-[var(--surface)]`} />
         </Field>
         <Field label="Keterangan">
           <input value={form.keterangan} onChange={(e) => set("keterangan")(e.target.value)} className={inputCls} />
@@ -11063,7 +11069,7 @@ const apiAudit = api as unknown as {
     Promise<{ tabelAda: boolean; riwayat: BarisAudit[] }>;
 };
 const ENTITAS_AUDIT = ["Aset", "Stok Barang", "Transaksi Stok", "Permintaan", "Pengadaan", "Kendaraan", "Servis Kendaraan", "Data Master", "Gudang", "Pengguna"];
-const LABEL_PERAN_AUDIT: Record<string, string> = { SUPER_ADMIN: "Super Admin", OWNER: "Owner", ADMIN: "HRGA", WAKIL_DIVISI: "Wakil Divisi" };
+const LABEL_PERAN_AUDIT: Record<string, string> = { SUPER_ADMIN: "Super Admin", OWNER: "Owner", ADMIN: "GA", WAKIL_DIVISI: "Wakil Divisi" };
 
 /* Detail perubahan sebagai log yang jelas, bukan array/JSON
    (Zan, 17 Des 2026 screenshot Riwayat Perubahan): hanya field
@@ -11871,7 +11877,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
       <HeaderStok
         atas="Data Master"
         judul={`Kelola Pengguna — ${penggunaList.length} akun`}
-        deskripsi="Super Admin mengelola semua akun; HRGA dan Owner hanya bisa mengelola akun Wakil Divisi. Wakil divisi hanya bisa membuat permintaan untuk divisinya sendiri. Akun yang dinonaktifkan tidak bisa login."
+        deskripsi="Super Admin mengelola semua akun; GA dan Owner hanya bisa mengelola akun Wakil Divisi. Wakil divisi hanya bisa membuat permintaan untuk divisinya sendiri. Akun yang dinonaktifkan tidak bisa login."
         aksi={
           <button onClick={() => { setError(""); setForm({ nama: "", email: "", password: "", role: "WAKIL_DIVISI", divisi: "" }); }} className={`flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-white shadow ${btnAksi}`}>
             <Plus size={16} /> Tambah Pengguna
@@ -11985,7 +11991,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                 <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Peran, divisi: e.target.value === "WAKIL_DIVISI" ? form.divisi : "" })} className={inputCls}>
                   <option value="WAKIL_DIVISI">Wakil Divisi</option>
                   {sayaSuper && <option value="OWNER">Owner</option>}
-                  {sayaSuper && <option value="ADMIN">HRGA</option>}
+                  {sayaSuper && <option value="ADMIN">GA</option>}
                   {sayaSuper && <option value="SUPER_ADMIN">Super Admin</option>}
                 </select>
               </Field>
@@ -12026,7 +12032,7 @@ function KelolaPenggunaView({ penggunaSaya, notify }: { penggunaSaya: { id: numb
                 <select value={editRole} disabled={adalahSaya(editing) || !bolehKelolaAkun(editing)} onChange={(e) => setEditRole(e.target.value as Peran)} className={inputCls}>
                   <option value="WAKIL_DIVISI">Wakil Divisi</option>
                   {sayaSuper && <option value="OWNER">Owner</option>}
-                  {sayaSuper && <option value="ADMIN">HRGA</option>}
+                  {sayaSuper && <option value="ADMIN">GA</option>}
                   {sayaSuper && <option value="SUPER_ADMIN">Super Admin</option>}
                 </select>
                 {adalahSaya(editing) && <p className="mt-1 text-xs text-[var(--dim)]">Peran akun sendiri tidak bisa diubah di sini.</p>}

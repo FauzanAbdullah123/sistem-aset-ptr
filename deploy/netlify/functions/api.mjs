@@ -494,7 +494,7 @@ async function penggunaDariSesi(event) {
   const rows = await db(`users?email=eq.${q(sesi.email)}&select=*&limit=1`);
   const u = rows?.[0];
   if (!u) throw new UserError("Sesi berakhir, silakan masuk lagi", 401);
-  if (u.aktif === false) throw new UserError("Akun ini sudah dinonaktifkan, hubungi HRGA", 401);
+  if (u.aktif === false) throw new UserError("Akun ini sudah dinonaktifkan, hubungi GA", 401);
   return {
     id: u.id,
     nama: u.nama,
@@ -511,7 +511,7 @@ async function penggunaDariSesi(event) {
    divisi yang memanggil aksi admin mendapat 403. */
 async function requireAdmin(event) {
   const me = await penggunaDariSesi(event);
-  if (me.role === "WAKIL_DIVISI") throw new UserError("Akses ini hanya untuk HRGA", 403);
+  if (me.role === "WAKIL_DIVISI") throw new UserError("Akses ini hanya untuk GA", 403);
   return me;
 }
 
@@ -1222,11 +1222,11 @@ async function fotoSignedUrls(keys) {
    kop "FORMULIR PENGADAAN BARANG" (judul lama "FORMULIR PENGAJUAN &
    BELANJA ATK" tetap diterima — form cetakan lama bisa saja yang
    ditandatangani), tabel item, lalu dua kotak tanda tangan di bawah:
-   "Diajukan oleh (HRGA)" dan "Disetujui oleh (Manager/Finance)" di
+   "Diajukan oleh (GA)" (cetakan lama "HRGA" juga diterima) dan "Disetujui oleh (Manager/Finance)" di
    kanan bawah. */
 const PROMPT_VALIDASI_TTD = `Kamu memeriksa foto sebuah formulir pengadaan barang.
 
-Formulir yang benar berjudul "FORMULIR PENGADAAN BARANG" (cetakan lama bisa berjudul "FORMULIR PENGAJUAN & BELANJA ATK" — keduanya diterima), dengan kop berisi Tanggal Pengajuan, Periode Kebutuhan, Divisi / Departemen, dan Nama Pemohon, lalu tabel item barang (No, Nama Barang, Merk/Spesifikasi, Satuan, Qty, Harga Satuan, Total Harga), lalu di bagian bawah ada dua kotak tanda tangan: "Diajukan oleh (HRGA)" dan "Disetujui oleh (Manager/Finance)" di kanan bawah.
+Formulir yang benar berjudul "FORMULIR PENGADAAN BARANG" (cetakan lama bisa berjudul "FORMULIR PENGAJUAN & BELANJA ATK" — keduanya diterima), dengan kop berisi Tanggal Pengajuan, Periode Kebutuhan, Divisi / Departemen, dan Nama Pemohon, lalu tabel item barang (No, Nama Barang, Merk/Spesifikasi, Satuan, Qty, Harga Satuan, Total Harga), lalu di bagian bawah ada dua kotak tanda tangan: "Diajukan oleh (GA)" (cetakan lama "HRGA" juga diterima) dan "Disetujui oleh (Manager/Finance)" di kanan bawah.
 
 Periksa dua hal:
 1. isForm: apakah foto ini menampilkan formulir pengadaan barang tersebut? Foto barang, foto orang, atau gambar lain BUKAN form.
@@ -2109,7 +2109,7 @@ const actions = {
        mengubah perannya di Kelola Pengguna. Role tidak pernah diambil
        dari input client dan tidak otomatis berdasarkan nama. */
     if (!ALLOW_REGISTRATION) {
-      throw new UserError("Pendaftaran akun ditutup. Hubungi HRGA untuk dibuatkan akun.", 403);
+      throw new UserError("Pendaftaran akun ditutup. Hubungi GA untuk dibuatkan akun.", 403);
     }
     await cekRateLimit(args.email, ctx.ipHash);
     const existing = await db(`users?email=eq.${q(args.email)}&select=id&limit=1`);
@@ -2159,7 +2159,7 @@ const actions = {
     /* Akun yang dinonaktifkan HRGA tidak bisa masuk (Kelola Pengguna). */
     if (user.aktif === false) {
       await catatPercobaan(email, ctx.ipHash, false);
-      return { result: { ok: false, nama: "", pesan: "Akun ini sudah dinonaktifkan, hubungi HRGA", token: "" } };
+      return { result: { ok: false, nama: "", pesan: "Akun ini sudah dinonaktifkan, hubungi GA", token: "" } };
     }
     const [, cookie] = await Promise.all([
       catatPercobaan(email, ctx.ipHash, true),

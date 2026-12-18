@@ -58,7 +58,7 @@ if (form) {
   cek("tanda tangan: tetap 2 kolom (grid-cols-2)", form.includes("grid grid-cols-2 gap-6 text-center"));
   cek("tanda tangan: TIDAK ada kolom 'Diperiksa oleh'", !form.includes("Diperiksa oleh"));
   cek("tanda tangan: nama pemohon + placeholder titik-titik panjang Manager/Finance", form.includes("( {pengadaan.pemohon} )") && /\( …{8,} \)/.test(form) && form.includes("Manager / Finance"));
-  cek("tanda tangan: jabatan pemohon HRGA (bukan Staff / Pemohon)", form.includes(">HRGA<") && !form.includes("Staff / Pemohon"));
+  cek("tanda tangan: jabatan pemohon GA (bukan Staff / Pemohon)", form.includes(">GA<") && !form.includes("Staff / Pemohon"));
   /* Cek PPN/SUBTOTAL pada kode JSX-nya saja (bukan komentar penjelas). */
   const formBersih = form.replace(/\/\*[\s\S]*?\*\//g, "");
   cek("TIDAK ada PPN di form cetak", !/PPN/i.test(formBersih));
@@ -144,7 +144,7 @@ const html = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
         <div class="flex justify-center">
           <p class="w-56 max-w-full border-t border-neutral-900 px-3 pt-1 text-center font-semibold">( Rifa Alya Yunizar )</p>
         </div>
-        <p class="text-center">HRGA</p>
+        <p class="text-center">GA</p>
       </div>
       <div>
         <p class="text-center">Disetujui oleh,</p>

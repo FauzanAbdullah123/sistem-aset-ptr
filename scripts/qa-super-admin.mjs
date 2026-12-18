@@ -393,7 +393,7 @@ console.log("== 5. Helper optimis client: labelPeran + optimis* ==");
 
   if (labelPeran) {
     cek("labelPeran SUPER_ADMIN", labelPeran("SUPER_ADMIN", null) === "Super Admin");
-    cek("labelPeran ADMIN", labelPeran("ADMIN", null) === "HRGA");
+    cek("labelPeran ADMIN", labelPeran("ADMIN", null) === "GA");
     cek("labelPeran WAKIL_DIVISI", labelPeran("WAKIL_DIVISI", "UFS") === "Wakil Divisi · UFS");
   }
 
