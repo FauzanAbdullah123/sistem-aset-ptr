@@ -1158,6 +1158,7 @@ function BarPaginasi({
   perHalaman,
   onHalaman,
   onPerHalaman,
+  opsiBaris = OPSI_BARIS_PER_HALAMAN,
 }: {
   ringkasan: ReactNode;
   label: string;
@@ -1166,6 +1167,7 @@ function BarPaginasi({
   perHalaman: number;
   onHalaman: (n: number) => void;
   onPerHalaman: (n: number) => void;
+  opsiBaris?: readonly number[];
 }) {
   return (
     <div className="mt-4 flex flex-col gap-3 border-t border-[var(--border)] pt-4 sm:flex-row sm:items-center sm:justify-between">
@@ -1181,7 +1183,7 @@ function BarPaginasi({
             onChange={(e) => onPerHalaman(Number(e.target.value))}
             className={`${inputCls} mt-0 w-auto py-2`}
           >
-            {OPSI_BARIS_PER_HALAMAN.map((n) => (
+            {opsiBaris.map((n) => (
               <option key={n} value={n}>{n}</option>
             ))}
           </select>
@@ -3582,9 +3584,11 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
   const [filterTglBeliSampai, setFilterTglBeliSampai] = useState("");
   /* Panel filter collapsible (default tertutup, gaya NHC). */
   const [panelFilterTerbuka, setPanelFilterTerbuka] = useState(false);
-  /* Paginasi + jumlah baris per halaman (Zan, 10 Des 2026): 10/25/50/100. */
+  /* Paginasi Data Kendaraan: default 12 baris per halaman, bukan 10
+     (Zan, 18 Des 2026) — pas grid kartu 3 kolom x 4 baris di desktop
+     dan 2 kolom x 6 baris di tablet. Opsi lain tetap 25/50/100. */
   const [halaman, setHalaman] = useState(1);
-  const [perHalaman, setPerHalaman] = useState(10);
+  const [perHalaman, setPerHalaman] = useState(12);
   /* Pencarian/filter berubah → kembali ke halaman 1. */
   useEffect(() => { setHalaman(1); }, [search, filterKategori, filterDivisi, filterMerk, filterJenisKendaraan, filterKondisi, filterTahun, filterHargaDari, filterHargaSampai, filterTglBeliDari, filterTglBeliSampai]);
   const [form, setForm] = useState<KendaraanFormState | null>(null);
@@ -4104,6 +4108,7 @@ function KendaraanView({ kendaraan, servis, onGo, onKartuService, notify }: { ke
             halamanAktif={halamanAktif}
             totalHalaman={totalHalaman}
             perHalaman={perHalaman}
+            opsiBaris={[12, 25, 50, 100]}
             onHalaman={setHalaman}
             onPerHalaman={(n) => { setPerHalaman(n); setHalaman(1); }}
           />
