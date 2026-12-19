@@ -5369,7 +5369,7 @@ function MasterView({ masters, gudang, barang, notify }: { masters: Master[]; gu
             aria-selected={tab === c}
             onClick={() => { setTab(c); setTambahTerbuka(false); setEditing(null); setName(""); setError(""); }}
             className={`rounded-full px-3.5 py-2 text-sm font-bold ${
-              tab === c ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--text)]"
+              tab === c ? "border border-[var(--accent)] bg-[var(--accent)] text-white shadow" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--text)]"
             } ${btnAksi}`}
           >
             {CATEGORY_LABEL[c]} ({masters.filter((m) => m.category === c).length})
@@ -5381,7 +5381,7 @@ function MasterView({ masters, gudang, barang, notify }: { masters: Master[]; gu
           aria-selected={tab === "gudang"}
           onClick={() => { setTab("gudang"); setTambahTerbuka(false); setEditing(null); setName(""); setError(""); }}
           className={`rounded-full px-3.5 py-2 text-sm font-bold ${
-            tab === "gudang" ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--text)]"
+            tab === "gudang" ? "border border-[var(--accent)] bg-[var(--accent)] text-white shadow" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--text)]"
           } ${btnAksi}`}
         >
           Gudang ({gudang.length})
@@ -5392,7 +5392,7 @@ function MasterView({ masters, gudang, barang, notify }: { masters: Master[]; gu
           aria-selected={tab === "barang-stok"}
           onClick={() => { setTab("barang-stok"); setTambahTerbuka(false); setEditing(null); setName(""); setError(""); }}
           className={`rounded-full px-3.5 py-2 text-sm font-bold ${
-            tab === "barang-stok" ? "bg-[var(--navy)] text-white" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--text)]"
+            tab === "barang-stok" ? "border border-[var(--accent)] bg-[var(--accent)] text-white shadow" : "bg-[var(--surface2)] text-[var(--dim)] border border-[var(--border)] hover:border-[var(--accent)] hover:text-[var(--text)]"
           } ${btnAksi}`}
         >
           Barang Stok ({barang.length})
