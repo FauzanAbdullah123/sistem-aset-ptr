@@ -2379,14 +2379,11 @@ function tanggalFile(): string {
 
 /* ---------------- Login ---------------- */
 
-/* Registrasi dibuka (Zan, 22 Des 2026): menu Daftar tampil di UI
-   login. Akun hasil daftar sendiri selalu Wakil Divisi tanpa
-   divisi dan belum bisa melihat data apa pun sampai diaktifkan
-   Super Admin lewat Kelola Pengguna (ditegakkan di server). */
+/* Registrasi ditutup (aturan terkunci): tidak ada jalan daftar
+   akun di UI login. Akun dibuat/dikelola Super Admin lewat Kelola
+   Pengguna. */
 
 function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: string) => void; pesanAwal?: string }) {
-  const [mode, setMode] = useState<"masuk" | "daftar">("masuk");
-  const [nama, setNama] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -2419,27 +2416,21 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
   }
 
   const login = useMutation({
-    mutationFn: () =>
-      mode === "daftar"
-        ? api.register({ nama: nama.trim(), email: email.trim(), password })
-        : api.login({ email: email.trim(), password }),
+    mutationFn: () => api.login({ email: email.trim(), password }),
     onSuccess: (res) => {
       if (res.ok) onLogin(res.nama, res.token);
       else setError(res.pesan);
     },
-    onError: (e) => setError(e instanceof Error ? e.message : mode === "daftar" ? "Pendaftaran gagal, coba lagi" : "Login gagal, coba lagi"),
+    onError: (e) => setError(e instanceof Error ? e.message : "Login gagal, coba lagi"),
   });
   const pending = login.isPending;
 
   function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
-    if (mode === "daftar" && nama.trim().length < 2) return setError("Nama lengkap wajib diisi");
     if (!email.trim()) return setError("Email wajib diisi");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Email tidak valid");
     if (!password) return setError("Password wajib diisi");
-    if (mode === "daftar" && (password.length < 8 || !/[A-Z]/.test(password) || !/[0-9]/.test(password) || !/[^A-Za-z0-9]/.test(password)))
-      return setError("Password minimal 8 karakter, wajib ada huruf besar, angka, dan simbol");
     login.mutate();
   }
 
@@ -2473,44 +2464,10 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
         onSubmit={submit}
         className="kaca-login animasi-panel-modal w-full max-w-sm rounded-3xl bg-[var(--surface)] p-6 shadow-2xl sm:p-7"
       >
-        <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl bg-[var(--surface2)] p-1" role="tablist" aria-label="Masuk atau daftar">
-          {(["masuk", "daftar"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="tab"
-              aria-selected={mode === m}
-              onClick={() => { setMode(m); setError(""); }}
-              className={`rounded-lg py-2 text-sm font-bold ${mode === m ? "bg-[var(--surface)] text-[var(--text)] shadow-sm" : "text-[var(--dim)]"}`}
-            >
-              {m === "masuk" ? "Masuk" : "Daftar"}
-            </button>
-          ))}
-        </div>
-        <h2 className="mt-4 text-xl font-bold text-[var(--text)]">{mode === "masuk" ? "Masuk" : "Daftar akun"}</h2>
+        <h2 className="mt-1 text-xl font-bold text-[var(--text)]">Masuk</h2>
         <p className="mt-1 text-sm text-[var(--dim)]">
-          {mode === "masuk"
-            ? "Gunakan akun kamu untuk melanjutkan."
-            : "Buat akun baru. Setelah daftar, akun menunggu diaktifkan admin sebelum bisa melihat data."}
+          Gunakan akun kamu untuk melanjutkan.
         </p>
-        {mode === "daftar" && (
-          <>
-            <label htmlFor="nama" className={labelCls}>
-              Nama lengkap
-            </label>
-            <input
-              {...FIELDS.register.nama}
-              id="nama"
-              type="text"
-              value={nama}
-              onChange={(e) => setNama(e.target.value)}
-              autoComplete="name"
-              onFocus={fieldFokus}
-              placeholder="Nama lengkap"
-              className={inputCls}
-            />
-          </>
-        )}
         {pesanAwal && (
           <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
             {pesanAwal}
@@ -2541,14 +2498,11 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          autoComplete={mode === "daftar" ? "new-password" : "current-password"}
+          autoComplete="current-password"
           onFocus={fieldFokus}
           placeholder="••••••••"
           className={inputCls}
         />
-        {mode === "daftar" && (
-          <p className="mt-1.5 text-xs text-[var(--dim)]">Minimal 8 karakter, ada huruf besar, angka, dan simbol.</p>
-        )}
 
         {error && (
           <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
@@ -2560,7 +2514,7 @@ function Login({ onLogin, pesanAwal = "" }: { onLogin: (nama: string, token: str
           disabled={pending}
           className={`mt-5 w-full rounded-lg bg-[var(--accent)] py-3 font-bold text-white disabled:opacity-60 ${btnAksi}`}
         >
-          {pending ? "Memeriksa…" : mode === "masuk" ? "Masuk" : "Daftar"}
+          {pending ? "Memeriksa…" : "Masuk"}
         </button>
       </form>
       </div>
